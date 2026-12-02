@@ -1,0 +1,58 @@
+upstream alfresco_backend {
+    server ${ALFRESCO_UPSTREAM};
+}
+
+server {
+    listen 80;
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    client_max_body_size 0;
+
+    # The app may live under a sub-path (BASE_PATH, e.g. /client/). The prefix is
+    # stripped here, so it works whether or not a proxy in front already did so.
+    rewrite ^${BASE_PATH}(.*)$ /$1 last;
+
+    # Block direct access to the solr API. Tomcat strips ";param" from every path
+    # segment before routing, and then resolves any "..;" / ".;" dot-segment, so
+    # both the solr path with parameters and such dot-segments are refused here.
+    location ~* "^/alfresco/(;[^/]*/)*(service|s|wcservice|wcs)(;[^/]*)?/(;[^/]*/)*api(;[^/]*)?/(;[^/]*/)*solr" {
+        return 403;
+    }
+    location ~ "^/alfresco/(.*/)?\.{1,2};" {
+        return 403;
+    }
+
+    # Proxy to the Alfresco repository: makes API calls same-origin (no CORS).
+    location /alfresco/ {
+        proxy_pass http://alfresco_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300s;
+    }
+
+    # Customer config and theme must always be refetched.
+    location = /app.config.json {
+        add_header Cache-Control "no-cache";
+    }
+
+    location = /theme.css {
+        add_header Cache-Control "no-cache";
+    }
+
+    # Hashed build artifacts can be cached for a long time.
+    location /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+
+    # SPA fallback. <base href> gives relative links and the router their base path.
+    location / {
+        try_files $uri /index.html;
+        sub_filter '<base href="/"' '<base href="${BASE_PATH}"';
+    }
+}

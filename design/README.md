@@ -1,0 +1,108 @@
+# alf-client-next – UI design
+
+Design reference for the client. Source of truth for layout and behaviour until the
+real components exist. Live, clickable canvas (Claude Design):
+https://claude.ai/code/artifact/eb601aa3-00ca-4d75-92ed-11e8de7c4678
+
+The `*.dc.html` files are design mockups, **not production code**. Markup and inline
+styles show layout and tokens; the sample data and interaction logic live in the
+`<script type="text/x-dc">` block (`renderVals()`). Names, numbers and documents are
+invented sample data.
+
+## Terminology (UI label → Alfresco concept)
+
+| Swedish UI      | English UI        | Alfresco                         |
+|-----------------|-------------------|----------------------------------|
+| Samarbetsytor   | Sites             | Sites (`SitesApi`)               |
+| Mappar          | Folders           | documentLibrary tree (`NodesApi`)|
+| Favoriter       | Favourites        | `FavoritesApi`                   |
+| Egenskaper      | Properties        | node properties / aspects        |
+| Versioner       | Versions          | `VersionsApi`                    |
+| Kommentarer     | Comments          | `CommentsApi`                    |
+| Utcheckad       | Checked out/locked| lock / working copy              |
+| Huvud-/delversion | Major/minor     | `majorVersion` on upload         |
+
+## Views (files)
+
+| File | View |
+|------|------|
+| `Main.dc.html` | Desktop browse: header, left nav panel, folder/document list, right document panel |
+| `Dokumentvy.dc.html` | Desktop document view: preview + right panel (Versions, Properties, Permissions, Activity) |
+| `Sokresultat.dc.html` | Desktop search results across all sites, facets left, selected hit right |
+| `MobilBladdra.dc.html` | Mobile browse (390px): drawer nav, list/grid, upload FAB + sheet |
+| `MobilDokument.dc.html` | Mobile document: full-screen preview, action bar, info bottom sheet, edit actions in ⋯ menu |
+| `MobilSok.dc.html` | Mobile search: scope chips, filter sheet, hit cards |
+| `canvas.json` | Canvas layout index (only needed to reopen in Claude Design) |
+
+## Layout – desktop
+
+- **Header** (62px, accent bg): logo, site name + id + description, global search
+  (→ search results), language SV/EN, user, logout.
+- **Left panel** (nav + filter): sections Samarbetsytor, Mappar (tree), Favoriter
+  (collapsible), Filter (free text, quick filters *Mina dokument / Ändrade senaste veckan /
+  Utcheckade*, modified range, file type, tags).
+- **Main**: breadcrumb, toolbar (*Skapa* menu, *Ladda upp*, sort, list/grid), folder cards,
+  document table (checkbox, type chip, name + title, modified/by, version, size, ⋯), drop zone.
+  When ≥1 row is checked the toolbar becomes a dark selection bar (download, copy, move, delete, clear).
+- **Right panel** (document functions):
+  - One document: header (type, name, size, version, favourite), quick actions
+    (Visa, Ladda ner, Redigera, Dela, Mer), tabs **Detaljer / Egenskaper / Versioner / Kommentarer**.
+    Properties tab has view mode (grouped: Allmänt, Klassificering, System) and edit mode (form, Spara/Avbryt).
+  - Several checked: bulk panel (shared tag/status update, zip download, start workflow).
+- Not everything shown at once: extra metadata, version history and comments live in tabs.
+
+### Resizable / hideable side panels
+
+| Panel | Default | Min | Max |
+|-------|---------|-----|-----|
+| Left (browse/search) | 264px | 200px | 440px |
+| Right (browse/search) | 360px | 280px | 600px |
+| Right (document view) | 380px | 280px | 640px |
+
+- 6px drag handle between panel and main (`role="separator"`, keyboard: ←/→ 16px, Shift 48px,
+  double-click resets).
+- Hide button in panel header collapses to a 44px rail with a "show" button and vertical label.
+- Persist width + open state per user (e.g. localStorage).
+
+## Layout – mobile (< ~768px)
+
+Focus on browsing and viewing; editing is secondary.
+
+- Bottom nav: Bläddra, Sök, Favoriter, Senaste.
+- Browse: hamburger → drawer (sites, folder tree, language, logout); quick-filter chips;
+  list (≥60px rows) or grid with thumbnails; **Ladda upp** FAB → sheet (Ta foto, Bilder och
+  videor, Välj fil, Ny mapp) showing the target folder; upload progress toast.
+- Document: dark full-screen preview, page pager, action bar (Ladda ner, Dela, Favorit, Info);
+  Info opens bottom sheet (Detaljer, Versioner – download only, Kommentarer).
+  Edit actions in ⋯ menu: Redigera egenskaper, Ladda upp ny version, Visa i mapp, Flytta/kopiera, Ta bort.
+- Touch targets ≥ 44px.
+
+## Theme tokens
+
+Accent is the customer-overridable lever; keep everything else as CSS variables too.
+
+```
+--bg #eef0f3        --surface #ffffff     --surface-2 #f4f6f9
+--header-bg #1565c0 (accent)              --header-text #ffffff
+--text #18222f      --muted #5b6573       --faint #9aa4b0 (decor only, fails contrast)
+--border #e4e8ee    --primary #1565c0     --primary-soft #e8f1fb   --primary-text #0d47a1
+--chip-bg #eef2f7   --chip-text #3a4756   --radius 8–10px
+Font: IBM Plex Sans (UI), IBM Plex Mono (ids, versions, mimetypes)
+```
+
+File-type chips (text / background): PDF `#b71c1c/#fdecea`, Word `#0d47a1/#e3eefb`,
+Excel `#1b5e20/#e6f4e7`, PowerPoint `#9a3d00/#fdeee2`, Image `#5b2fa0/#efe8fa`.
+Status "Godkänd" `#1b5e20/#e6f4e7`, locked `#8a4b00/#fff1dc`, search highlight `#fff1b8`.
+
+## Accessibility notes (WCAG 2.1)
+
+Real `<button>`/`<a>`/`<input>` + labels throughout, `aria-label` on icon-only buttons,
+tabs with `role="tab"`/`aria-selected`, checkboxes as `role="checkbox"`/`aria-checked`,
+separators keyboard-operable, text contrast ≥ 4.5:1 (the `--faint` grey is decoration only).
+
+## Open points
+
+- Desktop pages are not yet responsive in the mockups; switch to mobile layout below ~768px.
+- Favoriter / Senaste views (mobile) not designed.
+- Multi-file upload queue, dialogs for Skapa / Flytta till / Dela not designed.
+- Configurable forms: the Egenskaper tab groups are where per-installation form config renders.

@@ -25,9 +25,10 @@ repository/              ← repository customization  → build/dist/*.amp   (s
 share/                   ← Share customization       → build/dist/*.amp   (sample form config + Surf ext)
 repository-docker/       ← builds loftux/alfresco-repository:<tag> from the repo AMP
 share-docker/            ← builds loftux/alfresco-share:<tag>      from the share AMP
+client-next/             ← React + Vite web client; Dockerfile builds loftux/alf-client-next:<tag> (nginx)
 
 docker/
-  docker-compose.yml     ← full dev stack (uses the custom images for alfresco + share)
+  docker-compose.yml     ← full dev stack (uses the custom images for alfresco, share + client)
   .env                   ← generated from gradle.properties by `generateComposeEnv`
   .env.example           ← committed defaults (copy to .env to run compose without Gradle)
   run/                   ← standalone `docker run` scripts (individual containers)
@@ -83,10 +84,18 @@ the **custom image names**, and the Maven coordinates. Change a value there and 
 ./gradlew buildImages
 # -> loftux/alfresco-repository:local
 # -> loftux/alfresco-share:local
+# -> loftux/alf-client-next:local
 # or individually:
 ./gradlew :repository-docker:buildDockerImage
 ./gradlew :share-docker:buildDockerImage
+./gradlew buildClientImage
 ```
+
+The web client image (`client-next/Dockerfile`) builds the React app with Node and serves it with
+nginx, which also reverse-proxies `/alfresco` to the repository. Container settings:
+`ALFRESCO_UPSTREAM` (default `alfresco:8080`) and `BASE_PATH` (default `/`, e.g. `/client/`).
+Customers mount their own `app.config.json` / `theme.css` over the defaults in
+`/usr/share/nginx/html/`.
 
 The Docker daemon endpoint is auto-detected from your active `docker context` (override with
 `-PdockerHost=...` or `$DOCKER_HOST`).
@@ -115,6 +124,7 @@ Endpoints (login `admin` / `admin`):
 |---|---|
 | Repository | http://localhost:8080/alfresco |
 | Share | http://localhost:8081/share |
+| Web client | http://localhost:8082 |
 | Solr admin | http://localhost:8083/solr |
 | ActiveMQ console | http://localhost:8161 |
 
@@ -126,6 +136,7 @@ Tear down: `./gradlew composeDown` (or `docker-compose ... down`).
 docker/run/up.sh             # network + all containers, in order
 docker/run/run-repository.sh # (re)start just the repository
 docker/run/run-share.sh      # (re)start just Share
+docker/run/run-client.sh     # (re)start just the web client
 docker/run/down.sh           # remove all containers + network
 ```
 
@@ -140,6 +151,7 @@ running:
 ```bash
 ./gradlew reloadRepository   # rebuild repo image, recreate ONLY the alfresco container
 ./gradlew reloadShare        # rebuild share image, recreate ONLY the share container
+./gradlew reloadClient       # rebuild client image, recreate ONLY the client container
 ```
 
 Equivalent manual steps:
@@ -150,7 +162,7 @@ docker-compose --env-file docker/.env -f docker/docker-compose.yml up -d --no-de
 ```
 
 For the standalone (`docker run`) workflow use `docker/run/reload-repository.sh` /
-`reload-share.sh`, which rebuild the image and recreate only that one container.
+`reload-share.sh` / `reload-client.sh`, which rebuild the image and recreate only that one container.
 
 ---
 
@@ -185,9 +197,10 @@ The Share config is token-filtered at build time, so `@project.version@` in
 ## Verification (end-to-end)
 
 1. `./gradlew build` → AMPs exist under `*/build/dist/`.
-2. `./gradlew buildImages` → `docker images` shows `loftux/alfresco-repository:local` and
-   `loftux/alfresco-share:local`.
-3. `./gradlew composeUp`, wait a few minutes, open http://localhost:8080/alfresco and
-   http://localhost:8081/share (admin/admin); the sample aspect appears in Share's content form.
+2. `./gradlew buildImages` → `docker images` shows `loftux/alfresco-repository:local`,
+   `loftux/alfresco-share:local` and `loftux/alf-client-next:local`.
+3. `./gradlew composeUp`, wait a few minutes, open http://localhost:8080/alfresco,
+   http://localhost:8081/share and http://localhost:8082 (the web client) (admin/admin); the
+   sample aspect appears in Share's content form.
 4. Edit a file under `repository/`, run `./gradlew reloadRepository`, and confirm with
    `docker ps` that only the `alfresco` container was recreated.

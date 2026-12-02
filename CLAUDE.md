@@ -14,3 +14,18 @@ This file is to be updated after work started.
  - Build with support for Web Content Accessibility Guidelines (WCAG) 2.1
  - Make it configurable, such as https://docs.hyland.com/r/Alfresco/Alfresco-Digital-Workspace/9.0/Alfresco-Digital-Workspace/Configure/Configure-Digital-Workspace. Does not have to follow that pattern for condiguration, use what is best suited for this app.
  - Configurable forms. With custom metadata created for each implementation of alfrescco, support needs to be in place to show them, and if they are editable or not. Alfresco Share uses the forms engine, but that handles lots of rendering, but also connects custom validators and other stuff.
+
+## Plan
+
+Decisions, extension model and milestones: `docs/PLAN.md`. The client lives in `client-next/`
+(M0 scaffold done: config, en/sv, login, shell).
+
+- In `client-next/`: `npm run dev` (proxies `/alfresco` to localhost:8080), `npm run build`,
+  `npm test` (Vitest), `npm run e2e` (Playwright + axe, mocked backend).
+- Image and container: `./gradlew buildClientImage` / `reloadClient`; served at http://localhost:8082.
+  After changing `nginx.conf.template`, run `sh client-next/nginx-block-check.sh`.
+- Product code goes in `client-next/src/core/`; `src/custom/` is reserved for customer forks.
+
+## Design
+
+UI design and behaviour spec: `design/README.md` (views, terminology, panel sizes, mobile layout, theme tokens). The `design/*.dc.html` files are clickable mockups, not production code. Live canvas: https://claude.ai/code/artifact/eb601aa3-00ca-4d75-92ed-11e8de7c4678

@@ -22,3 +22,6 @@ docker/data/
 # OS
 .DS_Store
 Thumbs.db
+
+# Foreman run state
+.foreman/

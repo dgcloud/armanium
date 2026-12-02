@@ -1,0 +1,78 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { custom } from '../../custom';
+import { setApiLanguage } from '../api/client';
+import { getConfig } from '../config/config';
+import { readStored, writeStored } from '../storage';
+import { en, type Messages } from './en';
+import { LANGUAGE_NAMES, type Language } from './languages';
+import { sv } from './sv';
+
+export { LANGUAGE_NAMES, type Language };
+
+const dictionaries: Record<Language, Messages> = {
+  en: { ...en, ...custom.messages.en },
+  sv: { ...sv, ...custom.messages.sv },
+};
+
+type Translate = (key: keyof Messages, vars?: Record<string, string>) => string;
+
+interface I18nState {
+  language: Language;
+  languages: Language[];
+  setLanguage: (language: Language) => void;
+  t: Translate;
+}
+
+const I18nContext = createContext<I18nState | null>(null);
+
+function initialLanguage(): Language {
+  const { languages, defaultLanguage } = getConfig();
+  const stored = readStored('language') as Language | null;
+  return stored && languages.includes(stored) ? stored : defaultLanguage;
+}
+
+export function I18nProvider({ children }: { children: ReactNode }) {
+  const [language, setLanguageState] = useState<Language>(() => {
+    const initial = initialLanguage();
+    // Must happen before any child effect issues an API call (child effects run before this
+    // provider's own effects), so it cannot live in useEffect.
+    setApiLanguage(initial);
+    return initial;
+  });
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
+  const setLanguage = useCallback((next: Language) => {
+    writeStored('language', next);
+    setApiLanguage(next);
+    setLanguageState(next);
+  }, []);
+
+  const value = useMemo<I18nState>(() => {
+    const messages = dictionaries[language];
+    return {
+      language,
+      languages: getConfig().languages,
+      setLanguage,
+      t: (key, vars) =>
+        messages[key].replace(/\{(\w+)\}/g, (match, name: string) => vars?.[name] ?? match),
+    };
+  }, [language, setLanguage]);
+
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+}
+
+function useI18n(): I18nState {
+  const ctx = useContext(I18nContext);
+  if (!ctx) throw new Error('useT/useLanguage must be used inside I18nProvider');
+  return ctx;
+}
+
+export const useT = (): Translate => useI18n().t;
+
+export function useLanguage() {
+  const { language, languages, setLanguage } = useI18n();
+  return { language, languages, setLanguage };
+}

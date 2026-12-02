@@ -1,0 +1,22 @@
+FROM node:lts-alpine AS builder
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY . .
+RUN npm run build
+
+FROM nginx:stable-alpine
+
+# Upstream Alfresco repository; override per deployment (compose/env).
+ENV ALFRESCO_UPSTREAM=alfresco:8080
+# Path the app is served under, with leading and trailing slash (e.g. /client/).
+ENV BASE_PATH=/
+
+# The nginx image runs envsubst on /etc/nginx/templates at startup.
+COPY nginx.conf.template /etc/nginx/templates/default.conf.template
+
+# Built SPA. public/app.config.json and public/theme.css are included as defaults.
+# Per customer: mount over
+#   /usr/share/nginx/html/app.config.json
+#   /usr/share/nginx/html/theme.css
+COPY --from=builder /app/dist /usr/share/nginx/html/

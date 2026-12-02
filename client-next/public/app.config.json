@@ -1,0 +1,8 @@
+{
+  "appName": "Alfresco Client",
+  "logoText": "AC",
+  "logoUrl": null,
+  "languages": ["en", "sv"],
+  "defaultLanguage": "en",
+  "theme": {}
+}

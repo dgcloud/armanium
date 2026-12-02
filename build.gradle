@@ -3,7 +3,8 @@
 //  - Applies a Java 17 toolchain + shared coordinates to every subproject.
 //  - generateComposeEnv : renders docker/.env from gradle.properties so the
 //    compose stack and the standalone run scripts share one source of truth.
-//  - buildImages / reloadRepository / reloadShare : developer convenience tasks.
+//  - buildImages / buildClientImage / reloadRepository / reloadShare / reloadClient :
+//    developer convenience tasks (client = nginx image of the client-next web app).
 // =============================================================================
 
 allprojects {
@@ -90,10 +91,12 @@ tasks.register('generateComposeEnv') {
         PROXY_VERSION        : project.property('proxyVersion'),
         REPOSITORY_IMAGE     : project.property('repositoryImage'),
         SHARE_IMAGE          : project.property('shareImageName'),
+        CLIENT_IMAGE         : project.property('clientImage'),
         IMAGE_TAG            : project.property('imageTag'),
         SOLR_SHARED_SECRET   : project.property('solrSharedSecret'),
         DOCKER_NETWORK       : project.property('dockerNetwork'),
         HTTP_PORT            : project.property('httpPort'),
+        CLIENT_PORT          : project.property('clientPort'),
     ]
 
     inputs.properties(values)
@@ -111,12 +114,26 @@ tasks.register('generateComposeEnv') {
 }
 
 // -----------------------------------------------------------------------------
-//  buildImages — build both custom Docker images in one go.
+//  buildClientImage — nginx image serving the client-next build (plain
+//  `docker build`; the Node build runs inside the Dockerfile).
+// -----------------------------------------------------------------------------
+tasks.register('buildClientImage', Exec) {
+    group = 'docker'
+    description = 'Build the web client image (loftux/alf-client-next).'
+    // Same daemon the plugin-based image builds use (-PdockerHost > $DOCKER_HOST > context).
+    environment 'DOCKER_HOST', rootProject.ext.dockerDaemonHost
+    commandLine 'docker', 'build', '-t',
+            "${project.property('clientImage')}:${project.property('imageTag')}".toString(),
+            'client-next'
+}
+
+// -----------------------------------------------------------------------------
+//  buildImages — build all custom Docker images in one go.
 // -----------------------------------------------------------------------------
 tasks.register('buildImages') {
     group = 'docker'
-    description = 'Build the repository and share Docker images.'
-    dependsOn ':repository-docker:buildDockerImage', ':share-docker:buildDockerImage'
+    description = 'Build the repository, share and client Docker images.'
+    dependsOn ':repository-docker:buildDockerImage', ':share-docker:buildDockerImage', 'buildClientImage'
 }
 
 // -----------------------------------------------------------------------------
@@ -137,6 +154,14 @@ tasks.register('reloadShare', Exec) {
     dependsOn 'generateComposeEnv', ':share-docker:buildDockerImage'
     commandLine([dockerComposeCmd] + composeBaseArgs +
             ['up', '-d', '--no-deps', '--force-recreate', 'share'])
+}
+
+tasks.register('reloadClient', Exec) {
+    group = 'docker'
+    description = 'Rebuild the client image and recreate ONLY the client container.'
+    dependsOn 'generateComposeEnv', 'buildClientImage'
+    commandLine([dockerComposeCmd] + composeBaseArgs +
+            ['up', '-d', '--no-deps', '--force-recreate', 'client'])
 }
 
 // -----------------------------------------------------------------------------

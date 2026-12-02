@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>Dokumentvy</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#eef0f3}
+a{color:#1565c0}a:hover{color:#0d47a1}
+button{font-family:inherit;cursor:pointer}
+input,textarea,select{font-family:inherit}
+.hdr-search::placeholder{color:rgba(255,255,255,0.82)}
+.rs{background:transparent;transition:background .12s}
+.rs:hover,.rs:active,.rs:focus-visible{background:rgba(21,101,192,0.45);outline:none}
+</style>
+</helmet>
+<div style="min-height: 1060px; display: flex; flex-direction: column; background: #eef0f3; color: #18222f; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 13px">
+
+<!-- Header -->
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px; min-height: 62px; padding: 10px 18px; box-sizing: border-box; background: {{accent}}; color: #ffffff">
+  <div style="flex: 1 1 280px; display: flex; align-items: center; gap: 12px; min-width: 0">
+    <div style="width: 38px; height: 38px; border-radius: 8px; background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.26); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px; flex: none">LX</div>
+    <div style="display: flex; flex-direction: column; line-height: 1.25; min-width: 0">
+      <div style="display: flex; align-items: baseline; gap: 9px">
+        <span style="font-weight: 700; font-size: 17px">Projekt Nordsjön</span>
+        <span style="font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: rgba(255,255,255,0.8)">projekt-nordsjon</span>
+      </div>
+      <span style="font-size: 11px; color: rgba(255,255,255,0.85)">Mätprogram och rapportering 2025–2027</span>
+    </div>
+  </div>
+  <div role="search" style="display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 4px 0 12px; border-radius: 8px; background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.28); flex: 0 1 360px; min-width: 220px; box-sizing: border-box">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+    <input class="hdr-search" type="search" aria-label="Sök i alla samarbetsytor" placeholder="Sök i alla samarbetsytor…" style="flex: 1; min-width: 0; border: 0; background: transparent; color: #ffffff; font-size: 13px; outline: none">
+    <a href="Sokresultat.dc.html" style="display: flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 6px; background: #ffffff; color: #0d47a1; font-size: 12px; font-weight: 600; text-decoration: none">Sök</a>
+  </div>
+  <div style="display: flex; align-items: center; gap: 9px">
+    <div style="width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,0.22); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600">PL</div>
+    <span style="font-size: 12px">peter.lindqvist</span>
+  </div>
+</header>
+
+<!-- Dokumentrad -->
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 18px; background: #ffffff; border-bottom: 1px solid #e4e8ee">
+  <a href="Main.dc.html" style="display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px 0 8px; border: 1px solid #d5dbe3; border-radius: 8px; color: #18222f; text-decoration: none; font-size: 13px">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+    2026
+  </a>
+  <span style="width: 34px; height: 24px; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: #b71c1c; background: #fdecea">PDF</span>
+  <div style="display: flex; flex-direction: column; min-width: 0; flex: 1 1 260px">
+    <h1 style="margin: 0; font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Slutrapport_Nordsjön_fas2.pdf</h1>
+    <span style="font-size: 12px; color: #5b6573">Dokument / Rapporter / 2026 · v2.1 · ändrad 28 nov 2026 av Anna Berg</span>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; gap: 6px">
+    <button type="button" style="display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 1px solid #d5dbe3; border-radius: 8px; background: #ffffff; color: #18222f; font-size: 13px">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"></path></svg>
+      Ladda ner
+    </button>
+    <button type="button" style="display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 1px solid #d5dbe3; border-radius: 8px; background: #ffffff; color: #18222f; font-size: 13px">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+      Checka ut
+    </button>
+    <button type="button" style="display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 1px solid #d5dbe3; border-radius: 8px; background: #ffffff; color: #18222f; font-size: 13px">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="2.5"></circle><circle cx="18" cy="6" r="2.5"></circle><circle cx="18" cy="18" r="2.5"></circle><path d="M8.2 10.9l7.6-3.8M8.2 13.1l7.6 3.8"></path></svg>
+      Dela
+    </button>
+    <button type="button" style="display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 0; border-radius: 8px; background: {{accent}}; color: #ffffff; font-size: 13px; font-weight: 600">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"></path></svg>
+      Ny version
+    </button>
+    <button type="button" aria-label="Fler åtgärder" style="width: 34px; height: 34px; border: 1px solid #d5dbe3; border-radius: 8px; background: #ffffff; color: #18222f; display: flex; align-items: center; justify-content: center">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>
+    </button>
+  </div>
+</div>
+
+<div style="flex: 1; display: flex; flex-wrap: wrap; align-items: stretch">
+
+  <!-- Förhandsvisning -->
+  <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; background: #e3e7ec">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px; background: #f4f6f9; border-bottom: 1px solid #dbe0e7">
+      <button type="button" aria-label="Föregående sida" style="width: 30px; height: 30px; border: 1px solid #d5dbe3; border-radius: 6px; background: #ffffff; color: #18222f; display: flex; align-items: center; justify-content: center">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+      </button>
+      <span style="font-size: 12px">Sida <strong>3</strong> av 24</span>
+      <button type="button" aria-label="Nästa sida" style="width: 30px; height: 30px; border: 1px solid #d5dbe3; border-radius: 6px; background: #ffffff; color: #18222f; display: flex; align-items: center; justify-content: center">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+      </button>
+      <div style="width: 1px; height: 20px; background: #d5dbe3; margin: 0 4px"></div>
+      <button type="button" aria-label="Zooma ut" style="width: 30px; height: 30px; border: 1px solid #d5dbe3; border-radius: 6px; background: #ffffff; color: #18222f; display: flex; align-items: center; justify-content: center">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"></path></svg>
+      </button>
+      <span style="font-size: 12px; min-width: 40px; text-align: center">100 %</span>
+      <button type="button" aria-label="Zooma in" style="width: 30px; height: 30px; border: 1px solid #d5dbe3; border-radius: 6px; background: #ffffff; color: #18222f; display: flex; align-items: center; justify-content: center">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+      </button>
+      <div style="flex: 1"></div>
+      <label style="display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border: 1px solid #d5dbe3; border-radius: 6px; background: #ffffff">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5b6573" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+        <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Sök i dokumentet</span>
+        <input type="search" placeholder="Sök i dokumentet" style="border: 0; outline: none; font-size: 12px; width: 150px; background: transparent">
+      </label>
+    </div>
+    <div style="flex: 1; display: flex; gap: 0; min-height: 0">
+      <!-- Miniatyrer -->
+      <nav aria-label="Miniatyrer" style="flex: 0 0 104px; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px 0; border-right: 1px solid #d5dbe3; background: #eceff3">
+        <sc-for list="{{thumbs}}" as="th" hint-placeholder-count="5">
+          <button type="button" aria-label="Sida {{th.n}}" style="{{th.style}}">
+            <span style="width: 56px; height: 74px; background: #ffffff; display: flex; flex-direction: column; gap: 4px; padding: 8px 7px; box-sizing: border-box">
+              <span style="height: 4px; width: 70%; background: #c9d1dc"></span>
+              <span style="height: 2px; width: 100%; background: #e1e6ec; margin-top: 4px"></span>
+              <span style="height: 2px; width: 90%; background: #e1e6ec"></span>
+              <span style="height: 14px; width: 100%; background: #eef2f7"></span>
+              <span style="height: 2px; width: 80%; background: #e1e6ec"></span>
+            </span>
+            <span style="font-size: 11px; color: #3a4756">{{th.n}}</span>
+          </button>
+        </sc-for>
+      </nav>
+      <!-- Sida -->
+      <div style="flex: 1; min-width: 0; display: flex; justify-content: center; padding: 28px 20px">
+        <article style="width: 100%; max-width: 560px; min-height: 760px; background: #ffffff; box-shadow: 0 2px 10px rgba(16,29,51,0.14); padding: 56px 54px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; font-family: Georgia, serif; color: #1f2933">
+          <span style="font-size: 11px; color: #5b6573; font-family: 'IBM Plex Sans', sans-serif; letter-spacing: 0.06em; text-transform: uppercase">Projekt Nordsjön · Slutrapport fas 2</span>
+          <h2 style="margin: 6px 0 0; font-size: 22px; font-weight: 700">2. Mätresultat</h2>
+          <div style="height: 8px; background: #e7ebf0; width: 100%"></div>
+          <div style="height: 8px; background: #e7ebf0; width: 96%"></div>
+          <div style="height: 8px; background: #e7ebf0; width: 98%"></div>
+          <div style="height: 8px; background: #e7ebf0; width: 72%"></div>
+          <div style="height: 170px; margin: 10px 0; background: #f2f5f8; border: 1px solid #e1e6ec; display: flex; align-items: flex-end; gap: 14px; padding: 18px 22px; box-sizing: border-box">
+            <div style="flex: 1; height: 40%; background: #b9c9dd"></div>
+            <div style="flex: 1; height: 62%; background: #b9c9dd"></div>
+            <div style="flex: 1; height: 54%; background: #b9c9dd"></div>
+            <div style="flex: 1; height: 80%; background: #8fa9c8"></div>
+            <div style="flex: 1; height: 68%; background: #b9c9dd"></div>
+            <div style="flex: 1; height: 47%; background: #b9c9dd"></div>
+          </div>
+          <div style="height: 8px; background: #e7ebf0; width: 100%"></div>
+          <div style="height: 8px; background: #e7ebf0; width: 94%"></div>
+          <div style="height: 8px; background: #e7ebf0; width: 99%"></div>
+          <div style="height: 8px; background: #e7ebf0; width: 61%"></div>
+          <h3 style="margin: 12px 0 0; font-size: 16px; font-weight: 700">2.1 Provtagningsstationer</h3>
+          <div style="height: 8px; background: #e7ebf0; width: 100%"></div>
+          <div style="height: 8px; background: #e7ebf0; width: 92%"></div>
+          <div style="height: 8px; background: #e7ebf0; width: 85%"></div>
+        </article>
+      </div>
+    </div>
+  </main>
+
+  <!-- Högerspalt -->
+  <sc-if value="{{rightOpen}}" hint-placeholder-val="{{ true }}">
+  <div class="rs" role="separator" aria-orientation="vertical" aria-label="Ändra bredd på dokumentpanelen" aria-valuenow="{{rightW}}" aria-valuemin="280" aria-valuemax="640" tabIndex="0" title="Dra för att ändra bredd, dubbelklicka för standard" onPointerDown="{{rightDown}}" onPointerMove="{{dragMove}}" onPointerUp="{{dragEnd}}" onPointerCancel="{{dragEnd}}" onKeyDown="{{rightKey}}" onDoubleClick="{{rightReset}}" style="flex: 0 0 6px; margin: 0 -3px; position: relative; z-index: 2; cursor: col-resize; touch-action: none"></div>
+  <aside aria-label="Dokumentpanel" style="{{rightStyle}}">
+    <div style="display: flex; align-items: center; border-bottom: 1px solid #e4e8ee; padding-right: 10px">
+      <div role="tablist" aria-label="Dokumentinformation" style="display: flex; gap: 2px; padding: 0 10px; flex: 1; min-width: 0; overflow-x: auto">
+        <sc-for list="{{tabs}}" as="tb" hint-placeholder-count="4">
+          <button type="button" role="tab" aria-selected="{{tb.selectedStr}}" onClick="{{tb.pick}}" style="{{tb.style}}">{{tb.label}}</button>
+        </sc-for>
+      </div>
+      <button type="button" aria-label="Dölj dokumentpanelen" onClick="{{toggleRight}}" style="width: 28px; height: 28px; flex: none; border: 1px solid #e4e8ee; border-radius: 6px; background: #ffffff; color: #5b6573; display: flex; align-items: center; justify-content: center">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+      </button>
+    </div>
+
+    <sc-if value="{{tabVersions}}" hint-placeholder-val="{{ true }}">
+      <div role="tabpanel" style="padding: 16px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px dashed #b7c1cd; border-radius: 10px; background: #f7f9fb">
+          <span style="font-weight: 600; font-size: 13px">Ladda upp ny version</span>
+          <div role="radiogroup" aria-label="Versionstyp" style="display: flex; gap: 14px; font-size: 13px">
+            <label style="display: flex; align-items: center; gap: 6px"><input type="radio" name="vt" defaultChecked="{{ true }}" style="margin: 0; accent-color: #1565c0">Delversion (2.2)</label>
+            <label style="display: flex; align-items: center; gap: 6px"><input type="radio" name="vt" style="margin: 0; accent-color: #1565c0">Huvudversion (3.0)</label>
+          </div>
+          <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 500; color: #3a4756">Kommentar
+            <input type="text" placeholder="Vad har ändrats?" style="height: 34px; border: 1px solid #c3ccd8; border-radius: 7px; padding: 0 10px; font-size: 13px">
+          </label>
+          <button type="button" style="height: 36px; border: 0; border-radius: 8px; background: {{accent}}; color: #ffffff; font-weight: 600; font-size: 13px">Välj fil…</button>
+        </div>
+        <ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column">
+          <sc-for list="{{versions}}" as="v" hint-placeholder-count="5">
+            <li style="{{v.rowStyle}}">
+              <div style="display: flex; align-items: center; gap: 7px; flex-wrap: wrap">
+                <span style="font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 13px">{{v.label}}</span>
+                <span style="{{v.kindStyle}}">{{v.kind}}</span>
+                <sc-if value="{{v.current}}" hint-placeholder-val="{{ false }}">
+                  <span style="font-size: 10px; font-weight: 600; color: #0d47a1; background: #e8f1fb; border-radius: 4px; padding: 1px 6px">Aktuell</span>
+                </sc-if>
+                <div style="flex: 1"></div>
+                <span style="font-size: 11px; color: #5b6573">{{v.size}}</span>
+              </div>
+              <span style="font-size: 13px; line-height: 1.4">{{v.comment}}</span>
+              <span style="font-size: 11px; color: #5b6573">{{v.by}} · {{v.date}}</span>
+              <div style="display: flex; gap: 12px; margin-top: 2px">
+                <button type="button" style="border: 0; background: transparent; padding: 0; color: #1565c0; font-size: 12px">Ladda ner</button>
+                <sc-if value="{{v.old}}" hint-placeholder-val="{{ true }}">
+                  <button type="button" style="border: 0; background: transparent; padding: 0; color: #1565c0; font-size: 12px">Visa denna version</button>
+                </sc-if>
+                <sc-if value="{{v.old}}" hint-placeholder-val="{{ true }}">
+                  <button type="button" style="border: 0; background: transparent; padding: 0; color: #1565c0; font-size: 12px">Återställ</button>
+                </sc-if>
+              </div>
+            </li>
+          </sc-for>
+        </ol>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{tabProps}}" hint-placeholder-val="{{ false }}">
+      <div role="tabpanel" style="padding: 16px; display: flex; flex-direction: column; gap: 14px">
+        <sc-for list="{{propGroups}}" as="g" hint-placeholder-count="3">
+          <div style="display: flex; flex-direction: column; gap: 7px">
+            <span style="font-size: 11px; font-weight: 700; color: #5b6573; text-transform: uppercase; letter-spacing: 0.06em; padding-bottom: 5px; border-bottom: 1px solid #eef0f3">{{g.title}}</span>
+            <sc-for list="{{g.fields}}" as="pf" hint-placeholder-count="3">
+              <div style="display: grid; grid-template-columns: 110px 1fr; gap: 10px; font-size: 13px">
+                <span style="color: #5b6573">{{pf.label}}</span>
+                <span style="word-break: break-word">{{pf.value}}</span>
+              </div>
+            </sc-for>
+          </div>
+        </sc-for>
+        <button type="button" style="align-self: flex-start; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid #d5dbe3; border-radius: 7px; background: #ffffff; color: #18222f; font-size: 12px">Redigera egenskaper</button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{tabPerms}}" hint-placeholder-val="{{ false }}">
+      <div role="tabpanel" style="padding: 16px; display: flex; flex-direction: column; gap: 12px">
+        <label style="display: flex; align-items: center; gap: 8px; font-size: 13px">
+          <input type="checkbox" defaultChecked="{{ true }}" style="margin: 0; accent-color: #1565c0">
+          Ärv behörigheter från överordnad mapp
+        </label>
+        <sc-for list="{{perms}}" as="p" hint-placeholder-count="4">
+          <div style="display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #eef0f3">
+            <span style="width: 30px; height: 30px; border-radius: 50%; background: #eef2f7; color: #3a4756; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center">{{p.initials}}</span>
+            <div style="flex: 1; display: flex; flex-direction: column; min-width: 0">
+              <span style="font-size: 13px; font-weight: 500">{{p.who}}</span>
+              <span style="font-size: 11px; color: #5b6573">{{p.source}}</span>
+            </div>
+            <span style="font-size: 12px; color: #3a4756; background: #f4f6f9; border-radius: 5px; padding: 3px 8px">{{p.role}}</span>
+          </div>
+        </sc-for>
+        <button type="button" style="align-self: flex-start; height: 32px; padding: 0 12px; border: 1px solid #d5dbe3; border-radius: 7px; background: #ffffff; color: #18222f; font-size: 12px">Lägg till person eller grupp</button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{tabActivity}}" hint-placeholder-val="{{ false }}">
+      <div role="tabpanel" style="padding: 16px; display: flex; flex-direction: column; gap: 12px">
+        <sc-for list="{{activity}}" as="a" hint-placeholder-count="4">
+          <div style="display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid #eef0f3">
+            <span style="font-size: 13px"><strong>{{a.who}}</strong> {{a.what}}</span>
+            <span style="font-size: 11px; color: #5b6573">{{a.when}}</span>
+          </div>
+        </sc-for>
+      </div>
+    </sc-if>
+  </aside>
+  </sc-if>
+  <sc-if value="{{rightClosed}}" hint-placeholder-val="{{ false }}">
+    <div style="flex: 0 0 44px; background: #ffffff; border-left: 1px solid #e4e8ee; display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 10px">
+      <button type="button" aria-label="Visa dokumentpanelen" onClick="{{toggleRight}}" style="width: 30px; height: 30px; border: 1px solid #e4e8ee; border-radius: 6px; background: #ffffff; color: #5b6573; display: flex; align-items: center; justify-content: center">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+      </button>
+      <span style="writing-mode: vertical-rl; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #5b6573">Dokument</span>
+    </div>
+  </sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#1565c0","options":["#1565c0","#00695c","#7a5a32","#37474f"]},"$preview":{"width":1440,"height":1060}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { tab: 'versions', rightW: 380, rightOpen: true };
+    this.drag = null;
+  }
+
+  startDrag(e) {
+    this.drag = { x: e.clientX, w: this.state.rightW };
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
+    e.preventDefault();
+  }
+  moveDrag(e) {
+    if (!this.drag) return;
+    const dx = e.clientX - this.drag.x;
+    this.setState({ rightW: Math.max(280, Math.min(640, Math.round(this.drag.w - dx))) });
+  }
+  endDrag(e) {
+    if (!this.drag) return;
+    this.drag = null;
+    try { e.currentTarget.releasePointerCapture(e.pointerId); } catch (err) {}
+  }
+  keyResize(e) {
+    const step = e.shiftKey ? 48 : 16;
+    let delta = 0;
+    if (e.key === 'ArrowLeft') delta = step;
+    if (e.key === 'ArrowRight') delta = -step;
+    if (!delta) return;
+    e.preventDefault();
+    this.setState({ rightW: Math.max(280, Math.min(640, this.state.rightW + delta)) });
+  }
+
+  renderVals() {
+    const accent = this.props.accent ?? '#1565c0';
+    const tabDefs = [
+      { id: 'versions', label: 'Versioner' },
+      { id: 'props', label: 'Egenskaper' },
+      { id: 'perms', label: 'Behörigheter' },
+      { id: 'activity', label: 'Aktivitet' }
+    ];
+    const tabs = tabDefs.map((t) => {
+      const on = this.state.tab === t.id;
+      return {
+        label: t.label,
+        selectedStr: on ? 'true' : 'false',
+        pick: () => this.setState({ tab: t.id }),
+        style: 'border: 0; background: transparent; padding: 12px 8px 11px; font-size: 13px; margin-bottom: -1px; ' + (on ? 'font-weight: 600; color: #0d47a1; border-bottom: 2px solid ' + accent : 'font-weight: 500; color: #5b6573; border-bottom: 2px solid transparent')
+      };
+    });
+
+    const vRaw = [
+      { label: '2.1', major: false, comment: 'Uppdaterade siffror efter granskning', by: 'Anna Berg', date: '28 nov 2026 14:12', size: '4,2 MB' },
+      { label: '2.0', major: true, comment: 'Godkänd av styrgruppen', by: 'Peter Lindqvist', date: '21 nov 2026 09:40', size: '4,1 MB' },
+      { label: '1.2', major: false, comment: 'Rättat tabell 4 och stavfel i kapitel 3', by: 'Anna Berg', date: '14 nov 2026 16:05', size: '4,1 MB' },
+      { label: '1.1', major: false, comment: 'Lagt till bilaga B med rådata', by: 'Lina Holm', date: '2 nov 2026 11:30', size: '3,9 MB' },
+      { label: '1.0', major: true, comment: 'Första version', by: 'Peter Lindqvist', date: '3 sep 2026 10:02', size: '2,6 MB' }
+    ];
+    const versions = vRaw.map((v, i) => ({
+      label: v.label,
+      kind: v.major ? 'Huvudversion' : 'Delversion',
+      kindStyle: 'font-size: 10px; font-weight: 600; border-radius: 4px; padding: 1px 6px; ' + (v.major ? 'color: #18222f; background: #e4e8ee' : 'color: #5b6573; background: #f4f6f9'),
+      current: i === 0,
+      old: i !== 0,
+      comment: v.comment,
+      by: v.by,
+      date: v.date,
+      size: v.size,
+      rowStyle: 'display: flex; flex-direction: column; gap: 3px; padding: 12px; border-radius: 8px; margin-bottom: 6px; ' + (i === 0 ? 'background: #f3f7fc; border: 1px solid #d6e4f5' : 'background: #ffffff; border: 1px solid #e4e8ee')
+    }));
+
+    const propGroups = [
+      { title: 'Allmänt', fields: [
+        { label: 'Titel', value: 'Slutrapport fas 2' },
+        { label: 'Beskrivning', value: 'Sammanställning av mätresultat och rekommendationer inför fas 3.' },
+        { label: 'Författare', value: 'Peter Lindqvist' }
+      ] },
+      { title: 'Klassificering', fields: [
+        { label: 'Dokumenttyp', value: 'Rapport' },
+        { label: 'Status', value: 'Godkänd' },
+        { label: 'Sekretess', value: 'Intern' }
+      ] },
+      { title: 'System', fields: [
+        { label: 'Skapad', value: '3 sep 2026 · Peter Lindqvist' },
+        { label: 'Ändrad', value: '28 nov 2026 · Anna Berg' },
+        { label: 'Mimetyp', value: 'application/pdf' }
+      ] }
+    ];
+
+    const perms = [
+      { initials: 'PN', who: 'Projekt Nordsjön – chefer', source: 'Ärvd från samarbetsytan', role: 'Ansvarig' },
+      { initials: 'PN', who: 'Projekt Nordsjön – medarbetare', source: 'Ärvd från samarbetsytan', role: 'Medarbetare' },
+      { initials: 'PN', who: 'Projekt Nordsjön – läsare', source: 'Ärvd från samarbetsytan', role: 'Läsare' },
+      { initials: 'JE', who: 'Johan Ek', source: 'Satt direkt på dokumentet', role: 'Redigerare' }
+    ];
+
+    const activity = [
+      { who: 'Anna Berg', what: 'laddade upp version 2.1', when: '28 nov 2026 14:12' },
+      { who: 'Peter Lindqvist', what: 'kommenterade', when: '28 nov 2026 15:02' },
+      { who: 'Peter Lindqvist', what: 'ändrade status till Godkänd', when: '21 nov 2026 09:41' },
+      { who: 'Lina Holm', what: 'lade till taggen extern', when: '15 nov 2026 08:20' },
+      { who: 'Johan Ek', what: 'laddade ner dokumentet', when: '12 nov 2026 13:55' }
+    ];
+
+    const thumbs = [1, 2, 3, 4, 5, 6].map((n) => ({
+      n: n,
+      style: 'display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border-radius: 6px; background: transparent; border: 2px solid ' + (n === 3 ? accent : 'transparent')
+    }));
+
+    return {
+      accent: accent,
+      rightW: this.state.rightW,
+      rightOpen: this.state.rightOpen,
+      rightClosed: !this.state.rightOpen,
+      rightStyle: 'flex: 0 0 ' + this.state.rightW + 'px; max-width: 100%; min-width: 0; background: #ffffff; border-left: 1px solid #e4e8ee; display: flex; flex-direction: column',
+      toggleRight: () => this.setState({ rightOpen: !this.state.rightOpen }),
+      rightDown: (e) => this.startDrag(e),
+      dragMove: (e) => this.moveDrag(e),
+      dragEnd: (e) => this.endDrag(e),
+      rightKey: (e) => this.keyResize(e),
+      rightReset: () => this.setState({ rightW: 380 }),
+      tabs: tabs,
+      tabVersions: this.state.tab === 'versions',
+      tabProps: this.state.tab === 'props',
+      tabPerms: this.state.tab === 'perms',
+      tabActivity: this.state.tab === 'activity',
+      versions: versions,
+      propGroups: propGroups,
+      perms: perms,
+      activity: activity,
+      thumbs: thumbs
+    };
+  }
+}
+</script>
+</body>
+</html>

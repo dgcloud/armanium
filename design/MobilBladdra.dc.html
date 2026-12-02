@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>Mobil – Bläddra</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#eef0f3}
+a{color:#1565c0}a:hover{color:#0d47a1}
+button{font-family:inherit;cursor:pointer}
+input{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; display: flex; flex-direction: column; background: #eef0f3; color: #18222f; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 14px">
+
+  <!-- Toppfält -->
+  <header style="flex: none; display: flex; align-items: center; gap: 4px; height: 56px; padding: 0 6px; background: {{accent}}; color: #ffffff">
+    <button type="button" aria-label="Öppna navigering" onClick="{{openDrawer}}" style="width: 44px; height: 44px; border: 0; border-radius: 22px; background: transparent; color: #ffffff; display: flex; align-items: center; justify-content: center">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+    </button>
+    <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2">
+      <span style="font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Projekt Nordsjön</span>
+      <span style="font-size: 11px; color: rgba(255,255,255,0.85)">Dokument / Rapporter / 2026</span>
+    </div>
+    <a href="MobilSok.dc.html" aria-label="Sök" style="width: 44px; height: 44px; border-radius: 22px; color: #ffffff; display: flex; align-items: center; justify-content: center">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+    </a>
+  </header>
+
+  <!-- Mappnivå + visning -->
+  <div style="flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 4px; background: #ffffff; border-bottom: 1px solid #e4e8ee">
+    <button type="button" style="display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 10px 0 6px; border: 0; border-radius: 8px; background: transparent; color: #0d47a1; font-size: 14px; font-weight: 500">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+      Rapporter
+    </button>
+    <span style="flex: 1; font-weight: 700; font-size: 15px">2026</span>
+    <div role="group" aria-label="Visningsläge" style="display: flex; border: 1px solid #d5dbe3; border-radius: 8px; overflow: hidden">
+      <button type="button" aria-label="Lista" aria-pressed="{{listPressed}}" onClick="{{showList}}" style="{{listBtnStyle}}">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg>
+      </button>
+      <button type="button" aria-label="Rutnät" aria-pressed="{{gridPressed}}" onClick="{{showGrid}}" style="{{gridBtnStyle}}">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Snabbfilter -->
+  <div style="flex: none; display: flex; gap: 8px; padding: 10px 12px; overflow-x: auto; background: #ffffff; border-bottom: 1px solid #e4e8ee">
+    <sc-for list="{{chips}}" as="c" hint-placeholder-count="4">
+      <button type="button" aria-pressed="{{c.pressedStr}}" onClick="{{c.pick}}" style="{{c.style}}">{{c.label}}</button>
+    </sc-for>
+  </div>
+
+  <!-- Innehåll -->
+  <div style="flex: 1; overflow-y: auto; padding: 14px 12px 88px; display: flex; flex-direction: column; gap: 10px">
+    <span style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: #5b6573; padding: 0 4px">Mappar · 3</span>
+    <div style="display: flex; flex-direction: column; background: #ffffff; border: 1px solid #e4e8ee; border-radius: 12px; overflow: hidden">
+      <sc-for list="{{folders}}" as="f" hint-placeholder-count="3">
+        <button type="button" style="display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 12px; border: 0; border-bottom: 1px solid #eef0f3; background: #ffffff; text-align: left; color: #18222f">
+          <span style="width: 38px; height: 38px; border-radius: 9px; background: #fff4dc; color: #8a5a00; display: flex; align-items: center; justify-content: center; flex: none">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+          </span>
+          <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+            <span style="font-weight: 600; font-size: 15px">{{f.name}}</span>
+            <span style="font-size: 12px; color: #5b6573">{{f.meta}}</span>
+          </span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5b6573" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+        </button>
+      </sc-for>
+    </div>
+
+    <span style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: #5b6573; padding: 8px 4px 0">Dokument · 7</span>
+
+    <sc-if value="{{isList}}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; flex-direction: column; background: #ffffff; border: 1px solid #e4e8ee; border-radius: 12px; overflow: hidden">
+        <sc-for list="{{docs}}" as="d" hint-placeholder-count="7">
+          <div style="display: flex; align-items: center; border-bottom: 1px solid #eef0f3">
+            <a href="MobilDokument.dc.html" style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 4px 8px 12px; color: #18222f; text-decoration: none">
+              <span style="{{d.chipStyle}}">{{d.ext}}</span>
+              <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+                <span style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{d.title}}</span>
+                <span style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #5b6573">
+                  <sc-if value="{{d.locked}}" hint-placeholder-val="{{ false }}">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8a4b00" stroke-width="2.4" stroke-linecap="round" aria-label="Utcheckad" role="img"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+                  </sc-if>
+                  {{d.modified}} · {{d.size}}
+                </span>
+              </span>
+            </a>
+            <button type="button" aria-label="Åtgärder för {{d.title}}" style="width: 44px; height: 44px; margin-right: 4px; border: 0; border-radius: 22px; background: transparent; color: #5b6573; display: flex; align-items: center; justify-content: center; flex: none">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="12" cy="19" r="1.8"></circle></svg>
+            </button>
+          </div>
+        </sc-for>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isGrid}}" hint-placeholder-val="{{ false }}">
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+        <sc-for list="{{docs}}" as="d" hint-placeholder-count="6">
+          <a href="MobilDokument.dc.html" style="display: flex; flex-direction: column; background: #ffffff; border: 1px solid #e4e8ee; border-radius: 12px; overflow: hidden; color: #18222f; text-decoration: none">
+            <span style="position: relative; height: 128px; background: #e9edf2; display: flex; align-items: center; justify-content: center">
+              <span style="width: 74px; height: 98px; background: #ffffff; box-shadow: 0 1px 3px rgba(16,29,51,0.18); display: flex; flex-direction: column; gap: 5px; padding: 10px 8px; box-sizing: border-box">
+                <span style="height: 5px; width: 70%; background: #c9d1dc"></span>
+                <span style="height: 3px; width: 100%; background: #e1e6ec; margin-top: 4px"></span>
+                <span style="height: 3px; width: 90%; background: #e1e6ec"></span>
+                <span style="height: 18px; width: 100%; background: #eef2f7"></span>
+                <span style="height: 3px; width: 80%; background: #e1e6ec"></span>
+              </span>
+              <span style="{{d.cornerChipStyle}}">{{d.ext}}</span>
+            </span>
+            <span style="padding: 9px 10px 11px; display: flex; flex-direction: column; gap: 2px">
+              <span style="font-weight: 600; font-size: 13px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">{{d.title}}</span>
+              <span style="font-size: 11px; color: #5b6573">{{d.modified}}</span>
+            </span>
+          </a>
+        </sc-for>
+      </div>
+    </sc-if>
+  </div>
+
+  <!-- Nedre navigering -->
+  <nav aria-label="Huvudmeny" style="flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: 64px; background: #ffffff; border-top: 1px solid #e4e8ee">
+    <a href="MobilBladdra.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #0d47a1; text-decoration: none; font-size: 11px; font-weight: 600">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+      Bläddra
+    </a>
+    <a href="MobilSok.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5b6573; text-decoration: none; font-size: 11px">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+      Sök
+    </a>
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5b6573; text-decoration: none; font-size: 11px">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"></path></svg>
+      Favoriter
+    </a>
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #5b6573; text-decoration: none; font-size: 11px">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+      Senaste
+    </a>
+  </nav>
+
+  <!-- Uppladdning: flytande knapp -->
+  <button type="button" aria-label="Ladda upp till 2026" aria-haspopup="dialog" aria-expanded="{{uploadExpanded}}" onClick="{{openUpload}}" style="position: absolute; right: 16px; bottom: 80px; z-index: 10; display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 20px 0 16px; border: 0; border-radius: 28px; background: {{accent}}; color: #ffffff; font-size: 15px; font-weight: 600; box-shadow: 0 4px 14px rgba(16,29,51,0.3)">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"></path></svg>
+    Ladda upp
+  </button>
+
+  <!-- Uppladdning: pågår -->
+  <sc-if value="{{uploading}}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="position: absolute; left: 12px; right: 12px; bottom: 148px; z-index: 11; display: flex; flex-direction: column; gap: 8px; padding: 12px 8px 12px 14px; border-radius: 12px; background: #18222f; color: #ffffff; box-shadow: 0 6px 20px rgba(0,0,0,0.25)">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+          <span style="font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Laddar upp IMG_2041.jpg</span>
+          <span style="font-size: 12px; color: #b8c2ce">1,9 av 3,1 MB · till 2026</span>
+        </span>
+        <button type="button" onClick="{{cancelUpload}}" style="height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: #9cc4f5; font-size: 14px; font-weight: 600">Avbryt</button>
+      </div>
+      <div role="progressbar" aria-label="Uppladdning" aria-valuenow="62" aria-valuemin="0" aria-valuemax="100" style="height: 4px; margin-right: 6px; border-radius: 2px; background: rgba(255,255,255,0.2); overflow: hidden">
+        <div style="width: 62%; height: 100%; background: #9cc4f5"></div>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- Uppladdning: val -->
+  <sc-if value="{{uploadOpen}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; z-index: 25">
+      <button type="button" aria-label="Stäng" onClick="{{closeUpload}}" style="position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: rgba(16,24,34,0.45)"></button>
+      <section role="dialog" aria-label="Ladda upp" style="position: absolute; left: 0; right: 0; bottom: 0; background: #ffffff; border-radius: 18px 18px 0 0; display: flex; flex-direction: column; padding-bottom: 12px">
+        <div style="display: flex; justify-content: center; padding: 8px 0 2px">
+          <span style="width: 40px; height: 5px; border-radius: 3px; background: #c3ccd8"></span>
+        </div>
+        <div style="display: flex; flex-direction: column; padding: 6px 16px 10px">
+          <span style="font-weight: 700; font-size: 17px">Ladda upp</span>
+          <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #5b6573">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+            Till Projekt Nordsjön / Rapporter / 2026
+          </span>
+        </div>
+        <sc-for list="{{uploadOptions}}" as="u" hint-placeholder-count="3">
+          <button type="button" onClick="{{startUpload}}" style="display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 0 16px; border: 0; background: transparent; text-align: left; color: #18222f">
+            <span style="width: 42px; height: 42px; border-radius: 21px; background: #e8f1fb; color: #0d47a1; display: flex; align-items: center; justify-content: center; flex: none">
+              <sc-if value="{{u.isCamera}}" hint-placeholder-val="{{ false }}">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"></path><circle cx="12" cy="13.5" r="3.5"></circle></svg>
+              </sc-if>
+              <sc-if value="{{u.isPhoto}}" hint-placeholder-val="{{ false }}">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="9" cy="10" r="2"></circle><path d="M21 16l-5-5-9 9"></path></svg>
+              </sc-if>
+              <sc-if value="{{u.isFile}}" hint-placeholder-val="{{ true }}">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"></path><path d="M14 3v5h5"></path></svg>
+              </sc-if>
+            </span>
+            <span style="display: flex; flex-direction: column">
+              <span style="font-size: 15px; font-weight: 500">{{u.label}}</span>
+              <span style="font-size: 12px; color: #5b6573">{{u.hint}}</span>
+            </span>
+          </button>
+        </sc-for>
+        <div style="height: 1px; background: #e4e8ee; margin: 6px 16px"></div>
+        <button type="button" style="display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 16px; border: 0; background: transparent; text-align: left; color: #3a4756; font-size: 15px">
+          <span style="width: 42px; display: flex; justify-content: center; flex: none">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><path d="M12 11v5M9.5 13.5h5"></path></svg>
+          </span>
+          Ny mapp
+        </button>
+      </section>
+    </div>
+  </sc-if>
+
+  <!-- Navigeringslåda -->
+  <sc-if value="{{drawerOpen}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; z-index: 20">
+      <button type="button" aria-label="Stäng navigering" onClick="{{closeDrawer}}" style="position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: rgba(16,24,34,0.45)"></button>
+      <aside aria-label="Navigering" style="position: absolute; top: 0; left: 0; bottom: 0; width: 310px; background: #ffffff; display: flex; flex-direction: column; box-shadow: 4px 0 20px rgba(0,0,0,0.18)">
+        <div style="display: flex; align-items: center; gap: 10px; height: 64px; padding: 0 8px 0 16px; border-bottom: 1px solid #e4e8ee">
+          <div style="width: 36px; height: 36px; border-radius: 50%; background: #e8f1fb; color: #0d47a1; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">PL</div>
+          <span style="flex: 1; font-size: 14px; font-weight: 600">peter.lindqvist</span>
+          <button type="button" aria-label="Stäng navigering" onClick="{{closeDrawer}}" style="width: 44px; height: 44px; border: 0; border-radius: 22px; background: transparent; color: #5b6573; display: flex; align-items: center; justify-content: center">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+          </button>
+        </div>
+        <div style="flex: 1; overflow-y: auto; padding: 12px 8px; display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: #5b6573; padding: 4px 10px">Samarbetsytor</span>
+          <sc-for list="{{sites}}" as="s" hint-placeholder-count="4">
+            <button type="button" style="{{s.style}}">
+              <span style="{{s.iconStyle}}">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"></circle><path d="M3 20a6 6 0 0 1 12 0"></path><circle cx="17" cy="9" r="2.5"></circle><path d="M15.5 14.5A5 5 0 0 1 21 19"></path></svg>
+              </span>
+              <span style="font-size: 15px; font-weight: 500">{{s.name}}</span>
+            </button>
+          </sc-for>
+          <div style="height: 1px; background: #e4e8ee; margin: 8px 10px"></div>
+          <span style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: #5b6573; padding: 4px 10px">Mappar</span>
+          <sc-for list="{{tree}}" as="t" hint-placeholder-count="6">
+            <button type="button" style="{{t.style}}">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+              {{t.label}}
+            </button>
+          </sc-for>
+        </div>
+        <div style="padding: 10px 12px 14px; border-top: 1px solid #e4e8ee; display: flex; align-items: center; justify-content: space-between">
+          <div role="group" aria-label="Språk" style="display: flex; border: 1px solid #d5dbe3; border-radius: 8px; overflow: hidden">
+            <button type="button" aria-pressed="true" style="width: 48px; height: 40px; border: 0; background: #e8f1fb; color: #0d47a1; font-size: 13px; font-weight: 600">SV</button>
+            <button type="button" aria-pressed="false" style="width: 48px; height: 40px; border: 0; background: #ffffff; color: #3a4756; font-size: 13px; font-weight: 600">EN</button>
+          </div>
+          <button type="button" style="height: 44px; padding: 0 14px; border: 0; background: transparent; color: #0d47a1; font-size: 14px">Logga ut</button>
+        </div>
+      </aside>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#1565c0","options":["#1565c0","#00695c","#7a5a32","#37474f"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { view: 'list', drawer: false, chip: 'all', upload: false, uploading: false };
+  }
+
+  renderVals() {
+    const accent = this.props.accent ?? '#1565c0';
+    const st = this.state;
+    const chipColors = {
+      PDF: ['#b71c1c', '#fdecea'],
+      DOC: ['#0d47a1', '#e3eefb'],
+      XLS: ['#1b5e20', '#e6f4e7'],
+      PPT: ['#9a3d00', '#fdeee2'],
+      JPG: ['#5b2fa0', '#efe8fa']
+    };
+    const raw = [
+      { title: 'Slutrapport fas 2', ext: 'PDF', modified: '28 nov', size: '4,2 MB', locked: false },
+      { title: 'Budget 2027, utkast', ext: 'XLS', modified: '27 nov', size: '312 kB', locked: true },
+      { title: 'Styrgruppsmöte 24 november', ext: 'DOC', modified: '25 nov', size: '86 kB', locked: false },
+      { title: 'Projektplan, reviderad', ext: 'DOC', modified: '19 nov', size: '1,1 MB', locked: false },
+      { title: 'Lägesrapport november', ext: 'PPT', modified: '18 nov', size: '6,8 MB', locked: false },
+      { title: 'Karta över provtagningsplatser', ext: 'JPG', modified: '10 nov', size: '2,4 MB', locked: false },
+      { title: 'Avtal med underleverantör', ext: 'PDF', modified: '4 nov', size: '540 kB', locked: false }
+    ];
+    const docs = raw.map((d) => {
+      const c = chipColors[d.ext];
+      return Object.assign({}, d, {
+        chipStyle: 'width: 40px; height: 40px; border-radius: 9px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: ' + c[0] + '; background: ' + c[1],
+        cornerChipStyle: 'position: absolute; top: 8px; left: 8px; border-radius: 4px; padding: 2px 6px; font-size: 10px; font-weight: 700; color: ' + c[0] + '; background: ' + c[1]
+      });
+    });
+
+    const chipDefs = [
+      { id: 'all', label: 'Alla' },
+      { id: 'mine', label: 'Mina dokument' },
+      { id: 'recent', label: 'Ändrade senaste veckan' },
+      { id: 'pdf', label: 'PDF' }
+    ];
+    const chips = chipDefs.map((c) => {
+      const on = st.chip === c.id;
+      return {
+        label: c.label,
+        pressedStr: on ? 'true' : 'false',
+        pick: () => this.setState({ chip: c.id }),
+        style: 'flex: none; height: 36px; padding: 0 14px; border-radius: 18px; font-size: 13px; white-space: nowrap; ' + (on ? 'border: 1px solid ' + accent + '; background: #e8f1fb; color: #0d47a1; font-weight: 600' : 'border: 1px solid #d5dbe3; background: #ffffff; color: #3a4756')
+      };
+    });
+
+    const btn = 'width: 44px; height: 40px; border: 0; display: flex; align-items: center; justify-content: center; ';
+    const sites = [
+      { name: 'Projekt Nordsjön', active: true },
+      { name: 'Ledningsgrupp', active: false },
+      { name: 'Kvalitet och miljö', active: false },
+      { name: 'Intranät', active: false }
+    ].map((s) => Object.assign({}, s, {
+      style: 'display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 4px 10px; border: 0; border-radius: 10px; text-align: left; color: #18222f; background: ' + (s.active ? '#e8f1fb' : 'transparent'),
+      iconStyle: 'width: 32px; height: 32px; border-radius: 8px; flex: none; display: flex; align-items: center; justify-content: center; ' + (s.active ? 'background: ' + accent + '; color: #ffffff' : 'background: #eef2f7; color: #3a4756')
+    }));
+    const tree = [
+      { label: 'Dokument', depth: 0 },
+      { label: 'Rapporter', depth: 1 },
+      { label: '2026', depth: 2, active: true },
+      { label: '2025', depth: 2 },
+      { label: 'Möten', depth: 1 },
+      { label: 'Ekonomi', depth: 1 }
+    ].map((t) => ({
+      label: t.label,
+      style: 'display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; border: 0; border-radius: 10px; font-size: 15px; text-align: left; padding: 0 10px 0 ' + (10 + t.depth * 18) + 'px; ' + (t.active ? 'background: #e8f1fb; color: #0d47a1; font-weight: 600' : 'background: transparent; color: #18222f')
+    }));
+
+    return {
+      accent: accent,
+      docs: docs,
+      folders: [
+        { name: 'Underlag', meta: '12 objekt' },
+        { name: 'Granskning', meta: '4 objekt' },
+        { name: 'Arkiverat', meta: '31 objekt' }
+      ],
+      chips: chips,
+      sites: sites,
+      tree: tree,
+      isList: st.view === 'list',
+      isGrid: st.view === 'grid',
+      listPressed: st.view === 'list' ? 'true' : 'false',
+      gridPressed: st.view === 'grid' ? 'true' : 'false',
+      listBtnStyle: btn + (st.view === 'list' ? 'background: #e8f1fb; color: #0d47a1' : 'background: #ffffff; color: #5b6573'),
+      gridBtnStyle: btn + 'border-left: 1px solid #d5dbe3; ' + (st.view === 'grid' ? 'background: #e8f1fb; color: #0d47a1' : 'background: #ffffff; color: #5b6573'),
+      showList: () => this.setState({ view: 'list' }),
+      showGrid: () => this.setState({ view: 'grid' }),
+      uploadOpen: st.upload,
+      uploadExpanded: st.upload ? 'true' : 'false',
+      uploading: st.uploading,
+      openUpload: () => this.setState({ upload: true }),
+      closeUpload: () => this.setState({ upload: false }),
+      startUpload: () => this.setState({ upload: false, uploading: true }),
+      cancelUpload: () => this.setState({ uploading: false }),
+      uploadOptions: [
+        { label: 'Ta foto', hint: 'Fotografera med kameran', isCamera: true, isPhoto: false, isFile: false },
+        { label: 'Bilder och videor', hint: 'Välj från bildbiblioteket', isCamera: false, isPhoto: true, isFile: false },
+        { label: 'Välj fil', hint: 'Från Filer eller annan app', isCamera: false, isPhoto: false, isFile: true }
+      ],
+      drawerOpen: st.drawer,
+      openDrawer: () => this.setState({ drawer: true }),
+      closeDrawer: () => this.setState({ drawer: false })
+    };
+  }
+}
+</script>
+</body>
+</html>

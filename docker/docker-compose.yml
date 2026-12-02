@@ -2,7 +2,8 @@
 #  Alfresco Community dev stack (ACS 26.x) for the Loftux SDK.
 #
 #  The `alfresco` and `share` services use the CUSTOM images built by this SDK
-#  (with your AMPs baked in); everything else is the stock Alfresco support set.
+#  (with your AMPs baked in), and `client` is the nginx image of the client-next
+#  web app; everything else is the stock Alfresco support set.
 #
 #  All image tags / versions come from .env, which is generated from
 #  gradle.properties by `./gradlew generateComposeEnv` (single source of truth).
@@ -12,11 +13,13 @@
 #    docker-compose up -d postgres solr6 ...    # start selected services only
 #    docker-compose up -d --no-deps --force-recreate alfresco   # reload repo only
 #    docker-compose up -d --no-deps --force-recreate share      # reload share only
+#    docker-compose up -d --no-deps --force-recreate client     # reload web client only
 #    docker-compose down                        # stop & remove
 #
 #  Endpoints:
 #    Repository : http://localhost:${HTTP_PORT}/alfresco   (admin / admin)
 #    Share      : http://localhost:8081/share             (admin / admin)
+#    Client     : http://localhost:${CLIENT_PORT}                       (admin / admin)
 #    Solr admin : http://localhost:8083/solr
 #    ActiveMQ   : http://localhost:8161        (admin / admin)
 # =============================================================================
@@ -139,6 +142,18 @@ services:
         -Dalfresco.protocol=http
     ports:
       - "8081:8080"
+
+  # ---- CUSTOM web client image (built from client-next/) ----
+  client:
+    image: ${CLIENT_IMAGE}:${IMAGE_TAG}
+    # Local-only image — build it with `./gradlew buildClientImage`.
+    pull_policy: never
+    depends_on:
+      - alfresco
+    environment:
+      ALFRESCO_UPSTREAM: "alfresco:8080"
+    ports:
+      - "${CLIENT_PORT}:80"
 
 volumes:
   postgres-data:

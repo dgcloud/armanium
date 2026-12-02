@@ -4,7 +4,7 @@
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/_env.sh"
 
-for c in loftux-share loftux-alfresco loftux-solr6 loftux-transform loftux-activemq loftux-postgres; do
+for c in loftux-client loftux-share loftux-alfresco loftux-solr6 loftux-transform loftux-activemq loftux-postgres; do
     if docker rm -f "$c" >/dev/null 2>&1; then
         echo "removed $c"
     fi

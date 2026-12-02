@@ -1,0 +1,107 @@
+# alf-client-next – project plan
+
+Status: draft, 2026-12-02. Requirements: `CLAUDE.md`. UI spec: `design/README.md`.
+
+## Decisions
+
+| Area | Decision | Why |
+|------|----------|-----|
+| Stack | React (current stable), Vite, TypeScript, `@alfresco/js-api`, TanStack Query, react-router | Small, widely used, no framework lock-in |
+| UI primitives | React Aria Components, styled with our own CSS variables | WCAG 2.1 keyboard/focus/ARIA behaviour for dialogs, menus, tabs, tree, combobox comes from the library |
+| Styling | Plain CSS + the tokens in `design/README.md` | No CSS framework; accent and all colours overridable per customer |
+| i18n | Typed TS dictionaries (`en.ts`, `sv.ts`) + `Intl` for dates/numbers | Two languages need no i18n library; adding a language = adding one file |
+| Forms | Property definitions from the public REST API (types/aspects), layout from JSON config | Works against a stock repository, no AMP required |
+| Config | One runtime `app.config.json` (+ `forms/*.json`) fetched at start, validated | Change per installation without rebuilding; mounted into the container |
+| Auth | Ticket login via js-api behind one `AuthContext` | OpenID Connect later replaces the provider, not the callers |
+| Deployment | nginx image serving the build and proxying `/alfresco`; service in `docker/docker-compose.yml`; built by a Gradle task | Same origin, so no CORS setup |
+| Location | `client-next/` (exists, empty) | |
+| First release extras | Permissions | Share links, workflows/tasks, Edit in Office and check-out are deferred |
+
+## Extension model (core vs customer)
+
+Customers fork this repository and merge upstream updates. To keep merges conflict-free:
+
+- `client-next/src/core/` – the product. Customers never edit it.
+- `client-next/src/custom/` – upstream ships it nearly empty (`index.ts` with empty
+  registrations). Customers only edit this folder and their config files.
+- Extension points are plain exported registries that `custom/index.ts` adds to:
+  routes, document actions, right-panel tabs, form field widgets, form validators,
+  i18n overrides, theme tokens.
+- An extension point is added when a core feature first needs it, not in advance.
+
+## Configuration
+
+`app.config.json` covers: repository base path, auth mode, languages and default
+language, theme (accent etc.), feature switches, list columns, search facets and quick
+filters, and which form to use per node type.
+
+Form config (`forms/<name>.json`), per type and/or aspect:
+
+- groups (the Egenskaper tab groups) with ordered properties
+- per property: label key, read-only, hidden, widget name, validator names
+- anything not configured falls back to a default group built from the model
+  (data type → default widget; mandatory and constraints from the model)
+
+Widgets and validators are looked up by name in the registries, so a customer can add
+their own in `src/custom/` and reference them from JSON.
+
+## Milestones
+
+Each milestone ends runnable against the docker stack, with `tsc`, unit tests and an
+axe-core check (Playwright, mocked backend) of the views it touched.
+
+| # | Milestone | Content |
+|---|-----------|---------|
+| M0 | Scaffold | Vite app in `client-next/`; api client, auth, config loader, theme; en/sv; login; app shell (header, resizable/hideable panels with persisted widths); nginx image, compose service, Gradle task |
+| M1 | Browse and view | Sites, folder tree, breadcrumb, list/grid, sort, favourites, right panel Details, document view with preview (PDF rendition via pdf.js, images), download |
+| M2 | Search | Global search, results view, facets, left-panel filters and quick filters |
+| M3 | Write operations | Upload (drop zone, multi-file queue), new folder, rename, copy/move/delete, selection bar, zip download, versions (new major/minor version, revert, download), comments, locked indication |
+| M4 | Configurable forms | Model fetch + cache, form config schema, renderer, default widgets, validation, edit properties, bulk property update, create with type |
+| M5 | Permissions | View and edit permissions on a node, inheritance toggle |
+| M6 | Mobile | Layouts below 768px per `design/README.md`: bottom nav, drawer, sheets, FAB upload, mobile document and search |
+| M7 | Hardening | Full WCAG 2.1 AA pass (keyboard, screen reader, contrast), customer-fork guide, config reference |
+
+Order rationale: read-only first, forms after write
+operations so save/error handling already exists, mobile after the desktop components
+are stable.
+
+## Testing
+
+- Vitest for logic: config validation, form-config resolution, model-to-widget mapping.
+- Playwright + axe-core with a mocked backend: one smoke path per view. Real-stack checks
+  are done by hand per milestone.
+- No snapshot or per-component tests unless a bug calls for one.
+
+## Design gaps to close before the milestone that needs them
+
+- M3: dialogs for Skapa, Flytta/Kopiera till, multi-file upload queue.
+- M5: permissions editor (only a read tab is drawn).
+- M6: Favoriter and Senaste views; desktop pages are not responsive in the mockups.
+
+## Deferred (not in first release)
+
+OpenID Connect, share links (Dela), workflows and tasks, Edit in Office / check-out and
+working copies, more languages.
+
+## Open questions
+
+- The `share/` and `share-docker/` modules come from the SDK template. The client does
+  not need Share; keep them only if a customer feature does.
+- Minimum supported ACS version. The model endpoints used for forms require ACS 7.0+;
+  development targets 26.1.
+- Session handling for the ticket (kept in localStorage until OIDC).
+
+## How the work is run (fable-foreman)
+
+The lead session plans, writes tickets and accepts; workers implement.
+
+| Job | Seat |
+|-----|------|
+| Standard implementation tickets | Claude Sonnet |
+| Hard tickets (forms engine, upload queue) | Claude Opus |
+| Blind verification of each behaviour-changing change | Claude Opus (foreman-verifier) |
+| Off-family review | none available – Codex and Grok are not installed |
+
+Until a non-Claude provider is installed, acceptances are made without an off-family
+review and are labelled as such in the ledger. The routing card's price data is stale, which
+changes nothing while only Claude seats exist.
