@@ -1,0 +1,24 @@
+<extension>
+    <modules>
+        <!--
+          Surf extension module. Auto-deployed on startup. This minimal module
+          is a valid, harmless starting point; add <customizations> here to
+          override Surf components, inject CSS/JS dependencies, etc.
+
+          Example (commented) of injecting the sample stylesheet into the
+          document library page:
+
+          <customizations>
+              <customization>
+                  <targetPackageRoot>org.alfresco.share.pages</targetPackageRoot>
+                  <sourcePackageRoot>se.loftux.share.pages</sourcePackageRoot>
+              </customization>
+          </customizations>
+        -->
+        <module>
+            <id>se.loftux.share.extension</id>
+            <version>@project.version@</version>
+            <auto-deploy>true</auto-deploy>
+        </module>
+    </modules>
+</extension>

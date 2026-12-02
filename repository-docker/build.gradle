@@ -1,0 +1,48 @@
+// =============================================================================
+//  Repository Docker image (OPTIONAL).
+//  Layers the repository AMP onto the official Alfresco repository base image.
+//
+//  Build:  ./gradlew :repository-docker:buildDockerImage
+//  Result: ${repositoryImage}:${imageTag}  (default loftux/alfresco-repository:local)
+// =============================================================================
+plugins {
+    id 'eu.xenit.docker-alfresco'
+}
+
+repositories {
+    // Resolve locally built artifacts first when iterating on internal modules.
+    // mavenLocal()
+    mavenCentral()
+    // Alfresco public artifacts (the base repository WAR lives here).
+    maven { url 'https://artifacts.alfresco.com/nexus/content/groups/public/' }
+    // Loftux-hosted artifacts used by this module (release/snapshot/private).
+    maven { url 'https://artifacts.loftux.net/repository/loftux-extension' }
+    maven { url 'https://artifacts.loftux.net/repository/releases' }
+    maven { url 'https://artifacts.loftux.net/repository/public/' }
+    maven { url 'https://artifacts.loftux.net/repository/private/' }
+    maven { url 'https://artifacts.loftux.net/repository/snapshots' }
+}
+
+dependencies {
+    // leanImage overlays the AMP onto the WAR already in the base image, but the
+    // plugin still needs the matching WAR locally to compute the overlay. Its
+    // version MUST match the WAR inside ${repoBaseImage}:${alfrescoVersion}.
+    baseAlfrescoWar "org.alfresco:content-services-community:${alfrescoWarVersion}@war"
+
+    // Consume the AMP produced by the :repository customization project.
+    alfrescoAmp project(path: ':repository', configuration: 'amp')
+    alfrescoAmp "org.alfresco:alfresco-share-services:${alfrescoShareServicesVersion}@amp"
+    // alfrescoAmp "se.loftux.alfresco.i18n:repository-sv-se:${svLangVersion}@amp"
+    alfrescoSM "org.orderofthebee.support-tools:support-tools-repo:$supportToolsVersion"
+}
+
+dockerBuild {
+    alfresco {
+        // Base image + version come from gradle.properties (single source).
+        baseImage = "${repoBaseImage}:${alfrescoVersion}"
+        // leanImage = apply the AMP onto the base image's WAR (no WAR duplication).
+        leanImage = true
+    }
+    repositories = ["${repositoryImage}"]
+    tags = ["${imageTag}"]
+}

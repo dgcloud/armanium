@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!DOCTYPE beans PUBLIC '-//SPRING//DTD BEAN//EN' 'http://www.springframework.org/dtd/spring-beans.dtd'>
+<!--
+  Auto-loaded by Alfresco for every module placed under
+  /alfresco/module/<module.id>/module-context.xml
+  Import the rest of the module's Spring configuration from here.
+-->
+<beans>
+    <import resource="classpath:alfresco/module/loftux-repository/context/bootstrap-context.xml"/>
+</beans>

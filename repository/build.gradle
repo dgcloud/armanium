@@ -1,0 +1,39 @@
+// =============================================================================
+//  Alfresco REPOSITORY customization.
+//  Default output: an AMP at build/dist/*.amp
+//
+//  - eu.xenit.alfresco : adds the Alfresco maven repositories + the
+//                        `alfrescoProvided` configuration (used once you add
+//                        Java code that compiles against the Alfresco APIs).
+//  - eu.xenit.amp      : assembles the AMP and exposes it via the `amp`
+//                        configuration so :repository-docker can consume it.
+// =============================================================================
+plugins {
+    id 'eu.xenit.alfresco'
+    id 'eu.xenit.amp'
+}
+
+sourceSets.main.amp {
+    // Module metadata is centralised in gradle.properties; module.version is the
+    // Gradle project version. The plugin generates module.properties from this.
+    module([
+        'module.id'         : repoModuleId,
+        'module.title'      : repoModuleTitle,
+        'module.description': repoModuleDescription,
+        'module.version'    : project.version.toString(),
+    ])
+
+    // Repository config (content models, Spring contexts, bootstrap, ...).
+    config { srcDirs = ['src/main/amp/config'] }
+
+    // Static web resources served by the repository webapp (optional).
+    web { srcDirs = ['src/main/amp/web'] }
+}
+
+// -----------------------------------------------------------------------------
+//  Compile-time Alfresco dependencies — uncomment when you add Java sources.
+//  Pick the artifact version that matches the targeted ACS line.
+// -----------------------------------------------------------------------------
+// dependencies {
+//     alfrescoProvided "org.alfresco:alfresco-repository:<acs-repo-version>"
+// }

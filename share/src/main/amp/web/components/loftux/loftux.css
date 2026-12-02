@@ -1,0 +1,13 @@
+/*
+ * Sample Share web resource.
+ * Packaged into the Share webapp at /share/res/components/loftux/loftux.css
+ * Wire it into a page via a Surf extension module customization (see
+ * site-data/extensions/loftux-extension.xml).
+ */
+.loftux-classified-banner {
+    background: #1d3f72;
+    color: #fff;
+    padding: 4px 8px;
+    border-radius: 3px;
+    font-weight: bold;
+}

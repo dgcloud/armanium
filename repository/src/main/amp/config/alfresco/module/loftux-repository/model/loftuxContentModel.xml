@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Sample Loftux content model.
+  Defines a `loftux:classified` aspect with two properties. Once deployed the
+  aspect can be applied to nodes and (via the Share AMP) edited in the UI.
+-->
+<model name="loftux:contentModel" xmlns="http://www.alfresco.org/model/dictionary/1.0">
+
+    <description>Loftux sample content model</description>
+    <author>Loftux AB</author>
+    <version>1.0</version>
+
+    <imports>
+        <import uri="http://www.alfresco.org/model/dictionary/1.0" prefix="d"/>
+        <import uri="http://www.alfresco.org/model/content/1.0" prefix="cm"/>
+    </imports>
+
+    <namespaces>
+        <namespace uri="http://www.loftux.se/model/content/1.0" prefix="loftux"/>
+    </namespaces>
+
+    <aspects>
+        <aspect name="loftux:classified">
+            <title>Loftux Classified</title>
+            <properties>
+                <property name="loftux:classification">
+                    <title>Classification</title>
+                    <type>d:text</type>
+                    <mandatory>false</mandatory>
+                    <constraints>
+                        <constraint name="loftux:classificationValues" type="LIST">
+                            <parameter name="allowedValues">
+                                <list>
+                                    <value>Public</value>
+                                    <value>Internal</value>
+                                    <value>Confidential</value>
+                                </list>
+                            </parameter>
+                        </constraint>
+                    </constraints>
+                </property>
+                <property name="loftux:reviewDate">
+                    <title>Review date</title>
+                    <type>d:date</type>
+                    <mandatory>false</mandatory>
+                </property>
+            </properties>
+        </aspect>
+    </aspects>
+
+</model>

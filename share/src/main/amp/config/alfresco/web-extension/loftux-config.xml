@@ -1,0 +1,30 @@
+<alfresco-config>
+
+    <!-- Make the loftux:classified aspect selectable in the "Manage Aspects"
+         action of the Document Library. -->
+    <config evaluator="string-compare" condition="DocumentLibrary">
+        <aspects>
+            <visible>
+                <aspect name="loftux:classified"/>
+            </visible>
+        </aspects>
+    </config>
+
+    <!-- Surface the aspect's properties on the content edit/view forms. -->
+    <config evaluator="node-type" condition="cm:content">
+        <forms>
+            <form>
+                <field-visibility>
+                    <show id="loftux:classification"/>
+                    <show id="loftux:reviewDate"/>
+                </field-visibility>
+                <appearance>
+                    <set id="loftux" appearance="bordered-panel" label="Loftux"/>
+                    <field id="loftux:classification" label="Classification" set="loftux"/>
+                    <field id="loftux:reviewDate" label="Review date" set="loftux"/>
+                </appearance>
+            </form>
+        </forms>
+    </config>
+
+</alfresco-config>

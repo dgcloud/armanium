@@ -1,0 +1,46 @@
+// =============================================================================
+//  Share Docker image (OPTIONAL).
+//  Layers the Share AMP onto the official Alfresco Share base image.
+//
+//  Build:  ./gradlew :share-docker:buildDockerImage
+//  Result: ${shareImageName}:${imageTag}  (default loftux/alfresco-share:local)
+// =============================================================================
+plugins {
+    id 'eu.xenit.docker-alfresco'
+}
+
+repositories {
+    // Resolve locally built artifacts first when iterating on internal modules.
+    // mavenLocal()
+    mavenCentral()
+    // Alfresco public artifacts (the base repository WAR lives here).
+    maven { url 'https://artifacts.alfresco.com/nexus/content/groups/public/' }
+    // Loftux-hosted artifacts used by this module (release/snapshot/private).
+    maven { url 'https://artifacts.loftux.net/repository/loftux-extension' }
+    maven { url 'https://artifacts.loftux.net/repository/releases' }
+    maven { url 'https://artifacts.loftux.net/repository/public/' }
+    maven { url 'https://artifacts.loftux.net/repository/private/' }
+    maven { url 'https://artifacts.loftux.net/repository/snapshots' }
+}
+
+dependencies {
+    // Must match the Share WAR inside ${shareBaseImage}:${shareVersion}.
+    baseShareWar "org.alfresco:share:${shareWarVersion}@war"
+
+    // Consume the AMP produced by the :share customization project.
+    shareAmp project(path: ':share', configuration: 'amp')
+        //shareAmp "se.loftux.alfresco.i18n:share-sv-se:${svLangVersion}"
+    shareSM "org.orderofthebee.support-tools:support-tools-share:$supportToolsVersion"
+}
+
+dockerBuild {
+    // The docker-alfresco plugin (v5.x) has a single `alfresco {}` image-config
+    // block — it is generic. Pointing baseImage at the Share base image and
+    // supplying the `shareAmp` dependency above produces a Share image.
+    alfresco {
+        baseImage = "${shareBaseImage}:${shareVersion}"
+        leanImage = true
+    }
+    repositories = ["${shareImageName}"]
+    tags = ["${imageTag}"]
+}

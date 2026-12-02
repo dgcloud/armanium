@@ -1,0 +1,146 @@
+# =============================================================================
+#  Alfresco Community dev stack (ACS 26.x) for the Loftux SDK.
+#
+#  The `alfresco` and `share` services use the CUSTOM images built by this SDK
+#  (with your AMPs baked in); everything else is the stock Alfresco support set.
+#
+#  All image tags / versions come from .env, which is generated from
+#  gradle.properties by `./gradlew generateComposeEnv` (single source of truth).
+#
+#  Usage (legacy docker-compose v1 binary):
+#    docker-compose up -d                      # start the whole stack
+#    docker-compose up -d postgres solr6 ...    # start selected services only
+#    docker-compose up -d --no-deps --force-recreate alfresco   # reload repo only
+#    docker-compose up -d --no-deps --force-recreate share      # reload share only
+#    docker-compose down                        # stop & remove
+#
+#  Endpoints:
+#    Repository : http://localhost:${HTTP_PORT}/alfresco   (admin / admin)
+#    Share      : http://localhost:8081/share             (admin / admin)
+#    Solr admin : http://localhost:8083/solr
+#    ActiveMQ   : http://localhost:8161        (admin / admin)
+# =============================================================================
+
+services:
+
+  postgres:
+    image: postgres:${POSTGRES_VERSION}
+    environment:
+      - POSTGRES_PASSWORD=alfresco
+      - POSTGRES_USER=alfresco
+      - POSTGRES_DB=alfresco
+    command: postgres -c max_connections=300 -c log_min_messages=LOG
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  activemq:
+    image: alfresco/alfresco-activemq:${ACTIVEMQ_VERSION}
+    ports:
+      - "8161:8161"   # web console
+      - "5672:5672"   # AMQP
+      - "61616:61616" # OpenWire
+      - "61613:61613" # STOMP
+
+  transform-core-aio:
+    image: alfresco/alfresco-transform-core-aio:${TRANSFORM_VERSION}
+    environment:
+      JAVA_OPTS: >-
+        -XX:MinRAMPercentage=50
+        -XX:MaxRAMPercentage=80
+    ports:
+      - "8090:8090"
+
+  solr6:
+    image: alfresco/alfresco-search-services:${SEARCH_VERSION}
+    environment:
+      SOLR_ALFRESCO_HOST: "alfresco"
+      SOLR_ALFRESCO_PORT: "8080"
+      SOLR_SOLR_HOST: "solr6"
+      SOLR_SOLR_PORT: "8983"
+      SOLR_CREATE_ALFRESCO_DEFAULTS: "alfresco,archive"
+      ALFRESCO_SECURE_COMMS: "secret"
+      JAVA_TOOL_OPTIONS: >-
+        -Dalfresco.secureComms.secret=${SOLR_SHARED_SECRET}
+    ports:
+      - "8083:8983"
+    volumes:
+      - solr-data:/opt/alfresco-search-services/data
+
+  # ---- CUSTOM repository image (built from :repository-docker) ----
+  alfresco:
+    image: ${REPOSITORY_IMAGE}:${IMAGE_TAG}
+    # Local-only image (never in a registry) — build it with
+    # `./gradlew :repository-docker:buildDockerImage`; never try to pull it.
+    pull_policy: never
+    depends_on:
+      - postgres
+      - activemq
+      - transform-core-aio
+    environment:
+      JAVA_TOOL_OPTIONS: >-
+        -Dencryption.keystore.type=JCEKS
+        -Dencryption.cipherAlgorithm=DESede/CBC/PKCS5Padding
+        -Dencryption.keyAlgorithm=DESede
+        -Dencryption.keystore.location=/usr/local/tomcat/shared/classes/alfresco/extension/keystore/keystore
+        -Dmetadata-keystore.password=mp6yc0UD9e
+        -Dmetadata-keystore.aliases=metadata
+        -Dmetadata-keystore.metadata.password=oKIWzVdEdA
+        -Dmetadata-keystore.metadata.algorithm=DESede
+      JAVA_OPTS: >-
+        -Ddb.driver=org.postgresql.Driver
+        -Ddb.username=alfresco
+        -Ddb.password=alfresco
+        -Ddb.url=jdbc:postgresql://postgres:5432/alfresco
+        -Dsolr.host=solr6
+        -Dsolr.port=8983
+        -Dsolr.http.connection.timeout=1000
+        -Dsolr.secureComms=secret
+        -Dsolr.sharedSecret=${SOLR_SHARED_SECRET}
+        -Dsolr.base.url=/solr
+        -Dindex.subsystem.name=solr6
+        -Dshare.host=localhost
+        -Dshare.port=8081
+        -Dalfresco.host=localhost
+        -Dalfresco.port=${HTTP_PORT}
+        -Dcsrf.filter.enabled=false
+        -Daos.baseUrlOverwrite=http://localhost:${HTTP_PORT}/alfresco/aos
+        -Dmessaging.broker.url="failover:(nio://activemq:61616)?timeout=3000&jms.useCompression=true"
+        -Dmessaging.broker.username=admin
+        -Dmessaging.broker.password=admin
+        -Ddeployment.method=DOCKER_COMPOSE
+        -DlocalTransform.core-aio.url=http://transform-core-aio:8090/
+        -XX:MinRAMPercentage=50
+        -XX:MaxRAMPercentage=80
+    ports:
+      - "${HTTP_PORT}:8080"
+    volumes:
+      - alf-data:/usr/local/tomcat/alf_data
+
+  # ---- CUSTOM share image (built from :share-docker) ----
+  share:
+    image: ${SHARE_IMAGE}:${IMAGE_TAG}
+    # Local-only image — build it with `./gradlew :share-docker:buildDockerImage`.
+    pull_policy: never
+    depends_on:
+      - alfresco
+    environment:
+      CSRF_FILTER_ORIGIN: http://localhost:8081
+      CSRF_FILTER_REFERER: http://localhost:8081/share/.*
+      REPO_HOST: "alfresco"
+      REPO_PORT: "8080"
+      JAVA_OPTS: >-
+        -XX:MinRAMPercentage=50
+        -XX:MaxRAMPercentage=80
+        -Dalfresco.host=localhost
+        -Dalfresco.port=${HTTP_PORT}
+        -Dalfresco.context=alfresco
+        -Dalfresco.protocol=http
+    ports:
+      - "8081:8080"
+
+volumes:
+  postgres-data:
+  solr-data:
+  alf-data:

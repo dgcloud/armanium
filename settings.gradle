@@ -1,0 +1,27 @@
+// =============================================================================
+//  pluginManagement MUST be the first block in this file, so it cannot read
+//  variables declared later. It reads the plugin versions straight from
+//  gradle.properties via providers.gradleProperty(...) — keeping versions in a
+//  single place (see gradle.properties).
+// =============================================================================
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+    }
+    plugins {
+        id 'eu.xenit.alfresco'        version providers.gradleProperty('xenitSdkVersion').get()
+        id 'eu.xenit.amp'             version providers.gradleProperty('xenitSdkVersion').get()
+        id 'eu.xenit.docker-alfresco' version providers.gradleProperty('xenitDockerVersion').get()
+    }
+}
+
+rootProject.name = 'loftux-sdk'
+
+// Customization projects (produce AMPs — the default build output)
+include 'repository'
+include 'share'
+
+// Optional Docker image projects (bake the AMPs onto the official base images)
+include 'repository-docker'
+include 'share-docker'

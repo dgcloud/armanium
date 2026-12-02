@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!DOCTYPE beans PUBLIC '-//SPRING//DTD BEAN//EN' 'http://www.springframework.org/dtd/spring-beans.dtd'>
+<!--
+  Registers the custom content model with the Alfresco data dictionary on startup.
+-->
+<beans>
+    <bean id="loftux-repository.dictionaryBootstrap"
+          parent="dictionaryModelBootstrap"
+          depends-on="dictionaryBootstrap">
+        <property name="models">
+            <list>
+                <value>alfresco/module/loftux-repository/model/loftuxContentModel.xml</value>
+            </list>
+        </property>
+        <property name="labels">
+			<list>
+				<value>alfresco/module/loftux-repository/model/loftux</value>
+			</list>
+		</property>
+    </bean>
+</beans>

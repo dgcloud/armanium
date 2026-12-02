@@ -1,0 +1,16 @@
+# Alf-Client-Next (arbetsnamn)
+
+A new client for Alfresco repository.
+
+Use English in comments and code.
+This file is to be updated after work started.
+
+- Use Alfresco JS API klient API
+ - Use existing APIs im Alfresco repository to execute operations.
+- Authentication regulars forms login, later to add support for OpenID
+- Multi language support, English and Swedish to start with, support for later adding more
+- A client with all the basic functionality for browsing, search, edit, versioning and more.
+ . A design that can be extended for customer needs, design pattern that the core basic client (this one) when updated can be merged to customized versions.
+ - Build with support for Web Content Accessibility Guidelines (WCAG) 2.1
+ - Make it configurable, such as https://docs.hyland.com/r/Alfresco/Alfresco-Digital-Workspace/9.0/Alfresco-Digital-Workspace/Configure/Configure-Digital-Workspace. Does not have to follow that pattern for condiguration, use what is best suited for this app.
+ - Configurable forms. With custom metadata created for each implementation of alfrescco, support needs to be in place to show them, and if they are editable or not. Alfresco Share uses the forms engine, but that handles lots of rendering, but also connects custom validators and other stuff.

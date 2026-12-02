@@ -1,0 +1,37 @@
+// =============================================================================
+//  Alfresco SHARE customization.
+//  Default output: an AMP at build/dist/*.amp
+//
+//  Share AMPs only need eu.xenit.amp. The AMP is exposed via the `amp`
+//  configuration so :share-docker can consume it.
+// =============================================================================
+import org.apache.tools.ant.filters.ReplaceTokens
+
+plugins {
+    id 'eu.xenit.amp'
+}
+
+// Filter the Share config so version tokens are replaced at build time.
+// e.g. @project.version@ in the Surf extension module (loftux-extension.xml).
+def filterAmpConfig = tasks.register('filterAmpConfig', Copy) {
+    from 'src/main/amp/config'
+    into layout.buildDirectory.dir('amp-config')
+    filter(ReplaceTokens, tokens: ['project.version': project.version.toString()])
+}
+
+sourceSets.main.amp {
+    // Module metadata is centralised in gradle.properties; module.version is the
+    // Gradle project version. The plugin generates module.properties from this.
+    module([
+        'module.id'         : shareModuleId,
+        'module.title'      : shareModuleTitle,
+        'module.description': shareModuleDescription,
+        'module.version'    : project.version.toString(),
+    ])
+
+    // Use the token-filtered config output instead of the raw source dir.
+    config { srcDirs = [filterAmpConfig] }
+
+    // Static web resources (CSS/JS/images) served by the Share webapp.
+    web { srcDirs = ['src/main/amp/web'] }
+}
