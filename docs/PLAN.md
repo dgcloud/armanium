@@ -83,6 +83,11 @@ are stable.
 OpenID Connect, share links (Dela), workflows and tasks, Edit in Office / check-out and
 working copies, more languages.
 
+Todo:
+
+- Moderated sites: non-members should see that the site exists and be able to ask to
+  join. Until then a moderated site is treated as private (shown only to its members).
+
 ## Open questions
 
 - The `share/` and `share-docker/` modules come from the SDK template. The client does

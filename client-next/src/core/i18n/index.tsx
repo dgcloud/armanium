@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { custom } from '../../custom';
 import { setApiLanguage } from '../api/client';
@@ -14,7 +15,7 @@ const dictionaries: Record<Language, Messages> = {
   sv: { ...sv, ...custom.messages.sv },
 };
 
-type Translate = (key: keyof Messages, vars?: Record<string, string>) => string;
+export type Translate = (key: keyof Messages, vars?: Record<string, string>) => string;
 
 interface I18nState {
   language: Language;
@@ -32,6 +33,7 @@ function initialLanguage(): Language {
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [language, setLanguageState] = useState<Language>(() => {
     const initial = initialLanguage();
     // Must happen before any child effect issues an API call (child effects run before this
@@ -47,8 +49,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const setLanguage = useCallback((next: Language) => {
     writeStored('language', next);
     setApiLanguage(next);
+    // The server localises what it returns (titles, descriptions, search matching), so nothing
+    // fetched in the other language may be shown: drop all data, refetch what is on screen.
+    void queryClient.resetQueries();
     setLanguageState(next);
-  }, []);
+  }, [queryClient]);
 
   const value = useMemo<I18nState>(() => {
     const messages = dictionaries[language];

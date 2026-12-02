@@ -1,0 +1,65 @@
+import type { Node } from '@alfresco/js-api';
+import { describe, expect, it } from 'vitest';
+import { mapNode } from './nodes';
+
+const file = {
+  id: 'n1',
+  name: 'report.pdf',
+  nodeType: 'cm:content',
+  isFolder: false,
+  isFile: true,
+  isLocked: true,
+  isFavorite: true,
+  createdAt: new Date('2024-01-02T03:04:05.000Z'),
+  createdByUser: { id: 'ann', displayName: 'Ann Author' },
+  modifiedAt: '2024-02-03T00:00:00.000+0000',
+  modifiedByUser: { id: 'bob', displayName: 'Bob Editor' },
+  content: { mimeType: 'application/pdf', sizeInBytes: 2048 },
+  aspectNames: ['cm:versionable'],
+  properties: { 'cm:title': 'Annual report', 'cm:description': 'Draft', 'cm:versionLabel': '1.2' },
+  path: { elements: [{ id: 'a', name: 'Company Home' }, { id: 'b', name: 'Sites', nodeType: 'st:sites' }] },
+} as unknown as Node;
+
+describe('mapNode', () => {
+  it('maps a file with all fields', () => {
+    expect(mapNode(file)).toEqual({
+      id: 'n1',
+      name: 'report.pdf',
+      title: 'Annual report',
+      description: 'Draft',
+      isFolder: false,
+      isFile: true,
+      mimeType: 'application/pdf',
+      sizeInBytes: 2048,
+      createdAt: '2024-01-02T03:04:05.000Z',
+      createdBy: 'Ann Author',
+      modifiedAt: '2024-02-03T00:00:00.000+0000',
+      modifiedBy: 'Bob Editor',
+      versionLabel: '1.2',
+      isLocked: true,
+      isFavorite: true,
+      pathElements: [{ id: 'a', name: 'Company Home' }, { id: 'b', name: 'Sites' }],
+    });
+  });
+
+  it('uses safe defaults for a bare folder and omits isFavorite when not requested', () => {
+    const folder = mapNode({ id: 'f', name: 'Docs', nodeType: 'cm:folder', isFolder: true, isFile: false } as Node);
+    expect(folder).toMatchObject({
+      title: '',
+      description: '',
+      mimeType: null,
+      sizeInBytes: null,
+      createdAt: null,
+      createdBy: '',
+      versionLabel: null,
+      isLocked: false,
+      pathElements: [],
+    });
+    expect('isFavorite' in folder).toBe(false);
+  });
+
+  it('falls back to the user id when there is no display name', () => {
+    const n = mapNode({ ...file, createdByUser: { id: 'ann' } } as unknown as Node);
+    expect(n.createdBy).toBe('ann');
+  });
+});

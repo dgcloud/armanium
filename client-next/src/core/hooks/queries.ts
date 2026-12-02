@@ -1,0 +1,194 @@
+import { useEffect } from 'react';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+} from '@tanstack/react-query';
+import { isNotFoundOrForbidden } from '../api/client';
+import { getRenditionStatus, requestRendition } from '../api/content';
+import { addFavourite, listFavourites, listPinnedSites, pinSite, removeFavourite, unpinSite } from '../api/favorites';
+import { getNode, listChildren, PAGE_SIZE, type AppNode, type ChildKind, type Page } from '../api/nodes';
+import { findSites, getDocumentLibraryId, getSite, listSites, SITES_PAGE_SIZE, type AppSite } from '../api/sites';
+import { waitForRendition } from '../preview/previewPlan';
+
+/** Query keys, exported so other code can invalidate. A shorter key matches all longer ones. */
+export const queryKeys = {
+  /** Everything about sites; a shorter key matches the longer ones below. */
+  sites: () => ['sites'] as const,
+  siteList: () => ['sites', 'list'] as const,
+  siteSearch: (term: string) => ['sites', 'search', term] as const,
+  site: (siteId: string) => ['sites', 'site', siteId] as const,
+  pinnedSites: () => ['sites', 'pinned'] as const,
+  documentLibrary: (siteId: string) => ['documentLibrary', siteId] as const,
+  node: (nodeId: string) => ['node', nodeId] as const,
+  children: (folderId: string, kind: ChildKind, orderBy?: string[]) => ['children', folderId, kind, orderBy ?? []] as const,
+  favourites: () => ['favourites'] as const,
+  rendition: (nodeId: string, renditionId: string) => ['rendition', nodeId, renditionId] as const,
+};
+
+// Retrying a missing or forbidden node only delays the "not found" state.
+const retryUnlessClientError = (count: number, error: unknown) => count < 1 && !isNotFoundOrForbidden(error);
+
+const SITES_STALE = 5 * 60_000;
+const nextSitesPage = (last: Page<AppSite>) => (last.hasMoreItems ? last.skipCount + SITES_PAGE_SIZE : undefined);
+
+/** Every site the server lists (the caller hides the ones the user may not see), 25 per page. */
+export function useSiteList() {
+  return useInfiniteQuery({
+    queryKey: queryKeys.siteList(),
+    queryFn: ({ pageParam }) => listSites(pageParam),
+    initialPageParam: 0,
+    getNextPageParam: nextSitesPage,
+    staleTime: SITES_STALE,
+  });
+}
+
+/** Server-side search; `term` must pass `isSearchTerm`. */
+export function useSiteSearch(term: string, enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: queryKeys.siteSearch(term),
+    queryFn: ({ pageParam }) => findSites(term, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: nextSitesPage,
+    enabled,
+    staleTime: SITES_STALE,
+  });
+}
+
+/** One site with the user's role in it (none for a non-member); a site the user cannot see is a 404. */
+export function useSite(siteId: string | null | undefined) {
+  return useQuery({
+    queryKey: queryKeys.site(siteId ?? ''),
+    queryFn: () => getSite(siteId!),
+    enabled: !!siteId,
+    staleTime: SITES_STALE,
+    retry: retryUnlessClientError,
+  });
+}
+
+export function usePinnedSites() {
+  return useQuery({ queryKey: queryKeys.pinnedSites(), queryFn: listPinnedSites });
+}
+
+/** Pins or unpins a site. The pinned list is the only place that holds pin state, so updating it updates every row. */
+export function useSetPinned() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ site, pinned }: { site: AppSite; pinned: boolean }) => (pinned ? pinSite(site.guid) : unpinSite(site.guid)),
+    onMutate: async ({ site, pinned }) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.pinnedSites() });
+      const before = queryClient.getQueryData<AppSite[]>(queryKeys.pinnedSites());
+      queryClient.setQueryData<AppSite[]>(queryKeys.pinnedSites(), (old = []) =>
+        pinned ? [...old.filter((s) => s.id !== site.id), site] : old.filter((s) => s.id !== site.id),
+      );
+      return { before };
+    },
+    onError: (_error, _vars, context) => queryClient.setQueryData(queryKeys.pinnedSites(), context?.before),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.pinnedSites() }),
+  });
+}
+
+/**
+ * Loads further pages until `enough` (e.g. pinned or hidden sites used up the first page); stops at
+ * an error. Several users of one list each ask, so a page already on its way is joined, not
+ * requested again (by default fetchNextPage cancels and repeats it).
+ */
+export function useFetchUntil(query: { hasNextPage: boolean; isFetching: boolean; isError: boolean; fetchNextPage: (options?: { cancelRefetch?: boolean }) => unknown }, enough: boolean) {
+  const { hasNextPage, isFetching, isError, fetchNextPage } = query;
+  useEffect(() => {
+    if (!enough && hasNextPage && !isFetching && !isError) void fetchNextPage({ cancelRefetch: false });
+  }, [enough, hasNextPage, isFetching, isError, fetchNextPage]);
+}
+
+
+export function useDocumentLibrary(siteId: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.documentLibrary(siteId ?? ''),
+    queryFn: () => getDocumentLibraryId(siteId!),
+    enabled: !!siteId,
+    staleTime: Infinity,
+    retry: retryUnlessClientError,
+  });
+}
+
+export function useNode(nodeId: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.node(nodeId ?? ''),
+    queryFn: () => getNode(nodeId!),
+    enabled: !!nodeId,
+    retry: retryUnlessClientError,
+  });
+}
+
+/** Pages of 50; call `fetchNextPage` while `hasNextPage`. Use `flatItems(data)` for the rows. */
+export function useChildren(
+  folderId: string | undefined,
+  { kind, orderBy, enabled = true }: { kind: ChildKind; orderBy?: string[]; enabled?: boolean },
+) {
+  return useInfiniteQuery({
+    queryKey: queryKeys.children(folderId ?? '', kind, orderBy),
+    queryFn: ({ pageParam }) => listChildren(folderId!, { kind, orderBy, skipCount: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.hasMoreItems ? last.skipCount + PAGE_SIZE : undefined),
+    enabled: enabled && !!folderId,
+    retry: retryUnlessClientError,
+  });
+}
+
+export function flatItems(data: InfiniteData<Page<AppNode>> | undefined): AppNode[] {
+  return data?.pages.flatMap((p) => p.items) ?? [];
+}
+
+export function useFavourites() {
+  return useQuery({ queryKey: queryKeys.favourites(), queryFn: listFavourites });
+}
+
+function useFavouriteMutation<V extends { nodeId: string }>(fn: (v: V) => Promise<void>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSettled: (_data, _error, { nodeId }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.favourites() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.node(nodeId) }),
+      ]),
+  });
+}
+
+export const useAddFavourite = () =>
+  useFavouriteMutation((v: { nodeId: string; isFolder: boolean }) => addFavourite(v.nodeId, v.isFolder));
+
+export const useRemoveFavourite = () =>
+  useFavouriteMutation((v: { nodeId: string }) => removeFavourite(v.nodeId));
+
+const sleep = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => (clearTimeout(timer), reject(signal.reason)), { once: true });
+  });
+
+/**
+ * `ready` when the rendition exists (or none is needed), `pending` while it is requested and polled,
+ * `unavailable` when it cannot be made in about 30 s. Polling stops when the last user unmounts.
+ */
+export function useRendition(nodeId: string, renditionId: string | undefined): 'ready' | 'pending' | 'unavailable' {
+  const query = useQuery({
+    queryKey: queryKeys.rendition(nodeId, renditionId ?? ''),
+    queryFn: ({ signal }) =>
+      waitForRendition({
+        getStatus: () => getRenditionStatus(nodeId, renditionId!),
+        request: () => requestRendition(nodeId, renditionId!),
+        sleep: (ms) => sleep(ms, signal),
+      }),
+    enabled: !!renditionId,
+    retry: false,
+    // A ready rendition stays ready (a refetch would swap the preview for "Preparing preview…");
+    // "unavailable" may be a timeout or a rendition made since, so the next opening checks again.
+    staleTime: ({ state }) => (state.data === 'ready' ? Infinity : 0),
+  });
+  if (!renditionId) return 'ready';
+  if (query.data === 'ready') return 'ready';
+  return query.isFetching || query.isPending ? 'pending' : 'unavailable';
+}

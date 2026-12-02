@@ -1,50 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-
-const API = '/alfresco/api/-default-/public';
-const json = (body: unknown, status = 200) => ({
-  status,
-  contentType: 'application/json',
-  body: JSON.stringify(body),
-});
-
-// The whole Alfresco backend is mocked, so these tests need no running repository.
-async function mockBackend(page: Page, state = { expired: false }) {
-  await page.route(
-    (url) => url.pathname.startsWith('/alfresco/'),
-    (route) => {
-      const { pathname } = new URL(route.request().url());
-      if (state.expired) return route.fulfill(json({ error: { statusCode: 401 } }, 401));
-      const method = route.request().method();
-      if (pathname === `${API}/authentication/versions/1/tickets` && method === 'POST') {
-        const { password } = route.request().postDataJSON() as { password: string };
-        return route.fulfill(
-          password === 'admin'
-            ? json({ entry: { id: 'TICKET_test', userId: 'admin' } }, 201)
-            : json({ error: { statusCode: 403 } }, 403),
-        );
-      }
-      if (pathname.endsWith('/tickets/-me-')) {
-        return route.fulfill(method === 'DELETE' ? { status: 204 } : json({ entry: { id: 'TICKET_test' } }));
-      }
-      if (pathname.endsWith('/people/-me-')) {
-        return route.fulfill(json({ entry: { id: 'admin', displayName: 'Administrator', email: 'a@example.com' } }));
-      }
-      return route.fulfill(json({ error: { statusCode: 404 } }, 404));
-    },
-  );
-}
-
-async function login(page: Page, state?: { expired: boolean }) {
-  await mockBackend(page, state);
-  await page.goto('/');
-  await page.getByLabel('Username').fill('admin');
-  await page.getByLabel('Password').fill('admin');
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('banner')).toBeVisible();
-}
-
-const axe = (page: Page) => new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+import { axe, login, mockBackend, signIn, type MockState } from './helpers';
 
 test('login page has no axe violations', async ({ page }) => {
   await mockBackend(page);
@@ -53,13 +8,17 @@ test('login page has no axe violations', async ({ page }) => {
   expect((await axe(page)).violations).toEqual([]);
 });
 
-test('wrong credentials show an alert', async ({ page }) => {
+test('wrong credentials show an alert and raise no page error', async ({ page }) => {
+  const errors: Error[] = [];
+  page.on('pageerror', (e) => errors.push(e));
   await mockBackend(page);
   await page.goto('/');
   await page.getByLabel('Username').fill('admin');
   await page.getByLabel('Password').fill('nope');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('alert')).toHaveText('Wrong username or password.');
+  await page.waitForTimeout(300); // an unhandled rejection surfaces a tick after the failure
+  expect(errors).toEqual([]);
 });
 
 test('logging in shows the shell without axe violations', async ({ page }) => {
@@ -81,10 +40,11 @@ test('keyboard resizing the left separator changes aria-valuenow by 16', async (
 test('switching language changes html lang and a visible label', async ({ page }) => {
   await login(page);
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Browse');
+  // The h1 is now the folder name; the left panel title is the translated label.
+  await expect(page.getByRole('heading', { level: 2, name: 'Browse' })).toBeVisible();
   await page.getByRole('radio', { name: 'Svenska' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'sv');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bläddra');
+  await expect(page.getByRole('heading', { level: 2, name: 'Bläddra' })).toBeVisible();
 });
 
 test('search navigates and logout returns to the login page', async ({ page }) => {
@@ -95,6 +55,51 @@ test('search navigates and logout returns to the login page', async ({ page }) =
   await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
 });
+
+// The landing redirect from `/` waits for the sites; whatever the user does meanwhile wins.
+for (const [name, go, url] of [
+  ['a search', (page: Page) => page.getByRole('searchbox', { name: 'Search all sites' }).fill('annual report').then(() => page.keyboard.press('Enter')), /\/search\?q=annual%20report$/],
+  ['a link to a document', async (page: Page) => {
+      await page.getByRole('button', { name: /Favourites/ }).click();
+      await page.getByRole('link', { name: 'notes.txt' }).click();
+    }, /\/document\/notes$/],
+] as const) {
+  test(`${name} followed before the landing site is known is not overridden by the landing redirect`, async ({ page }) => {
+    await mockBackend(page);
+    // Every sites request is held back, so the landing redirect waits until the user has moved on.
+    await page.route(/\/(queries\/)?sites\?/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.fallback();
+    });
+    await page.goto('/');
+    await signIn(page, 'admin');
+    await go(page);
+    await expect(page).toHaveURL(url);
+    await page.waitForTimeout(2500);
+    await expect(page).toHaveURL(url);
+  });
+}
+
+// react-router changes the URL first and re-renders afterwards, and the redirect can fire in between.
+// Here the URL changes while the page has not caught up, as it does when the user acts at that moment.
+for (const target of ['/search?q=annual%20report', '/document/notes']) {
+  test(`the landing redirect does not override a navigation to ${target.split('?')[0]} that the page has not rendered yet`, async ({ page }) => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await mockBackend(page);
+    await page.route(/relativePath=.*documentLibrary/, async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await page.goto('/');
+    await signIn(page, 'admin');
+    await expect(page.getByRole('main').getByRole('status')).toBeVisible();
+    await page.evaluate((to) => history.pushState(null, '', to), target);
+    release();
+    await page.waitForTimeout(1000);
+    expect(page.url()).toBe(new URL(target, page.url()).href);
+  });
+}
 
 test('a 401 from any API call clears the session and shows the login page', async ({ page }) => {
   const state = { expired: false };
@@ -138,4 +143,84 @@ test('language buttons: accessible name starts with the visible text and axe doe
   const results = await axe(page);
   const ids = [...results.violations, ...results.incomplete].map((r) => r.id);
   expect(ids).not.toContain('label-content-name-mismatch');
+});
+
+test('nothing cached for one user is shown to the next, after logout and after a 401', async ({ page }) => {
+  const state: MockState = { expired: false };
+  const sites = () => page.getByRole('navigation', { name: 'Browse' }).getByRole('list').first().getByRole('link');
+  await login(page, state);
+  await expect(sites()).toHaveText([/Demo Site/, /Zeta Site/]);
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await signIn(page, 'bob');
+  await expect(page.getByRole('banner')).toContainText('Bob Builder');
+  await expect(sites()).toHaveText([/Zeta Site/]);
+  await expect(page.getByRole('banner')).not.toContainText('Demo Site');
+
+  // The session expires; admin signs in again and must not see bob's data. Any call made from
+  // now on gets the 401 (a background refetch may come first), so make one directly.
+  state.expired = true;
+  await page.evaluate(async () => {
+    const { apis } = await import('/src/core/api/client.ts');
+    await apis.people.getPerson('-me-').catch(() => undefined);
+  });
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  state.expired = false;
+  await signIn(page, 'admin');
+  await expect(page.getByRole('banner')).toContainText('Administrator');
+  await expect(sites()).toHaveText([/Demo Site/, /Zeta Site/]);
+});
+
+test.describe('the place of an ended session is not the next one\'s', () => {
+  const lastSites = (page: Page) =>
+    page.evaluate(() => [localStorage.getItem('acn.lastSite.admin'), localStorage.getItem('acn.lastSite.bob')]);
+
+  test('after logout the next user lands by the normal rule', async ({ page }) => {
+    await login(page, { expired: false }, '/browse/alpha');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Alpha');
+    await page.getByRole('button', { name: 'Log out' }).click();
+    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    await expect(page).toHaveURL('/');
+    await signIn(page, 'bob');
+    // bob is not a member of the private Demo Site; his only site is Zeta Site.
+    await expect(page).toHaveURL(/\/browse\/lib2$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Zeta Site');
+    expect(await lastSites(page)).toEqual(['demo', 'other']);
+  });
+
+  test('after a 401 the next user lands by the normal rule', async ({ page }) => {
+    const state: MockState = { expired: false };
+    await login(page, state, '/browse/alpha');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Alpha');
+    state.expired = true;
+    await page.evaluate(async () => {
+      const { apis } = await import('/src/core/api/client.ts');
+      await apis.people.getPerson('-me-').catch(() => undefined);
+    });
+    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    await expect(page).toHaveURL('/');
+    state.expired = false;
+    await signIn(page, 'bob');
+    await expect(page).toHaveURL(/\/browse\/lib2$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Zeta Site');
+    expect(await lastSites(page)).toEqual(['demo', 'other']);
+  });
+
+  test('a link opened while signed out is where login leads, also when the stored session was rejected', async ({ page }) => {
+    await mockBackend(page);
+    await page.goto('/browse/alpha');
+    await signIn(page, 'admin');
+    await expect(page).toHaveURL(/\/browse\/alpha$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Alpha');
+
+    await page.evaluate(() => localStorage.setItem('acn.ticket', 'TICKET_old'));
+    await page.route('**/authentication/versions/1/tickets/-me-', (route) =>
+      route.request().method() === 'GET' ? route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }) : route.fallback(),
+    );
+    await page.goto('/browse/beta');
+    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    await page.unroute('**/authentication/versions/1/tickets/-me-');
+    await signIn(page, 'admin');
+    await expect(page).toHaveURL(/\/browse\/beta$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Beta');
+  });
 });

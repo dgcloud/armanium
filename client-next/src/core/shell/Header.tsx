@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Button, Form, Input, TextField, ToggleButton, ToggleButtonGroup } from 'react-aria-components';
-import { useNavigate } from 'react-router-dom';
+import { useMatch, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { getConfig } from '../config/config';
+import { useBrowseLocation } from '../hooks/useBrowseLocation';
 import { LANGUAGE_NAMES, useLanguage, useT, type Language } from '../i18n';
 
 export function Header() {
@@ -12,6 +13,14 @@ export function Header() {
   const { language, languages, setLanguage } = useLanguage();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
+  const folderId = useMatch('/browse/:folderId')?.params.folderId;
+  const documentId = useMatch('/document/:id')?.params.id;
+  const nodeId = folderId ?? documentId;
+  const loaded = useBrowseLocation(nodeId).site;
+  // Keep showing the site while the next node of it loads, so the header does not jump.
+  const shown = useRef(loaded);
+  if (loaded || !nodeId) shown.current = loaded;
+  const site = shown.current;
 
   const search = (e: FormEvent) => {
     e.preventDefault();
@@ -26,6 +35,12 @@ export function Header() {
           {config.logoUrl ? <img src={config.logoUrl} alt="" /> : config.logoText}
         </div>
         <span className="app-name">{config.appName}</span>
+        {site && (
+          <div className="site-info">
+            <span className="site-title">{site.title}</span>
+            {site.description && <span className="site-description">{site.description}</span>}
+          </div>
+        )}
       </div>
 
       <Form className="header-search" role="search" onSubmit={search}>

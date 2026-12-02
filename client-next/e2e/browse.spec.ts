@@ -1,0 +1,241 @@
+import { expect, test, type Locator } from '@playwright/test';
+import { axe, login } from './helpers';
+
+const tree = (page: import('@playwright/test').Page) => page.getByRole('tree', { name: 'Folders' });
+const item = (page: import('@playwright/test').Page, name: string) =>
+  tree(page).getByRole('treeitem', { name, exact: true });
+const chevron = (treeitem: Locator) => treeitem.locator('.tree-chevron');
+
+test('landing on / redirects into the first site document library', async ({ page }) => {
+  await login(page);
+  await expect(page).toHaveURL(/\/browse\/lib$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Demo Site');
+  await expect(page).toHaveTitle(/^Demo Site – /);
+  // Site title and description in the header, not the site id.
+  const banner = page.getByRole('banner');
+  await expect(banner).toContainText('Demo Site');
+  await expect(banner).not.toContainText(/\bdemo\b/);
+  await expect(banner).toContainText('A sample site');
+});
+
+test('a user without sites sees an empty state', async ({ page }) => {
+  await login(page, { expired: false, sites: [] });
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('No sites');
+  await expect(page.getByRole('navigation', { name: 'Browse' })).toContainText('You are not a member of any site.');
+});
+
+test('the left panel shows sites, the folder tree and favourites', async ({ page }) => {
+  await login(page);
+  const nav = page.getByRole('navigation', { name: 'Browse' });
+  await expect(nav.getByRole('link', { name: /Demo Site/ })).toHaveAttribute('aria-current', 'true');
+  await expect(nav.getByRole('link', { name: /Zeta Site/ })).not.toHaveAttribute('aria-current', /.*/);
+  for (const name of ['Alpha', 'Beta', 'Big']) await expect(item(page, name)).toBeVisible();
+  // Favourites start collapsed, and the state survives a reload.
+  const toggle = nav.getByRole('button', { name: /Favourites/ });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await expect(nav.getByRole('link', { name: 'Beta' })).toHaveAttribute('href', /\/browse\/beta$/);
+  await expect(nav.getByRole('link', { name: 'notes.txt' })).toHaveAttribute('href', /\/document\/notes$/);
+  await page.reload();
+  await expect(nav.getByRole('button', { name: /Favourites/ })).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('favourites show an empty state', async ({ page }) => {
+  await login(page, { expired: false, favourites: [] });
+  const nav = page.getByRole('navigation', { name: 'Browse' });
+  await nav.getByRole('button', { name: /Favourites/ }).click();
+  await expect(nav).toContainText('No favourites yet.');
+});
+
+test('expanding a tree folder requests and shows its children', async ({ page }) => {
+  await login(page);
+  const alpha = item(page, 'Alpha');
+  await expect(alpha).toHaveAttribute('aria-expanded', 'false');
+  const request = page.waitForRequest((r) => /\/nodes\/alpha\/children/.test(r.url()));
+  await chevron(alpha).click();
+  await request;
+  await expect(alpha).toHaveAttribute('aria-expanded', 'true');
+  await expect(item(page, 'Alpha One')).toHaveAttribute('aria-level', '2');
+  // The collapsed folder's children are not shown (and the file notes.txt is not a folder).
+  await chevron(alpha).click();
+  await expect(item(page, 'Alpha One')).toHaveCount(0);
+});
+
+test('"Show more" loads the next page of a long folder', async ({ page }) => {
+  await login(page);
+  await chevron(item(page, 'Big')).click();
+  await expect(tree(page).getByRole('treeitem', { name: /^Child / })).toHaveCount(50);
+  await tree(page).getByRole('treeitem', { name: 'Show more' }).click();
+  await expect(tree(page).getByRole('treeitem', { name: /^Child / })).toHaveCount(60);
+  await expect(tree(page).getByRole('treeitem', { name: 'Show more' })).toHaveCount(0);
+});
+
+test('activating a tree folder updates the URL, breadcrumb, heading and focus', async ({ page }) => {
+  await login(page);
+  await item(page, 'Alpha').click();
+  await expect(page).toHaveURL(/\/browse\/alpha$/);
+  const h1 = page.getByRole('heading', { level: 1 });
+  await expect(h1).toHaveText('Alpha');
+  await expect(h1).toBeFocused();
+  await expect(page).toHaveTitle(/^Alpha – /);
+  const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' });
+  await expect(crumbs.getByRole('link', { name: 'Demo Site' })).toHaveAttribute('href', /\/browse\/lib$/);
+  await expect(crumbs.locator('[aria-current="page"]')).toHaveText('Alpha');
+  await expect(item(page, 'Alpha')).toHaveAttribute('aria-current', 'page');
+  // The breadcrumb navigates back.
+  await crumbs.getByRole('link', { name: 'Demo Site' }).click();
+  await expect(page).toHaveURL(/\/browse\/lib$/);
+  await expect(h1).toHaveText('Demo Site');
+});
+
+test('a direct load of a nested folder URL expands its ancestors', async ({ page }) => {
+  await login(page, undefined, '/browse/alpha-deep');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Alpha Deep');
+  await expect(item(page, 'Alpha')).toHaveAttribute('aria-expanded', 'true');
+  await expect(item(page, 'Alpha One')).toHaveAttribute('aria-expanded', 'true');
+  await expect(item(page, 'Alpha Deep')).toHaveAttribute('aria-current', 'page');
+  // Loading the page must not move focus.
+  await expect(page.locator('body')).toBeFocused();
+  const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('listitem');
+  await expect(crumbs).toHaveText(['Demo Site', 'Alpha', 'Alpha One', 'Alpha Deep']);
+});
+
+test('an unknown folder shows the not-found state with a way back', async ({ page }) => {
+  await login(page, undefined, '/browse/nope');
+  await expect(page.getByRole('alert')).toContainText('Not found or no access');
+  await page.getByRole('link', { name: 'Back to the start page' }).click();
+  await expect(page).toHaveURL(/\/browse\/lib$/);
+});
+
+test('choosing a site goes to its library and / returns there next time', async ({ page }) => {
+  await login(page);
+  await page.getByRole('navigation', { name: 'Browse' }).getByRole('link', { name: /Zeta Site/ }).click();
+  await expect(page).toHaveURL(/\/browse\/lib2$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Zeta Site');
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/browse\/lib2$/);
+});
+
+test('the search route shows the navigation too', async ({ page }) => {
+  await login(page, undefined, '/search');
+  await expect(item(page, 'Alpha')).toBeVisible();
+});
+
+test('tree keyboard navigation: arrows, expand/collapse, Home/End and Enter', async ({ page }) => {
+  await login(page);
+  const alpha = item(page, 'Alpha');
+  await expect(alpha).toBeVisible();
+  // Exactly one item is in the tab order.
+  await expect(tree(page).locator('[role=treeitem][tabindex="0"]')).toHaveCount(1);
+  await alpha.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(item(page, 'Beta')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(alpha).toBeFocused();
+  await page.keyboard.press('ArrowRight'); // expand
+  await expect(alpha).toHaveAttribute('aria-expanded', 'true');
+  await expect(alpha).toBeFocused();
+  await expect(item(page, 'Alpha One')).toBeVisible(); // children load lazily; wait before moving in
+  await page.keyboard.press('ArrowRight'); // into the first child
+  await expect(item(page, 'Alpha One')).toBeFocused();
+  await page.keyboard.press('ArrowLeft'); // to the parent
+  await expect(alpha).toBeFocused();
+  await page.keyboard.press('ArrowLeft'); // collapse
+  await expect(alpha).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('End');
+  await expect(item(page, 'Big')).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(alpha).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/browse\/alpha$/);
+});
+
+test('the browse view with the tree expanded has no axe violations', async ({ page }) => {
+  await login(page, undefined, '/browse/alpha-deep');
+  await expect(item(page, 'Alpha Deep')).toBeVisible();
+  await page.getByRole('navigation', { name: 'Browse' }).getByRole('button', { name: /Favourites/ }).click();
+  await expect(page.getByRole('link', { name: 'notes.txt' })).toBeVisible();
+  expect((await axe(page)).violations).toEqual([]);
+});
+
+test('the not-found state has no axe violations', async ({ page }) => {
+  await login(page, undefined, '/browse/nope');
+  await expect(page.getByRole('alert')).toBeVisible();
+  expect((await axe(page)).violations).toEqual([]);
+});
+
+test('"Show more" by keyboard keeps focus in the tree, then moves it to the first new folder', async ({ page }) => {
+  await login(page);
+  await chevron(item(page, 'Big')).click();
+  await expect(tree(page).getByRole('treeitem', { name: /^Child / })).toHaveCount(50);
+  // Hold the second page until the loading state has been checked.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/nodes\/big\/children\?.*skipCount=50/, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  const more = tree(page).getByRole('treeitem', { name: 'Show more' });
+  await item(page, 'Alpha').focus();
+  await page.keyboard.press('End');
+  await expect(more).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(tree(page).getByRole('treeitem', { name: 'Loading…' })).toBeFocused();
+  release();
+  await expect(item(page, 'Child 50')).toBeFocused();
+  await expect(tree(page).locator('[role=treeitem][tabindex="0"]')).toHaveCount(1);
+  await expect(item(page, 'Child 50')).toHaveAttribute('tabindex', '0');
+});
+
+test('exactly one tree item is tabbable after loads, collapses and folder changes', async ({ page }) => {
+  await login(page);
+  const tabStops = tree(page).locator('[role=treeitem][tabindex="0"]');
+  await expect(item(page, 'Alpha')).toBeVisible();
+  await expect(tabStops).toHaveCount(1);
+  // Expand Big, move into it, then collapse it with the mouse: the focused child disappears.
+  await chevron(item(page, 'Big')).click();
+  await item(page, 'Child 03').focus();
+  await expect(item(page, 'Child 03')).toHaveAttribute('tabindex', '0');
+  await tree(page).getByRole('treeitem', { name: 'Show more' }).click();
+  await expect(tree(page).getByRole('treeitem', { name: /^Child / })).toHaveCount(60);
+  await expect(tabStops).toHaveCount(1);
+  await chevron(item(page, 'Big')).click();
+  await expect(item(page, 'Child 03')).toHaveCount(0);
+  await expect(tabStops).toHaveCount(1);
+  // The current folder changes through the main area.
+  await page.getByRole('main').getByRole('link', { name: 'Alpha' }).click();
+  await expect(item(page, 'Alpha')).toHaveAttribute('aria-current', 'page');
+  await expect(tabStops).toHaveCount(1);
+  await page.getByRole('main').getByRole('link', { name: 'Alpha One' }).click();
+  await expect(item(page, 'Alpha One')).toHaveAttribute('aria-current', 'page');
+  await expect(tabStops).toHaveCount(1);
+  await page.reload();
+  await expect(item(page, 'Alpha One')).toBeVisible();
+  await expect(tabStops).toHaveCount(1);
+});
+
+test('browser Back and Forward between folders and a document focus the h1', async ({ page }) => {
+  await login(page);
+  const h1 = page.getByRole('main').getByRole('heading', { level: 1 });
+  await page.getByRole('main').getByRole('link', { name: 'Alpha' }).click();
+  await expect(h1).toHaveText('Alpha');
+  await expect(h1).toBeFocused();
+  await page.goBack();
+  await expect(h1).toHaveText('Demo Site');
+  await expect(h1).toBeFocused();
+  await page.getByRole('row', { name: /report\.pdf/ }).dblclick();
+  await expect(h1).toHaveText('report.pdf');
+  await expect(h1).toBeFocused();
+  await page.getByRole('main').getByRole('link', { name: 'Show in folder' }).click();
+  await expect(h1).toHaveText('Demo Site');
+  await expect(h1).toBeFocused();
+  await page.goBack();
+  await expect(h1).toHaveText('report.pdf');
+  await expect(h1).toBeFocused();
+  await page.goBack();
+  await expect(h1).toHaveText('Demo Site');
+  await expect(h1).toBeFocused();
+  await page.goForward();
+  await expect(h1).toHaveText('report.pdf');
+  await expect(h1).toBeFocused();
+});

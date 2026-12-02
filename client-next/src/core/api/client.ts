@@ -1,4 +1,14 @@
-import { AlfrescoApi, AuthenticationApi, PeopleApi } from '@alfresco/js-api';
+import {
+  AlfrescoApi,
+  AuthenticationApi,
+  ContentApi,
+  FavoritesApi,
+  NodesApi,
+  PeopleApi,
+  QueriesApi,
+  RenditionsApi,
+  SitesApi,
+} from '@alfresco/js-api';
 import { readStored, removeStored, writeStored } from '../storage';
 
 let api: AlfrescoApi | null = null;
@@ -89,4 +99,31 @@ export const apis = {
   get people() {
     return new PeopleApi(getApi());
   },
+  get nodes() {
+    return new NodesApi(getApi());
+  },
+  get sites() {
+    return new SitesApi(getApi());
+  },
+  get queries() {
+    return new QueriesApi(getApi());
+  },
+  get favorites() {
+    return new FavoritesApi(getApi());
+  },
+  get content() {
+    return new ContentApi(getApi());
+  },
+  get renditions() {
+    return new RenditionsApi(getApi());
+  },
 };
+
+/** HTTP status of a failed js-api call, if it carries one. */
+export function httpStatus(error: unknown): number | undefined {
+  const e = error as { status?: number; response?: { status?: number } } | null;
+  return e?.status ?? e?.response?.status;
+}
+
+/** 400, 403 and 404 all mean "not found, or no access" to the user; retrying does not help. */
+export const isNotFoundOrForbidden = (error: unknown): boolean => [400, 403, 404].includes(httpStatus(error) ?? 0);

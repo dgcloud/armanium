@@ -4,6 +4,7 @@ import {
   getApi,
   getStoredTicket,
   getStoredUsername,
+  httpStatus,
   resetApi,
   storeSession,
 } from './client';
@@ -16,15 +17,21 @@ export interface SessionUser {
 
 export async function login(username: string, password: string): Promise<void> {
   resetApi();
-  await getApi().login(username, password);
-  const ticket = getApi().getTicketEcm();
-  if (!ticket) {
+  // AlfrescoApi.login() leaves an unhandled rejection when it fails (js-api attaches a .then
+  // without a catch), so fetch the ticket directly and build the api around it.
+  const { entry } = await apis.auth.createTicket({ userId: username, password });
+  if (!entry.id) {
     throw new Error('No ticket after login');
   }
-  storeSession(ticket, username);
+  storeSession(entry.id, username);
+  resetApi(entry.id);
 }
 
-/** Validates the stored ticket at app start. Returns the username or null. */
+/**
+ * Validates the stored ticket at app start. Returns the username, or null when there is no session
+ * or the server rejected the ticket (401; the session is then discarded). Any other failure
+ * (network error, aborted request, 5xx) throws and keeps the session, since the ticket may be fine.
+ */
 export async function restoreSession(): Promise<string | null> {
   const ticket = getStoredTicket();
   const username = getStoredUsername();
@@ -35,7 +42,8 @@ export async function restoreSession(): Promise<string | null> {
   try {
     await apis.auth.validateTicket();
     return username;
-  } catch {
+  } catch (error) {
+    if (httpStatus(error) !== 401) throw error;
     clearSession();
     resetApi();
     return null;

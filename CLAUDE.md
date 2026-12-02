@@ -18,12 +18,15 @@ This file is to be updated after work started.
 ## Plan
 
 Decisions, extension model and milestones: `docs/PLAN.md`. The client lives in `client-next/`
-(M0 scaffold done: config, en/sv, login, shell).
+(done: M0 scaffold, M1 browse and view — sites with pin/filter, folder tree, list/grid,
+details, document preview).
 
 - In `client-next/`: `npm run dev` (proxies `/alfresco` to localhost:8080), `npm run build`,
   `npm test` (Vitest), `npm run e2e` (Playwright + axe, mocked backend).
 - Image and container: `./gradlew buildClientImage` / `reloadClient`; served at http://localhost:8082.
   After changing `nginx.conf.template`, run `sh client-next/nginx-block-check.sh`.
+- Local stack has non-admin test users for permission checks; never log the admin session out
+  from scripts. Site and other repository lists must page and filter (installations have hundreds of sites).
 - Product code goes in `client-next/src/core/`; `src/custom/` is reserved for customer forks.
 
 ## Design

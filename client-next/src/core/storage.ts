@@ -24,3 +24,8 @@ export function removeStored(key: string): void {
     // ignore
   }
 }
+
+// The site the user last browsed, remembered per username so `/` can return there.
+export const getLastSite = (username: string): string | null => readStored(`lastSite.${username}`);
+export const setLastSite = (username: string, siteId: string): void =>
+  writeStored(`lastSite.${username}`, siteId);
