@@ -1,0 +1,311 @@
+import { useEffect, useRef } from 'react';
+import { Button, GridList, GridListItem, ToggleButton, ToggleButtonGroup } from 'react-aria-components';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { effectiveSort, searchQuery, stripMarks, textQuery, type HighlightField, type SearchHit, type SearchParams, type SearchSort, type SearchType } from '../api/search';
+import type { SearchFacetConfig } from '../config/config';
+import { selectedOf } from '../browse/DocumentTable';
+import { FileChip } from '../browse/FileChip';
+import { FolderIcon } from '../browse/icons';
+import { ShowMore } from '../browse/ShowMore';
+import { formatDateTime, formatDay, formatNumber, formatSize } from '../format';
+import { useSearch, useSearchTypeCounts } from '../hooks/queries';
+import { useRevealSelected } from '../hooks/useRevealSelected';
+import { useLanguage, useT } from '../i18n';
+import type { Messages } from '../i18n/en';
+import { PageHeading, useDocumentTitle } from '../pages/PageHeading';
+import { StateMessage } from '../pages/StateMessage';
+import { closeSearchTarget, Highlight, SiteTitle, useFacetLabel, useSearchState, useSiteTitle } from './common';
+import { hasFilters, searchUrl, toggleValue, withoutFilters } from './searchUrl';
+
+const SORT_LABEL: Record<SearchSort, keyof Messages> = { relevance: 'sortRelevance', modified: 'sortModified', name: 'sortName' };
+const TYPE_LABEL: Record<SearchType, keyof Messages> = { all: 'typeAll', documents: 'typeDocuments', folders: 'typeFolders' };
+export const MATCH_LABEL: Record<HighlightField, keyof Messages> = {
+  name: 'matchName', title: 'matchTitle', description: 'matchDescription', content: 'matchContent',
+};
+const DATE_LABEL = { week: 'dateWeek', months3: 'dateMonths3', year: 'dateYear' } as const;
+
+export const openPath = (hit: { id: string; isFolder: boolean }) => `${hit.isFolder ? '/browse' : '/document'}/${hit.id}`;
+
+/** Where focus goes once the URL shows the search a chip removal asked for. */
+type FocusAfter = { url: string; chip: number | null };
+
+function RemovableChip({ text, onRemove }: { text: string; onRemove: () => void }) {
+  const t = useT();
+  return (
+    <li className="filter-chip">
+      {text}
+      <Button className="filter-chip-remove" aria-label={t('removeFilter', { filter: text })} onPress={onRemove}>
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+          <path d="M6 6l12 12M18 6L6 18" />
+        </svg>
+      </Button>
+    </li>
+  );
+}
+
+function ValueChip({ facet, value, label, onRemove }: { facet: SearchFacetConfig; value: string; label?: string; onRemove: () => void }) {
+  const siteTitle = useSiteTitle(facet.kind === 'site' ? value : null);
+  const name = useFacetLabel()(facet);
+  return <RemovableChip text={`${name}: ${facet.kind === 'site' ? siteTitle : (label ?? value)}`} onRemove={onRemove} />;
+}
+
+function ActiveFilters({ params, facets, buckets, update, focusAfter }: {
+  params: SearchParams;
+  facets: SearchFacetConfig[];
+  buckets: Record<string, { value: string; label: string }[]>;
+  update: (p: SearchParams) => void;
+  focusAfter: { current: FocusAfter | null };
+}) {
+  const t = useT();
+  const { language } = useLanguage();
+  const facetLabel = useFacetLabel();
+  if (!hasFilters(params)) return null;
+  const modifiedFacet = facets.find((f) => f.kind === 'modified');
+  let range = '';
+  if (params.modified === 'custom') {
+    const from = params.from && formatDay(params.from, language);
+    const to = params.to && formatDay(params.to, language);
+    range = from && to ? t('dateBetween', { from, to }) : from ? t('dateFromOnly', { from }) : to ? t('dateToOnly', { to }) : t('dateCustom');
+  } else if (params.modified) {
+    range = t(DATE_LABEL[params.modified]);
+  }
+  // Chips in order; the quick filters read as one word each, "Modified last week" stays a Modified chip.
+  const chips: { key: string; next: SearchParams; text?: string; facet?: SearchFacetConfig; value?: string }[] = [
+    ...(params.mine ? [{ key: 'mine', text: t('quickMine'), next: { ...params, mine: false } }] : []),
+    ...(params.locked ? [{ key: 'locked', text: t('quickLocked'), next: { ...params, locked: false } }] : []),
+    ...facets.flatMap((facet) =>
+      (params.filters[facet.id] ?? []).map((value) => ({ key: `${facet.id}\n${value}`, facet, value, next: toggleValue(params, facet.id, value, false) })),
+    ),
+    ...(params.modified && modifiedFacet
+      ? [{ key: 'modified', text: `${facetLabel(modifiedFacet)}: ${range}`, next: { ...params, modified: null, from: null, to: null } }]
+      : []),
+  ];
+  // The removed chip's place: the next chip takes it, or the previous one when it was the last.
+  const remove = (next: SearchParams, chip: number | null) => {
+    focusAfter.current = { url: searchUrl(next).toString(), chip };
+    update(next);
+  };
+  return (
+    <div className="active-filters">
+      <ul aria-label={t('activeFilters')}>
+        {chips.map((c, i) =>
+          c.facet ? (
+            <ValueChip
+              key={c.key}
+              facet={c.facet}
+              value={c.value!}
+              label={buckets[c.facet.id]?.find((b) => b.value === c.value)?.label}
+              onRemove={() => remove(c.next, chips.length > 1 ? Math.min(i, chips.length - 2) : null)}
+            />
+          ) : (
+            <RemovableChip key={c.key} text={c.text!} onRemove={() => remove(c.next, chips.length > 1 ? Math.min(i, chips.length - 2) : null)} />
+          ),
+        )}
+      </ul>
+      <Button className="link-btn" onPress={() => remove(withoutFilters(params), null)}>{t('clearFilters')}</Button>
+    </div>
+  );
+}
+
+function HitRow({ hit }: { hit: SearchHit }) {
+  const t = useT();
+  const { language } = useLanguage();
+  const h = hit.highlights;
+  // The name's own highlight is used only when it is the name, so a snippet never stands in for it.
+  const name = h.name?.find((s) => stripMarks(s) === hit.name);
+  const snippet = h.content?.[0] ?? h.description?.[0] ?? h.title?.[0];
+  const matched = (Object.keys(MATCH_LABEL) as HighlightField[]).filter((f) => h[f]).map((f) => t(MATCH_LABEL[f]));
+  return (
+    <>
+      {hit.isFolder ? (
+        <span className="hit-folder"><FolderIcon /><span className="visually-hidden">{t('folder')}</span></span>
+      ) : (
+        <FileChip node={hit} />
+      )}
+      <div className="hit-body">
+        <span className="hit-name">{name ? <Highlight snippet={name} /> : hit.name}</span>
+        {hit.title && <span className="doc-sub">{hit.title}</span>}
+        <span className="hit-where">
+          {hit.siteId && <SiteTitle siteId={hit.siteId} />}
+          {hit.folderPath.length > 0 && <span className="muted"> / {hit.folderPath.join(' / ')}</span>}
+        </span>
+        {snippet && <p className="hit-snippet">… <Highlight snippet={snippet} /> …</p>}
+        <span className="hit-meta">
+          <span>{t('hitModified', { date: formatDateTime(hit.modifiedAt, language), user: hit.modifiedBy })}</span>
+          {hit.versionLabel && <span className="mono">{t('versionShort', { version: hit.versionLabel })}</span>}
+          {hit.isFile && <span>{formatSize(hit.sizeInBytes, language)}</span>}
+          {matched.length > 0 && <span>{t('matchedIn', { fields: matched.join(', ') })}</span>}
+        </span>
+      </div>
+    </>
+  );
+}
+
+/** Leaves the search for where it started (see `closeSearchTarget`); first in the page's tab order. */
+function CloseSearch({ siteId }: { siteId: string | null }) {
+  const t = useT();
+  const { state } = useLocation();
+  return (
+    <Link className="btn close-search" to={closeSearchTarget(state, siteId)}>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+        <path d="M6 6l12 12M18 6L6 18" />
+      </svg>
+      {t('closeSearch')}
+    </Link>
+  );
+}
+
+/** `/search`: the search in the URL (see searchUrl.ts); facets are in the left panel, the selected hit in the right. */
+export function SearchPage() {
+  const t = useT();
+  const { language } = useLanguage();
+  const navigate = useNavigate();
+  const [url, setUrl] = useSearchParams();
+  const { state } = useLocation();
+  const { params, facets, selectedId, update } = useSearchState();
+  const close = <CloseSearch siteId={params.siteId} />;
+  const results = useSearch(params);
+  const typeCounts = useSearchTypeCounts(params);
+  const siteTitle = useSiteTitle(params.siteId);
+  const text = params.text.trim();
+  const noSearch = searchQuery(params) === null;
+  const hasWords = textQuery(params.text) !== null;
+  // A removed chip takes focus with it: once the URL shows the new search, focus goes to the chip now
+  // in its place, or to the page's heading when none is left (as the PageHeading rule does for a new page).
+  const focusAfter = useRef<FocusAfter | null>(null);
+  const current = new URLSearchParams(url);
+  current.delete('sel');
+  const currentUrl = current.toString();
+  useEffect(() => {
+    const target = focusAfter.current;
+    if (!target || target.url !== currentUrl) return;
+    focusAfter.current = null;
+    const buttons = document.querySelectorAll<HTMLElement>('main .filter-chip-remove');
+    const chip = target.chip !== null ? buttons[target.chip] : undefined;
+    (chip ?? document.querySelector<HTMLElement>('main h1'))?.focus();
+  });
+  useDocumentTitle(text ? `${t('searchTitle')}: ${text}` : noSearch ? t('searchTitle') : t('filteredTitle'));
+  useRevealSelected(selectedId, !!results.data?.pages.some((p) => p.items.some((h) => h.id === selectedId)));
+
+  if (!text && noSearch) {
+    return (
+      <div className="search-page">
+        {close}
+        <StateMessage title={t('searchTitle')} text={t('searchStartText')} />
+      </div>
+    );
+  }
+  if (results.isError) {
+    return (
+      <div className="search-page">
+        {close}
+        <StateMessage role="alert" title={t('searchErrorTitle')} text={t('searchErrorText')} />
+      </div>
+    );
+  }
+
+  const pages = results.data?.pages ?? [];
+  const first = pages[0];
+  const hits = pages.flatMap((p) => p.items);
+  const total = first?.totalItems ?? 0;
+  const loading = !noSearch && (results.isPending || results.isPlaceholderData);
+  const counts = params.type === 'all' ? first?.typeCounts : typeCounts.data;
+  const count = (type: SearchType) =>
+    !counts ? null : type === 'all' ? counts.documents + counts.folders : counts[type];
+
+  // Replace, not push: arrowing through rows must not fill the history.
+  const select = (id: string | null) =>
+    setUrl((prev) => {
+      const next = new URLSearchParams(prev);
+      if (id) next.set('sel', id);
+      else next.delete('sel');
+      return next;
+    }, { replace: true, state });
+
+  const heading = loading
+    ? t('searching')
+    : text
+      ? t(total === 1 ? 'searchResultsOne' : 'searchResultsMany', { count: formatNumber(total, language), q: text })
+      : t(total === 1 ? 'filterResultsOne' : 'filterResultsMany', { count: formatNumber(total, language) });
+
+  return (
+    <div className="search-page" aria-busy={loading}>
+      <div className="search-head">
+        {close}
+        {/* The count and the scope are announced whenever a search finishes. */}
+        <div role="status" className="search-summary">
+          <PageHeading>{heading}</PageHeading>{' '}
+          <span className="muted">{params.siteId ? t('searchInSite', { site: siteTitle }) : t('searchInAllSites')}</span>
+        </div>
+        <ActiveFilters params={params} facets={facets} buckets={first?.facets ?? {}} update={update} focusAfter={focusAfter} />
+        <div className="search-bar">
+          <ToggleButtonGroup
+            className="type-tabs"
+            aria-label={t('hitType')}
+            selectionMode="single"
+            disallowEmptySelection
+            selectedKeys={[params.type]}
+            onSelectionChange={(keys) => {
+              const next = [...keys][0] as SearchType | undefined;
+              if (next) update({ ...params, type: next });
+            }}
+          >
+            {(['all', 'documents', 'folders'] as const).map((type) => (
+              <ToggleButton key={type} id={type}>
+                {t(TYPE_LABEL[type])}
+                {count(type) !== null && <span className="type-count">{formatNumber(count(type)!, language)}</span>}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+          <label className="sort-field">
+            {t('searchSort')}
+            <select value={effectiveSort(params)} onChange={(e) => update({ ...params, sort: e.target.value as SearchSort })}>
+              {/* Without words there is no relevance to sort by. */}
+              {(Object.keys(SORT_LABEL) as SearchSort[]).filter((s) => hasWords || s !== 'relevance').map((s) => (
+                <option key={s} value={s}>{t(SORT_LABEL[s])}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </div>
+
+      {!noSearch && results.isPending ? (
+        <p className="loading-indicator">{t('loading')}</p>
+      ) : hits.length === 0 ? (
+        <p className="muted search-hint">{t('searchNoResultsHint')}</p>
+      ) : (
+        <>
+          <GridList
+            aria-label={t('searchResults')}
+            className="hit-list"
+            selectionMode="single"
+            selectionBehavior="replace"
+            selectedKeys={selectedId ? [selectedId] : []}
+            onSelectionChange={(keys) => select(selectedOf(keys))}
+            onAction={(key) => {
+              const hit = hits.find((h) => h.id === key);
+              if (hit) navigate(openPath(hit));
+            }}
+            items={hits}
+            // Rows are cached per item object; the language changes their text without changing the items.
+            dependencies={[language]}
+          >
+            {(hit) => (
+              <GridListItem id={hit.id} textValue={hit.name} className="hit">
+                <HitRow hit={hit} />
+              </GridListItem>
+            )}
+          </GridList>
+          <ShowMore
+            shown={hits.length}
+            total={total}
+            hasMore={results.hasNextPage}
+            loading={results.isFetchingNextPage}
+            onMore={() => void results.fetchNextPage()}
+            label={t('showingRange', { shown: formatNumber(hits.length, language), total: formatNumber(total, language) })}
+          />
+        </>
+      )}
+    </div>
+  );
+}

@@ -17,7 +17,7 @@ const json = (body: unknown, status = 200) => ({
   body: JSON.stringify(body),
 });
 
-interface MockNode {
+export interface MockNode {
   id: string;
   name: string;
   parentId: string | null;
@@ -30,10 +30,20 @@ interface MockNode {
   locked?: boolean;
   modifiedAt?: string;
   modifiedBy?: string;
+  /** Username of the creator (default admin); see CREATORS. */
+  creator?: string;
+  /** Username of the last modifier (default admin). */
+  modifier?: string;
+  tags?: string[];
+  /** Full text for the search mock. */
+  content?: string;
 }
 
-const dir = (id: string, name: string, parentId: string | null): MockNode => ({ id, name, parentId, isFolder: true });
-const file = (id: string, name: string, parentId: string, rest: Partial<MockNode>): MockNode => ({
+/** Display names of creators. */
+export const CREATORS: Record<string, string> = { admin: 'Administrator', ann: 'Ann Author', carl: 'Carl Creator' };
+
+export const dir = (id: string, name: string, parentId: string | null): MockNode => ({ id, name, parentId, isFolder: true });
+export const file = (id: string, name: string, parentId: string, rest: Partial<MockNode>): MockNode => ({
   id, name, parentId, isFolder: false, ...rest,
 });
 
@@ -61,11 +71,19 @@ export const NODES: MockNode[] = [
   file('report', 'report.pdf', 'lib', {
     mime: 'application/pdf', size: 2048000, title: 'Annual report', description: 'Draft for review', version: '1.2',
     modifiedAt: '2024-03-05T14:07:00.000+0000', modifiedBy: 'Ann Author',
+    content: 'The annual report sums up the budget of the year and the plans for the next one.', tags: ['finance', 'review'],
   }),
-  file('budget', 'budget.xlsx', 'lib', { mime: XLSX, size: 15360, version: '1.0', modifiedAt: '2024-05-01T09:00:00.000+0000' }),
-  file('deck', 'deck.pptx', 'lib', { mime: PPTX, size: 1572864, version: '1.0', modifiedAt: '2024-04-01T09:00:00.000+0000' }),
+  file('budget', 'budget.xlsx', 'lib', {
+    mime: XLSX, size: 15360, version: '1.0', modifiedAt: '2024-05-01T09:00:00.000+0000', creator: 'ann', modifier: 'ann',
+    content: 'Budget figures per quarter.', tags: ['finance'],
+  }),
+  file('deck', 'deck.pptx', 'lib', {
+    mime: PPTX, size: 1572864, version: '1.0', modifiedAt: '2024-04-01T09:00:00.000+0000', creator: 'carl', modifier: 'carl',
+    content: 'Slides for the annual meeting.',
+  }),
   file('minutes', 'minutes.docx', 'lib', {
     mime: DOCX, size: 40960, version: '2.0', locked: true, title: 'Board minutes', modifiedAt: '2024-02-01T09:00:00.000+0000',
+    content: 'Minutes of the board meeting about the annual budget.',
   }),
   file('photo', 'photo.png', 'lib', { mime: 'image/png', size: 512, version: '1.0', modifiedAt: '2024-01-15T09:00:00.000+0000' }),
   ...Array.from({ length: 60 }, (_, i) =>
@@ -129,6 +147,8 @@ export interface MockState {
   pdf?: Buffer;
   /** Site titles get " (sv)" when the request asks for Swedish, as localised titles would. */
   localised?: boolean;
+  /** Nodes that exist only in this test (leaf nodes under the folders of NODES). */
+  extraNodes?: MockNode[];
 }
 
 /** Like a real repository: the whole file with `Accept-Ranges`, or the requested byte range. */
@@ -148,9 +168,10 @@ export function fulfillPdf(route: Route, body: Buffer) {
 }
 
 /** `favourites` is only passed when the request asked for `isFavorite`. */
-function toApiNode(node: MockNode, favourites?: string[]) {
+function toApiNode(node: MockNode, favourites?: string[], nodes: MockNode[] = NODES) {
+  const creator = node.creator ?? 'admin';
   const path: { id: string; name: string }[] = [];
-  for (let p = NODES.find((n) => n.id === node.parentId); p; p = NODES.find((n) => n.id === p!.parentId)) {
+  for (let p = nodes.find((n) => n.id === node.parentId); p; p = nodes.find((n) => n.id === p!.parentId)) {
     path.unshift({ id: p.id, name: p.name });
   }
   return {
@@ -161,8 +182,8 @@ function toApiNode(node: MockNode, favourites?: string[]) {
     isFile: !node.isFolder,
     createdAt: '2024-01-01T00:00:00.000+0000',
     modifiedAt: node.modifiedAt ?? '2024-01-02T00:00:00.000+0000',
-    createdByUser: { id: 'admin', displayName: 'Administrator' },
-    modifiedByUser: { id: 'admin', displayName: node.modifiedBy ?? 'Administrator' },
+    createdByUser: { id: creator, displayName: CREATORS[creator] ?? creator },
+    modifiedByUser: { id: node.modifier ?? 'admin', displayName: node.modifiedBy ?? CREATORS[node.modifier ?? 'admin'] },
     ...(node.mime ? { content: { mimeType: node.mime, sizeInBytes: node.size ?? 0 } } : {}),
     isLocked: node.locked ?? false,
     ...(favourites ? { isFavorite: favourites.includes(node.id) } : {}),
@@ -185,6 +206,7 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
   // pdf renditions: minutes.docx is created on request and ready on the second poll after it;
   // budget.xlsx cannot have one (404, as for a video); the rest do not exist yet.
   const renditionChecks: Record<string, number> = {};
+  const allNodes = [...NODES, ...(state.extraNodes ?? [])];
   await page.route(
     (url) => url.pathname.startsWith('/alfresco/'),
     (route) => {
@@ -267,7 +289,7 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
         const siteEntries = repository
           .filter((x) => pins.includes(x.id))
           .map((x) => ({ targetGuid: x.guid, target: { site: toApiSite(x) } }));
-        const nodeEntries = NODES.filter((n) => favourites.includes(n.id)).map((n) => ({
+        const nodeEntries = allNodes.filter((n) => favourites.includes(n.id)).map((n) => ({
           targetGuid: n.id,
           target: { [n.isFolder ? 'folder' : 'file']: { guid: n.id, name: n.name } },
         }));
@@ -323,12 +345,12 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
         }
         const key = (n: MockNode) =>
           field === 'modifiedAt' ? (n.modifiedAt ?? '') : field === 'sizeInBytes' ? (n.size ?? 0) : n.name;
-        const all = NODES.filter((n) => n.parentId === children[1] && n.isFolder === folders).sort(
+        const listed = allNodes.filter((n) => n.parentId === children[1] && n.isFolder === folders).sort(
           (a, b) => (key(a) > key(b) ? 1 : key(a) < key(b) ? -1 : 0) * (dir === 'DESC' ? -1 : 1),
         );
         const skip = Number(url.searchParams.get('skipCount') ?? 0);
         const max = Number(url.searchParams.get('maxItems') ?? 100);
-        return route.fulfill(paged(all.slice(skip, skip + max).map((n) => toApiNode(n)), skip, all.length, max));
+        return route.fulfill(paged(listed.slice(skip, skip + max).map((n) => toApiNode(n, undefined, allNodes)), skip, listed.length, max));
       }
       const node = pathname.match(/\/nodes\/([^/]+)$/);
       if (node) {
@@ -337,12 +359,287 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
         const found =
           node[1] === '-root-'
             ? NODES.find((n) => n.name === 'documentLibrary' && NODES.find((s) => s.id === n.parentId)?.name === siteId)
-            : NODES.find((n) => n.id === node[1]);
-        return route.fulfill(found ? json({ entry: toApiNode(found, favourites) }) : json({ error: { statusCode: 404 } }, 404));
+            : allNodes.find((n) => n.id === node[1]);
+        return route.fulfill(found ? json({ entry: toApiNode(found, favourites, allNodes) }) : json({ error: { statusCode: 404 } }, 404));
+      }
+      if (pathname === `${API.replace('/public', '/public/search')}/versions/1/search` && method === 'POST') {
+        const { status, body } = searchResponse(route.request().postDataJSON(), allNodes, user);
+        return route.fulfill(json(body, status));
       }
       return route.fulfill(json({ error: { statusCode: 404 } }, 404));
     },
   );
+}
+
+// ---- Search API mock: a small AFTS parser and evaluator over the mock nodes ----
+
+type Afts =
+  | { op: 'and' | 'or'; items: Afts[] }
+  | { op: 'not'; item: Afts }
+  | { op: 'phrase'; field: string; value: string }
+  | { op: 'range'; field: string; from: string; to: string };
+
+/** Thrown for a query the real API cannot parse; it answers those with HTTP 500. */
+class AftsError extends Error {}
+
+const FIELD = /^[A-Za-z][\w.-]*(?::[A-Za-z][\w.-]*)?:/;
+const PHRASE = /^"((?:\\.|[^"\\])*)"/;
+const RANGE = /^\[(\S+) TO (\S+)\]/;
+
+export function parseAfts(query: string): Afts {
+  let rest = query.trim();
+  const fail = (): never => {
+    throw new AftsError(`line 1:${query.length - rest.length} no viable alternative at input '${rest.slice(0, 12)}'`);
+  };
+  const skip = () => (rest = rest.trimStart());
+  const take = (word: string) => {
+    skip();
+    if (rest.startsWith(word)) return (rest = rest.slice(word.length)), true;
+    return false;
+  };
+  const primary = (): Afts => {
+    skip();
+    if (take('-')) return { op: 'not', item: primary() };
+    if (take('(')) {
+      const inner = orExpr();
+      if (!take(')')) fail();
+      return inner;
+    }
+    const field = rest.match(FIELD)?.[0];
+    if (!field) return fail();
+    rest = rest.slice(field.length);
+    const phrase = rest.match(PHRASE);
+    if (phrase) {
+      rest = rest.slice(phrase[0].length);
+      return { op: 'phrase', field: field.slice(0, -1), value: phrase[1].replace(/\\(.)/g, '$1') };
+    }
+    const range = rest.match(RANGE);
+    if (!range) return fail();
+    rest = rest.slice(range[0].length);
+    return { op: 'range', field: field.slice(0, -1), from: range[1], to: range[2] };
+  };
+  const andExpr = (): Afts => {
+    const items = [primary()];
+    while (take('AND ')) items.push(primary());
+    return items.length === 1 ? items[0] : { op: 'and', items };
+  };
+  const orExpr = (): Afts => {
+    const items = [andExpr()];
+    while (take('OR ')) items.push(andExpr());
+    return items.length === 1 ? items[0] : { op: 'or', items };
+  };
+  const result = orExpr();
+  if (skip(), rest) fail();
+  return result;
+}
+
+const words = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}*?]+/u).filter(Boolean);
+
+/** Whether the words of `phrase` occur in a row in `text` (`*` and `?` are wildcards, as on the server). */
+function containsPhrase(text: string | undefined, phrase: string): boolean {
+  const want = words(phrase).map((w) => new RegExp(`^${w.replace(/\*/g, '.*').replace(/\?/g, '.')}$`));
+  const have = words(text ?? '');
+  return want.length > 0 && have.some((_, i) => want.every((re, j) => re.test(have[i + j] ?? '')));
+}
+
+const MIME_NAMES: Record<string, string> = {
+  'application/pdf': 'Adobe PDF Document',
+  [DOCX]: 'Microsoft Word 2007',
+  [XLSX]: 'Microsoft Excel 2007',
+  [PPTX]: 'Microsoft PowerPoint 2007',
+  'image/png': 'PNG Image',
+  'text/plain': 'Plain Text',
+};
+
+const DOCUMENT_LIBRARIES = '/app:company_home/st:sites/*/cm:documentLibrary//*';
+
+// The original of a checked-out document is locked too, so `locked` covers both here.
+const ASPECTS: Record<string, (n: MockNode) => boolean> = {
+  'st:siteContainer': () => false,
+  'sys:hidden': () => false,
+  'cm:lockable': (n) => n.locked ?? false,
+  'cm:checkedOut': () => false,
+};
+const TEXT_FIELDS = ['cm:name', 'cm:title', 'cm:description', 'cm:content', 'TAG'];
+
+/** Fields of the query, to check that only the signed-in user's id is used for "mine". */
+function fieldPhrases(q: Afts): { field: string; value: string }[] {
+  switch (q.op) {
+    case 'and':
+    case 'or': return q.items.flatMap(fieldPhrases);
+    case 'not': return fieldPhrases(q.item);
+    case 'phrase': return [q];
+    default: return [];
+  }
+}
+
+function searchView(node: MockNode, nodes: MockNode[]) {
+  const chain: MockNode[] = [];
+  for (let p = nodes.find((n) => n.id === node.parentId); p; p = nodes.find((n) => n.id === p!.parentId)) chain.unshift(p);
+  const lib = chain.findIndex((n, i) => n.name === 'documentLibrary' && chain[i - 2]?.name === 'Sites');
+  return { site: lib > 0 ? chain[lib - 1].name : null };
+}
+
+/** A range bound the client sends: MIN, MAX or a quoted UTC instant to the millisecond (inclusive). */
+function dayBound(bound: string): number {
+  if (bound === 'MIN') return -Infinity;
+  if (bound === 'MAX') return Infinity;
+  const instant = bound.match(/^"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)"$/);
+  if (!instant) throw new AftsError(`mock: expected an exact instant, got ${bound}`);
+  return Date.parse(instant[1]);
+}
+
+function fieldValues(node: MockNode, field: string, nodes: MockNode[]): string[] | null {
+  switch (field) {
+    case 'SITE': return [searchView(node, nodes).site ?? '_REPOSITORY_'];
+    case 'content.mimetype': return node.mime ? [node.mime] : [];
+    case 'creator':
+    case 'cm:creator': return [node.creator ?? 'admin'];
+    case 'cm:modifier': return [node.modifier ?? 'admin'];
+    case 'TAG': return node.tags ?? [];
+    default: return null;
+  }
+}
+
+function matches(q: Afts, node: MockNode, nodes: MockNode[]): boolean {
+  switch (q.op) {
+    case 'and': return q.items.every((i) => matches(i, node, nodes));
+    case 'or': return q.items.some((i) => matches(i, node, nodes));
+    case 'not': return !matches(q.item, node, nodes);
+    case 'range': {
+      if (q.field !== 'cm:modified') throw new AftsError(`mock: no range on ${q.field}`);
+      const at = Date.parse((node.modifiedAt ?? '2024-01-02T00:00:00.000+0000').replace('+0000', 'Z'));
+      return at >= dayBound(q.from) && at <= dayBound(q.to);
+    }
+    case 'phrase': {
+      const { field, value } = q;
+      if (field === 'cm:name') return containsPhrase(node.name, value);
+      if (field === 'cm:title') return containsPhrase(node.title, value);
+      if (field === 'cm:description') return containsPhrase(node.description, value);
+      if (field === 'cm:content') return containsPhrase(node.content, value);
+      if (field === 'TAG') return (node.tags ?? []).includes(value.toLowerCase());
+      if (field === 'ASPECT') {
+        if (!(value in ASPECTS)) throw new AftsError(`mock: unknown aspect ${value}`);
+        return ASPECTS[value](node);
+      }
+      if (field === 'TYPE') return value === 'cm:folder' ? node.isFolder : value === 'cm:content' ? !node.isFolder : false;
+      if (field === 'PATH') {
+        if (value !== DOCUMENT_LIBRARIES) throw new AftsError(`mock: unsupported PATH ${value}`);
+        return node.name !== 'documentLibrary' && searchView(node, nodes).site !== null;
+      }
+      const values = fieldValues(node, field, nodes);
+      if (!values) throw new AftsError(`mock: unknown field ${field}`);
+      return values.includes(value);
+    }
+  }
+}
+
+/** Phrases searched in `field` anywhere in the query. */
+function phrasesIn(q: Afts, field: string): string[] {
+  switch (q.op) {
+    case 'and':
+    case 'or': return q.items.flatMap((i) => phrasesIn(i, field));
+    case 'phrase': return q.field === field ? [q.value] : [];
+    default: return [];
+  }
+}
+
+function highlight(text: string, phrases: string[], prefix: string, postfix: string): string | null {
+  const targets = new Set(phrases.flatMap(words));
+  let hit = false;
+  const marked = text.replace(/[\p{L}\p{N}]+/gu, (w) => (targets.has(w.toLowerCase()) ? ((hit = true), `${prefix}${w}${postfix}`) : w));
+  return hit ? marked : null;
+}
+
+interface SearchBody {
+  query?: { query?: unknown; language?: unknown };
+  paging?: { skipCount?: number; maxItems?: number };
+  include?: string[];
+  filterQueries?: { query: string; tags?: string[] }[];
+  facetFields?: { facets: { field: string; label?: string; mincount?: number; limit?: number; excludeFilters?: string[] }[] };
+  facetQueries?: { query: string; label: string }[];
+  sort?: { type: string; field?: string; ascending?: boolean }[];
+  highlight?: { prefix?: string; postfix?: string; fields?: { field: string }[] };
+}
+
+const HIGHLIGHTABLE: Record<string, keyof MockNode> = { 'cm:name': 'name', 'cm:title': 'title', 'cm:description': 'description', 'cm:content': 'content' };
+
+/** Like POST /search of the real API: 400 for a malformed body, 500 for a query it cannot parse. */
+export function searchResponse(body: SearchBody, nodes: MockNode[], user?: string): { status: number; body: unknown } {
+  const error = (status: number, briefSummary: string) => ({ status, body: { error: { statusCode: status, briefSummary } } });
+  if (body?.query?.language !== 'afts' || typeof body.query.query !== 'string') return error(400, 'mock: expected an afts query');
+  const skip = body.paging?.skipCount ?? 0;
+  const max = body.paging?.maxItems ?? 100;
+  if (!Number.isInteger(max) || max <= 0) return error(400, 'Only positive values supported for maxItems');
+  if (!Number.isInteger(skip) || skip < 0) return error(400, 'Only positive values supported for skipCount');
+  if (body.include && !body.include.includes('path')) return error(400, 'mock: the client needs include=path');
+  const sort = body.sort?.[0] ?? { type: 'SCORE' };
+  if (!(sort.type === 'SCORE' || (sort.type === 'FIELD' && ['cm:name', 'cm:modified'].includes(sort.field ?? '')))) {
+    return error(400, `mock: unsupported sort ${JSON.stringify(sort)}`);
+  }
+  try {
+    const query = parseAfts(body.query.query);
+    const filters = (body.filterQueries ?? []).map((f) => ({ q: parseAfts(f.query), tags: f.tags ?? [] }));
+    if (!(body.filterQueries ?? []).some((f) => f.query.startsWith(`PATH:"${DOCUMENT_LIBRARIES}"`))) {
+      return error(400, 'mock: every search must be limited to the document libraries');
+    }
+    for (const { field, value } of filters.flatMap((f) => fieldPhrases(f.q))) {
+      if ((field === 'cm:creator' || field === 'cm:modifier') && value !== user) return error(400, `mock: ${field} of another user`);
+    }
+    // The client searches without words only when a filter beyond scope, base filters and type narrows it.
+    const hasWords = TEXT_FIELDS.some((f) => phrasesIn(query, f).length > 0);
+    const narrowing = (body.filterQueries ?? []).slice(3).filter((f) => !f.tags?.includes('type'));
+    if (!hasWords && narrowing.length === 0) return error(400, 'mock: a search without words needs a filter');
+    if (!hasWords && body.highlight) return error(400, 'mock: nothing to highlight without words');
+    const select = (exclude: string[] = []) =>
+      nodes.filter((n) => matches(query, n, nodes) && filters.every((f) => f.tags.some((t) => exclude.includes(t)) || matches(f.q, n, nodes)));
+    const found = select();
+    const score = (n: MockNode) => Object.keys(HIGHLIGHTABLE).filter((f) => phrasesIn(query, f).some((p) => containsPhrase(n[HIGHLIGHTABLE[f]] as string, p))).length;
+    if (sort.type === 'SCORE') found.sort((a, b) => score(b) - score(a));
+    else if (sort.field === 'cm:name') found.sort((a, b) => a.name.localeCompare(b.name) * (sort.ascending ? 1 : -1));
+    else found.sort((a, b) => (a.modifiedAt ?? '2024-01-02').localeCompare(b.modifiedAt ?? '2024-01-02') * (sort.ascending ? 1 : -1));
+
+    const hl = body.highlight;
+    const entries = found.slice(skip, skip + max).map((n) => {
+      const highlights = (hl?.fields ?? []).flatMap(({ field }) => {
+        const text = n[HIGHLIGHTABLE[field]] as string | undefined;
+        const snippet = text && highlight(text, phrasesIn(query, field), hl!.prefix ?? '<em>', hl!.postfix ?? '</em>');
+        return snippet ? [{ field, snippets: [snippet] }] : [];
+      });
+      return { entry: { ...toApiNode(n, undefined, nodes), location: 'nodes', search: { score: score(n), ...(hl && { highlight: highlights }) } } };
+    });
+    const facetsFields = body.facetFields?.facets.map((f) => {
+      const counts = new Map<string, number>();
+      for (const n of select(f.excludeFilters ?? [])) for (const v of fieldValues(n, f.field, nodes) ?? []) counts.set(v, (counts.get(v) ?? 0) + 1);
+      const buckets = [...counts]
+        .filter(([, c]) => c >= (f.mincount ?? 1))
+        .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
+        .slice(0, f.limit ?? 100)
+        .map(([label, count]) => ({
+          label, count, filterQuery: `${f.field}:"${label}"`,
+          ...(f.field === 'content.mimetype' && { display: MIME_NAMES[label] ?? label }),
+          ...(f.field === 'creator' && { display: CREATORS[label] ?? label }),
+        }));
+      return { label: f.label ?? f.field, buckets };
+    });
+    const facetQueries = body.facetQueries?.map((f) => {
+      const q = parseAfts(f.query);
+      return { label: f.label, filterQuery: f.query, count: found.filter((n) => matches(q, n, nodes)).length };
+    });
+    return {
+      status: 200,
+      body: {
+        list: {
+          pagination: { count: entries.length, hasMoreItems: skip + entries.length < found.length, totalItems: found.length, skipCount: skip, maxItems: max },
+          context: { ...(facetsFields && { facetsFields }), ...(facetQueries && { facetQueries }) },
+          entries,
+        },
+      },
+    };
+  } catch (e) {
+    if (e instanceof AftsError) return error(500, e.message);
+    throw e;
+  }
 }
 
 export async function login(page: Page, state?: MockState, path = '/') {

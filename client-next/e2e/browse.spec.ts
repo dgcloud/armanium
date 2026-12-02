@@ -116,9 +116,11 @@ test('choosing a site goes to its library and / returns there next time', async 
   await expect(page).toHaveURL(/\/browse\/lib2$/);
 });
 
-test('the search route shows the navigation too', async ({ page }) => {
+// M2: the search route's left panel refines the search instead (e2e/search.spec.ts).
+test('the search route shows the Refine panel instead of the navigation', async ({ page }) => {
   await login(page, undefined, '/search');
-  await expect(item(page, 'Alpha')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Refine' })).toBeVisible();
+  await expect(tree(page)).toHaveCount(0);
 });
 
 test('tree keyboard navigation: arrows, expand/collapse, Home/End and Enter', async ({ page }) => {

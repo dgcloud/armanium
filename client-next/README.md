@@ -26,12 +26,39 @@ and are reported with `console.warn`.
 | `languages` | Languages offered (`en`, `sv`) |
 | `defaultLanguage` | Used until the user picks one (stored in localStorage) |
 | `theme` | CSS custom properties (`--name`: value) applied to `<html>` |
+| `searchFacets` | Facets in the Refine panel of the search page, see below |
 
 `public/theme.css` is an optional per-customer stylesheet. The core styles are in a CSS cascade layer (`@layer core`), so unlayered rules in `theme.css` override them regardless of load order.
 
 Theme precedence, lowest to highest: core defaults, then `theme.css`, then `theme` in `app.config.json`. The config values are set as inline custom properties on `<html>`, so they override the same token in `theme.css`; `theme.css` overrides the core defaults and can also style elements directly.
 
 `nginx.conf.template` refuses the Solr tracking API (including Tomcat path-parameter tricks); `sh nginx-block-check.sh [base-url]` probes a running client (default `http://localhost:8082`) and exits non-zero on any mismatch.
+
+## Search
+
+`/search` runs the Search API (AFTS) through `src/core/api/search.ts`; the whole state is in the URL
+(`q`, `site`, `type`, `sort`, `f.<facet id>`, `modified`, `from`, `to`, `mine`, `locked`, `sel`). It searches the
+document libraries of all sites, or of one site. Words are optional when a filter is set (e.g. only
+`mine=1`: what the signed-in user created or last modified; `locked=1`: locked or checked-out documents).
+
+Inside a site, the browse panel's Filter section opens this search scoped to the site, with its text or a
+quick filter (My documents, Modified last week, Checked out); the results page has the same quick
+filters in its Refine panel, and widening the scope in the header keeps all filters.
+
+`searchFacets` lists the Refine panel's facets in order:
+
+| Entry | Facet |
+|-------|-------|
+| `{ "type": "site" }` | Site (by title); hidden when the search is limited to one site |
+| `{ "type": "fileType" }` | Mimetype, with the server's readable name |
+| `{ "type": "modified" }` | Last week, 3 months, year, or a from/to range |
+| `{ "type": "creator" }` | Creator |
+| `{ "type": "tags" }` | Tags; not shown while no result has tags |
+| `{ "type": "field", "field": "cm:author", "label": { "en": "Author", "sv": "Författare" } }` | Any indexed property |
+
+Each entry may set `"size"` (1–25, default 5): the values shown before "Show more"; at most 25 values are
+fetched. Without `searchFacets` the five built-in facets are used; `[]` shows none. Invalid entries are
+dropped with a warning.
 
 ## Document preview
 

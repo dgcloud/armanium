@@ -11,7 +11,7 @@ import { useLanguage, useT } from '../i18n';
 import { FileChip } from './FileChip';
 import { StarIcon } from './icons';
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+export function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
       <dt>{label}</dt>
@@ -81,8 +81,16 @@ function Dates({ node }: { node: AppNode }) {
   );
 }
 
+interface DetailsProps {
+  node: AppNode;
+  /** Shown under the heading, before the quick actions (e.g. the search page's Open and Show in folder). */
+  lead?: ReactNode;
+  /** Shown after the details. */
+  children?: ReactNode;
+}
+
 /** `omit`: the id of a quick action not to show (e.g. `view` on the document page). */
-function DocumentDetails({ node, omit }: { node: AppNode; omit?: string }) {
+export function DocumentDetails({ node, omit, lead, children }: DetailsProps & { omit?: string }) {
   const t = useT();
   const { language } = useLanguage();
   // Parent path as text, starting at the site title inside a site.
@@ -99,6 +107,7 @@ function DocumentDetails({ node, omit }: { node: AppNode; omit?: string }) {
         </div>
         <FavouriteToggle node={node} />
       </div>
+      {lead}
       <Actions node={node} omit={omit} />
       <dl className="detail-list">
         <Row label={t('detailTitle')}>{node.title}</Row>
@@ -108,11 +117,12 @@ function DocumentDetails({ node, omit }: { node: AppNode; omit?: string }) {
         <Row label={t('detailSize')}>{size}</Row>
         <Row label={t('detailLocation')}>{location}</Row>
       </dl>
+      {children}
     </div>
   );
 }
 
-function FolderDetails({ node, name }: { node: AppNode; name: string }) {
+export function FolderDetails({ node, name, lead, children }: DetailsProps & { name: string }) {
   const t = useT();
   return (
     <div className="details">
@@ -120,11 +130,13 @@ function FolderDetails({ node, name }: { node: AppNode; name: string }) {
         <h3>{name}</h3>
         <span className="muted">{t('folder')}</span>
       </div>
+      {lead}
       <dl className="detail-list">
         <Row label={t('detailTitle')}>{node.title}</Row>
         <Row label={t('detailDescription')}>{node.description}</Row>
         <Dates node={node} />
       </dl>
+      {children}
     </div>
   );
 }

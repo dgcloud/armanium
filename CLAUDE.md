@@ -19,7 +19,7 @@ This file is to be updated after work started.
 
 Decisions, extension model and milestones: `docs/PLAN.md`. The client lives in `client-next/`
 (done: M0 scaffold, M1 browse and view — sites with pin/filter, folder tree, list/grid,
-details, document preview).
+details, document preview; M2 search — scope All sites/site, facets, browse Filter section).
 
 - In `client-next/`: `npm run dev` (proxies `/alfresco` to localhost:8080), `npm run build`,
   `npm test` (Vitest), `npm run e2e` (Playwright + axe, mocked backend).
@@ -32,3 +32,5 @@ details, document preview).
 ## Design
 
 UI design and behaviour spec: `design/README.md` (views, terminology, panel sizes, mobile layout, theme tokens). The `design/*.dc.html` files are clickable mockups, not production code. Live canvas: https://claude.ai/code/artifact/eb601aa3-00ca-4d75-92ed-11e8de7c4678
+- Full-text search across languages needs Solr cross-locale indexing (enabled for the local stack in
+  `docker/docker-compose.yml`); without it hits depend on the request language.

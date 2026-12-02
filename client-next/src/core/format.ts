@@ -22,6 +22,14 @@ export function formatDateTime(iso: string | null, language: Language, timeZone?
   return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(date);
 }
 
+export const formatNumber = (n: number, language: Language): string => new Intl.NumberFormat(language).format(n);
+
+/** A `YYYY-MM-DD` day as the UI language writes it ("Jan 31, 2024" / "31 jan. 2024"). */
+export function formatDay(day: string, language: Language): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) ? day : new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
+}
+
 export type FileKind = 'pdf' | 'word' | 'excel' | 'powerpoint' | 'image' | 'generic';
 
 const BY_MIME: [RegExp, FileKind][] = [

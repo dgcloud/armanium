@@ -1,10 +1,14 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button, Form, Input, TextField, ToggleButton, ToggleButtonGroup } from 'react-aria-components';
-import { useMatch, useNavigate } from 'react-router-dom';
+import { useLocation, useMatch, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { getConfig } from '../config/config';
+import { useSite } from '../hooks/queries';
 import { useBrowseLocation } from '../hooks/useBrowseLocation';
 import { LANGUAGE_NAMES, useLanguage, useT, type Language } from '../i18n';
+import { DEFAULT_SEARCH, MAX_TEXT, searchQuery } from '../api/search';
+import { parseSearchUrl, searchUrl } from '../search/searchUrl';
+import { searchOrigin } from '../search/common';
 
 export function Header() {
   const t = useT();
@@ -22,11 +26,47 @@ export function Header() {
   if (loaded || !nodeId) shown.current = loaded;
   const site = shown.current;
 
+  // On the search page the field and the scope show the search in the URL.
+  const onSearch = useMatch('/search') !== null;
+  const location = useLocation();
+  // Leaving the search, however it happens, empties the field.
+  useEffect(() => {
+    if (!onSearch) setQuery('');
+  }, [onSearch]);
+  const [url] = useSearchParams();
+  const urlQuery = onSearch ? parseSearchUrl(url, config.searchFacets).text : null;
+  const urlSite = onSearch ? url.get('site') : null;
+  const [scope, setScope] = useState(''); // '' is all sites
+  // The search this field just submitted: its URL needs no sync, which would undo edits made since.
+  const submitted = useRef<string | null>(null);
+  useEffect(() => {
+    if (urlQuery === null) return;
+    const own = submitted.current === `${urlQuery}\n${urlSite ?? ''}`;
+    submitted.current = null;
+    if (own) return;
+    setQuery(urlQuery);
+    setScope(urlSite ?? '');
+  }, [urlQuery, urlSite]);
+  // Besides all sites, the site the user is in (on the search page: the one searched).
+  const scopeSiteId = onSearch ? urlSite : (site?.id ?? null);
+  const scopeSite = useSite(scopeSiteId);
+  const scopeTitle = scopeSite.data?.title ?? t('loading');
+  const scopeValue = scope && scope === scopeSiteId ? scope : '';
+
   const search = (e: FormEvent) => {
     e.preventDefault();
-    const q = query.trim();
-    if (q) navigate(`/search?q=${encodeURIComponent(q)}`);
+    // On the results page the filters stay, so the scope can be widened (or the words changed) without losing them.
+    const current = onSearch ? parseSearchUrl(url, config.searchFacets) : DEFAULT_SEARCH;
+    const filters = { ...current.filters };
+    // A site scope makes Site facet selections meaningless (that facet is hidden then).
+    if (scopeValue) for (const f of config.searchFacets) if (f.kind === 'site') delete filters[f.id];
+    const next = { ...current, text: query.trim(), siteId: scopeValue || null, filters };
+    if (!searchQuery(next)) return;
+    submitted.current = `${next.text}\n${scopeValue}`;
+    // %20 rather than + for spaces, as links to searches have always had (a typed + is %2B).
+    navigate(`/search?${searchUrl(next).toString().replace(/\+/g, '%20')}`, { state: searchOrigin(location) });
   };
+  const searchLabel = scopeValue ? t('searchInSiteLabel', { site: scopeTitle }) : t('searchLabel');
 
   return (
     <header className="app-header">
@@ -44,9 +84,13 @@ export function Header() {
       </div>
 
       <Form className="header-search" role="search" onSubmit={search}>
-        <TextField aria-label={t('searchLabel')} value={query} onChange={setQuery}>
-          <Input type="search" placeholder={t('searchPlaceholder')} />
+        <TextField aria-label={searchLabel} value={query} onChange={setQuery}>
+          <Input type="search" maxLength={MAX_TEXT} placeholder={scopeValue ? `${searchLabel}…` : t('searchPlaceholder')} />
         </TextField>
+        <select className="header-scope" aria-label={t('searchScope')} value={scopeValue} onChange={(e) => setScope(e.target.value)}>
+          <option value="">{t('scopeAllSites')}</option>
+          {scopeSiteId && <option value={scopeSiteId}>{scopeTitle}</option>}
+        </select>
         <Button type="submit" className="header-search-btn">{t('searchButton')}</Button>
       </Form>
 

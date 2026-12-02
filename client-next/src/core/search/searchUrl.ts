@@ -1,0 +1,88 @@
+import { DEFAULT_SEARCH, hasFilters, MAX_TEXT, type DateRange, type SearchParams, type SearchSort, type SearchType } from '../api/search';
+import type { SearchFacetConfig } from '../config/config';
+
+// The search state lives in the URL: q, site, type, sort, f.<facet id> (repeated), modified, from, to,
+// mine=1, locked=1.
+// Defaults are left out, so a plain search is just `?q=…`. `sel` (the selected hit) is kept by the page.
+
+const TYPES: SearchType[] = ['all', 'documents', 'folders'];
+const SORTS: SearchSort[] = ['relevance', 'modified', 'name'];
+const RANGES: DateRange[] = ['week', 'months3', 'year', 'custom'];
+/** Selected values per facet read from a URL; more is a hand-made URL, not a click path. */
+const MAX_VALUES = 50;
+
+const pick = <T extends string>(allowed: T[], raw: string | null, fallback: T): T =>
+  allowed.includes(raw as T) ? (raw as T) : fallback;
+
+/** `YYYY-MM-DD` that is a real date, else null. */
+export function isoDay(raw: string | null): string | null {
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const date = new Date(`${raw}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(raw) ? raw : null;
+}
+
+/** Untrusted URL → valid search state; unknown facets and values are dropped. */
+export function parseSearchUrl(url: URLSearchParams, facets: SearchFacetConfig[]): SearchParams {
+  const filters: Record<string, string[]> = {};
+  for (const facet of facets) {
+    if (facet.kind === 'modified') continue;
+    const values = [...new Set(url.getAll(`f.${facet.id}`).filter((v) => v.trim() !== ''))].slice(0, MAX_VALUES);
+    if (values.length) filters[facet.id] = values;
+  }
+  const modified = facets.some((f) => f.kind === 'modified') ? pick<DateRange | ''>([...RANGES, ''], url.get('modified'), '') || null : null;
+  return {
+    text: (url.get('q') ?? '').slice(0, MAX_TEXT),
+    siteId: url.get('site') || null,
+    type: pick(TYPES, url.get('type'), 'all'),
+    sort: pick(SORTS, url.get('sort'), 'relevance'),
+    filters,
+    modified,
+    from: modified === 'custom' ? isoDay(url.get('from')) : null,
+    to: modified === 'custom' ? isoDay(url.get('to')) : null,
+    mine: url.get('mine') === '1',
+    locked: url.get('locked') === '1',
+  };
+}
+
+export function searchUrl(p: SearchParams): URLSearchParams {
+  const url = new URLSearchParams();
+  url.set('q', p.text);
+  if (p.siteId) url.set('site', p.siteId);
+  if (p.type !== DEFAULT_SEARCH.type) url.set('type', p.type);
+  if (p.sort !== DEFAULT_SEARCH.sort) url.set('sort', p.sort);
+  for (const [id, values] of Object.entries(p.filters)) for (const v of values) url.append(`f.${id}`, v);
+  if (p.modified) url.set('modified', p.modified);
+  if (p.modified === 'custom' && p.from) url.set('from', p.from);
+  if (p.modified === 'custom' && p.to) url.set('to', p.to);
+  if (p.mine) url.set('mine', '1');
+  if (p.locked) url.set('locked', '1');
+  return url;
+}
+
+export { hasFilters };
+
+/** The same search without facet, date and quick-filter selections. */
+export const withoutFilters = (p: SearchParams): SearchParams =>
+  ({ ...p, filters: {}, modified: null, from: null, to: null, mine: false, locked: false });
+
+/**
+ * Where "Close search" goes: where the search started (router state `{ from }`), else the searched
+ * site, else the start page. `from` must be a path of this app: one leading `/`, no backslash (browsers
+ * read `/\\host` as another origin), no control characters, and not the search itself.
+ */
+export function closeSearchTarget(state: unknown, siteId: string | null): string {
+  const from = (state as { from?: unknown } | null)?.from;
+  // eslint-disable-next-line no-control-regex
+  if (typeof from === 'string' && /^\/(?![/\\])[^\\\u0000-\u001f\u007f]*$/.test(from) && !/^\/search(?:[/?#]|$)/.test(from)) return from;
+  return siteId ? `/site/${encodeURIComponent(siteId)}` : '/';
+}
+
+/** Adds or removes one facet value. */
+export function toggleValue(p: SearchParams, facetId: string, value: string, on: boolean): SearchParams {
+  const current = (p.filters[facetId] ?? []).filter((v) => v !== value);
+  const values = on ? [...current, value] : current;
+  const filters = { ...p.filters };
+  if (values.length) filters[facetId] = values;
+  else delete filters[facetId];
+  return { ...p, filters };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fileChip, formatDateTime, formatSize } from './format';
+import { fileChip, formatDateTime, formatDay, formatNumber, formatSize } from './format';
 
 describe('formatSize', () => {
   it('scales to the largest fitting unit', () => {
@@ -49,5 +49,14 @@ describe('fileChip', () => {
     expect(fileChip(null, 'archive.tar.gz')).toEqual({ kind: 'generic', label: 'GZ' });
     expect(fileChip(null, 'README')).toEqual({ kind: 'generic', label: 'FILE' });
     expect(fileChip('application/x-foo', 'a.verylong')).toEqual({ kind: 'generic', label: 'VERY' });
+  });
+});
+
+describe('formatNumber and formatDay', () => {
+  it('follow the UI language', () => {
+    expect(formatNumber(12345, 'en')).toBe('12,345');
+    expect(formatNumber(12345, 'sv')).toBe('12\u00a0345');
+    expect(formatDay('2024-01-31', 'en')).toBe('Jan 31, 2024');
+    expect(formatDay('2024-01-31', 'sv')).toBe('31 jan. 2024');
   });
 });

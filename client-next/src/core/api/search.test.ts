@@ -1,0 +1,367 @@
+import type { ResultSetPaging } from '@alfresco/js-api';
+import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_CONFIG, type SearchFacetConfig } from '../config/config';
+import {
+  BASE_FILTERS,
+  buildSearchRequest,
+  buildTypeCountsRequest,
+  DEFAULT_SEARCH,
+  effectiveSort,
+  FACET_LIMIT,
+  LOCKED_QUERY,
+  MARK_END,
+  MARK_START,
+  mapSearchResult,
+  MAX_TERMS,
+  modifiedQuery,
+  parseHighlight,
+  quote,
+  scopeQuery,
+  SEARCH_PAGE_SIZE,
+  searchTerms,
+  stripMarks,
+  textQuery,
+  type SearchParams,
+} from './search';
+
+// Dates are local calendar days: test them in a zone that is not UTC and has daylight saving time.
+vi.stubEnv('TZ', 'Europe/Stockholm');
+
+const facets = DEFAULT_CONFIG.searchFacets; // site, fileType, modified, creator, tags
+const params = (p: Partial<SearchParams>): SearchParams => ({ ...DEFAULT_SEARCH, text: 'report', ...p });
+const field = (term: string) =>
+  `(cm:name:${term} OR cm:title:${term} OR cm:description:${term} OR cm:content:${term} OR TAG:${term})`;
+const LIBRARIES = 'PATH:"/app:company_home/st:sites/*/cm:documentLibrary//*"';
+
+/**
+ * The AFTS phrases of a query, or null when anything outside them is not the builder's own
+ * structure (field names, OR, AND, parentheses): user text must never become query syntax.
+ */
+function phrases(query: string): string[] | null {
+  const found: string[] = [];
+  const rest = query.replace(/"((?:\\.|[^"\\])*)"/g, (_, body: string) => {
+    found.push(body.replace(/\\(.)/g, '$1'));
+    return 'P';
+  });
+  const fieldNames = '(cm:name|cm:title|cm:description|cm:content|TAG)';
+  const group = `\\(${fieldNames}:P( OR ${fieldNames}:P){4}\\)`;
+  return new RegExp(`^${group}( AND ${group})*$`).test(rest) ? found : null;
+}
+
+describe('searchTerms', () => {
+  it('splits words and keeps quoted phrases together', () => {
+    expect(searchTerms('meeting  notes')).toEqual(['meeting', 'notes']);
+    expect(searchTerms('"meeting notes" 2011')).toEqual(['meeting notes', '2011']);
+    expect(searchTerms('  ')).toEqual([]);
+    expect(searchTerms('')).toEqual([]);
+  });
+  it('drops repeated terms and terms without a letter or digit', () => {
+    expect(searchTerms('a a - ( ) "" " " **')).toEqual(['a']);
+  });
+  it('turns wildcards into spaces, since the server treats them as wildcards even when escaped', () => {
+    expect(searchTerms('proj* pr?ject "big * dog"')).toEqual(['proj', 'pr ject', 'big dog']);
+    expect(searchTerms('* ?')).toEqual([]);
+  });
+  it('keeps an unbalanced quote as a character of the word', () => {
+    expect(searchTerms('a:b"c')).toEqual(['a:b"c']);
+    expect(searchTerms('"open phrase')).toEqual(['"open', 'phrase']);
+  });
+  it(`keeps at most ${MAX_TERMS} terms`, () => {
+    expect(searchTerms(Array.from({ length: 30 }, (_, i) => `w${i}`).join(' '))).toHaveLength(MAX_TERMS);
+  });
+});
+
+describe('textQuery', () => {
+  it('requires every term in name, title, description, content or tags', () => {
+    expect(textQuery('meeting notes')).toBe(`${field('"meeting"')} AND ${field('"notes"')}`);
+    expect(textQuery('"meeting notes"')).toBe(field('"meeting notes"'));
+  });
+  it('is null without a term', () => {
+    expect(textQuery('')).toBeNull();
+    expect(textQuery('*** ( )')).toBeNull();
+  });
+  it.each(['"', '\\', ':', '*', '?', '(', ')', '[', ']', '{', '}', '~', '^', '!', '+', '-'])(
+    'keeps %s inside a phrase, as text',
+    (c) => {
+      const query = textQuery(`x${c}y ${c}z`)!;
+      const expected = c === '*' || c === '?' ? ['x y', 'z'] : [`x${c}y`, `${c}z`];
+      expect(phrases(query)).toEqual(expected.flatMap((t) => Array(5).fill(t)));
+    },
+  );
+  it.each(['AND', 'OR', 'NOT', 'and', 'TO'])('treats the operator %s as a word', (op) => {
+    expect(phrases(textQuery(`a ${op} b`)!)).toEqual(['a', op, 'b'].flatMap((t) => Array(5).fill(t)));
+  });
+  it('cannot be closed or extended by hostile input', () => {
+    for (const text of ['budget (2011)', 'a:b"c', 'x" OR cm:name:"*', '\\" OR TEXT:*', 'a\\', '") OR (TEXT:"x', 'NOT -+!^~ {a TO b] [c}']) {
+      expect(phrases(textQuery(text)!), text).not.toBeNull();
+    }
+    expect(phrases(textQuery('x" OR cm:name:"*')!)).toEqual(['x"', 'OR', 'cm:name:"'].flatMap((t) => Array(5).fill(t)));
+  });
+  it('escapes quotes and backslashes', () => {
+    expect(quote('a"b\\c')).toBe('"a\\"b\\\\c"');
+  });
+});
+
+describe('scopeQuery', () => {
+  it('limits all sites to the document libraries and one site to its own', () => {
+    expect(scopeQuery(null)).toBe(LIBRARIES);
+    expect(scopeQuery('swsdp')).toBe(`${LIBRARIES} AND SITE:"swsdp"`);
+    expect(scopeQuery('a" OR TEXT:"b')).toBe(`${LIBRARIES} AND SITE:"a\\" OR TEXT:\\"b"`);
+  });
+});
+
+describe('modifiedQuery', () => {
+  const range = (modified: 'week' | 'months3' | 'year', now: Date) => modifiedQuery({ modified, from: null, to: null }, now);
+  it('starts the presets at local midnight that long ago', () => {
+    expect(new Date(2024, 0, 1).getTimezoneOffset()).toBe(-60); // the zone above is in effect
+    const now = new Date(2024, 2, 15, 0, 30); // 15 March, 00:30 local = 14 March 23:30 UTC
+    expect(range('week', now)).toBe('cm:modified:["2024-03-07T23:00:00.000Z" TO MAX]');
+    expect(range('months3', now)).toBe('cm:modified:["2023-12-14T23:00:00.000Z" TO MAX]');
+    expect(range('year', now)).toBe('cm:modified:["2023-03-14T23:00:00.000Z" TO MAX]');
+    // Months back keep the day, or end at the shorter month's last day.
+    expect(range('months3', new Date(2024, 4, 31, 12))).toBe('cm:modified:["2024-02-28T23:00:00.000Z" TO MAX]');
+    expect(range('year', new Date(2024, 1, 29, 12))).toBe('cm:modified:["2023-02-27T23:00:00.000Z" TO MAX]');
+    // Summer time: local midnight is 22:00 UTC.
+    expect(range('week', new Date(2024, 6, 10, 12))).toBe('cm:modified:["2024-07-02T22:00:00.000Z" TO MAX]');
+  });
+  it('sends a custom range as local days, from midnight to the last millisecond, open at a missing end', () => {
+    expect(modifiedQuery({ modified: 'custom', from: '2024-01-01', to: '2024-12-31' }))
+      .toBe('cm:modified:["2023-12-31T23:00:00.000Z" TO "2024-12-31T22:59:59.999Z"]');
+    expect(modifiedQuery({ modified: 'custom', from: '2024-01-01', to: null })).toBe('cm:modified:["2023-12-31T23:00:00.000Z" TO MAX]');
+    expect(modifiedQuery({ modified: 'custom', from: null, to: '2024-12-31' })).toBe('cm:modified:[MIN TO "2024-12-31T22:59:59.999Z"]');
+    // The day summer time starts has 23 hours.
+    expect(modifiedQuery({ modified: 'custom', from: '2024-03-31', to: '2024-03-31' }))
+      .toBe('cm:modified:["2024-03-30T23:00:00.000Z" TO "2024-03-31T21:59:59.999Z"]');
+    // Modified at 00:30 local on 5 March (23:30 UTC on the 4th) is in a range of 5 March, not of the 4th.
+    const at = Date.parse('2024-03-04T23:30:00.000Z');
+    const bounds = (day: string) =>
+      [...modifiedQuery({ modified: 'custom', from: day, to: day })!.matchAll(/"([^"]+)"/g)].map((m) => Date.parse(m[1]));
+    expect(at >= bounds('2024-03-05')[0] && at <= bounds('2024-03-05')[1]).toBe(true);
+    expect(at >= bounds('2024-03-04')[0] && at <= bounds('2024-03-04')[1]).toBe(false);
+  });
+  it('is null without a range', () => {
+    expect(modifiedQuery({ modified: null, from: '2024-01-01', to: null })).toBeNull();
+    expect(modifiedQuery({ modified: 'custom', from: null, to: null })).toBeNull();
+  });
+});
+
+describe('buildSearchRequest', () => {
+  it('is null without a term', () => {
+    expect(buildSearchRequest(params({ text: ' * ' }), facets)).toBeNull();
+    expect(buildTypeCountsRequest(params({ text: '' }), facets)).toBeNull();
+  });
+
+  it('builds the first page: scope, type restrictions, facets, type counts, relevance, highlight', () => {
+    const request = buildSearchRequest(params({}), facets)!;
+    expect(request.query).toEqual({ query: field('"report"'), language: 'afts' });
+    expect(request.paging).toEqual({ skipCount: 0, maxItems: SEARCH_PAGE_SIZE });
+    expect(request.include).toEqual(['path', 'properties', 'isLocked']);
+    expect(request.filterQueries).toEqual([{ query: LIBRARIES }, ...BASE_FILTERS.map((query) => ({ query }))]);
+    expect(BASE_FILTERS.join(' ')).toMatch(/TYPE:"cm:content" OR TYPE:"cm:folder"/);
+    for (const excluded of ['cm:thumbnail', 'fm:post', 'fm:topic', 'dl:dataListItem', 'st:site']) expect(BASE_FILTERS[1]).toContain(`-TYPE:"${excluded}"`);
+    expect(BASE_FILTERS[1]).toContain('-ASPECT:"sys:hidden"');
+    expect(request.sort).toEqual([{ type: 'SCORE', ascending: false }]);
+    expect(request.facetFields!.facets).toEqual([
+      { field: 'SITE', label: 'facet0', mincount: 1, limit: FACET_LIMIT, excludeFilters: ['facet0'] },
+      { field: 'content.mimetype', label: 'facet1', mincount: 1, limit: FACET_LIMIT, excludeFilters: ['facet1'] },
+      { field: 'creator', label: 'facet3', mincount: 1, limit: FACET_LIMIT, excludeFilters: ['facet3'] },
+      { field: 'TAG', label: 'facet4', mincount: 1, limit: FACET_LIMIT, excludeFilters: ['facet4'] },
+    ]);
+    expect(request.facetQueries).toEqual([
+      { query: 'TYPE:"cm:content"', label: 'documents' },
+      { query: 'TYPE:"cm:folder"', label: 'folders' },
+    ]);
+    expect(request.highlight).toMatchObject({ prefix: MARK_START, postfix: MARK_END });
+    expect(request.highlight!.fields!.map((f) => f.field)).toEqual(['cm:name', 'cm:title', 'cm:description', 'cm:content']);
+  });
+
+  it('pages without facets', () => {
+    const request = buildSearchRequest(params({}), facets, 50)!;
+    expect(request.paging).toEqual({ skipCount: 50, maxItems: SEARCH_PAGE_SIZE });
+    expect(request.facetFields).toBeUndefined();
+    expect(request.facetQueries).toBeUndefined();
+    expect(request.highlight).toBeDefined();
+  });
+
+  it('scopes to one site', () => {
+    expect(buildSearchRequest(params({ siteId: 'swsdp' }), facets)!.filterQueries![0]).toEqual({ query: `${LIBRARIES} AND SITE:"swsdp"` });
+  });
+
+  it.each([
+    ['modified', [{ type: 'FIELD', field: 'cm:modified', ascending: false }]],
+    ['name', [{ type: 'FIELD', field: 'cm:name', ascending: true }]],
+  ] as const)('sorts by %s', (sort, expected) => {
+    expect(buildSearchRequest(params({ sort }), facets)!.sort).toEqual(expected);
+  });
+
+  it('sorts searches without words by last modified, as relevance means nothing there', () => {
+    const sortOf = (p: Partial<SearchParams>) => buildSearchRequest(params(p), facets)!.sort;
+    expect(sortOf({ text: '', locked: true })).toEqual([{ type: 'FIELD', field: 'cm:modified', ascending: false }]);
+    expect(sortOf({ text: '', locked: true, sort: 'name' })).toEqual([{ type: 'FIELD', field: 'cm:name', ascending: true }]);
+    expect(sortOf({ text: 'report' })).toEqual([{ type: 'SCORE', ascending: false }]);
+    expect(effectiveSort(params({ text: ' * ', sort: 'relevance' }))).toBe('modified');
+    expect(effectiveSort(params({ sort: 'relevance' }))).toBe('relevance');
+  });
+
+  it('restricts the type with a tagged filter', () => {
+    const extra = (p: Partial<SearchParams>) => buildSearchRequest(params(p), facets)!.filterQueries!.slice(1 + BASE_FILTERS.length);
+    expect(extra({ type: 'documents' })).toEqual([{ query: 'TYPE:"cm:content"', tags: ['type'] }]);
+    expect(extra({ type: 'folders' })).toEqual([{ query: 'TYPE:"cm:folder"', tags: ['type'] }]);
+    expect(extra({ type: 'all' })).toEqual([]);
+  });
+
+  it('ORs the values of one facet and ANDs facets and dates, each tagged for its own counts', () => {
+    const request = buildSearchRequest(
+      params({
+        filters: { site: ['a', 'b'], fileType: ['application/pdf'], creator: ['x"y'], unknown: ['z'] },
+        modified: 'custom', from: '2024-01-01', to: null,
+      }),
+      facets,
+    )!;
+    expect(request.filterQueries!.slice(1 + BASE_FILTERS.length)).toEqual([
+      { query: 'SITE:"a" OR SITE:"b"', tags: ['facet0'] },
+      { query: 'content.mimetype:"application/pdf"', tags: ['facet1'] },
+      { query: 'creator:"x\\"y"', tags: ['facet3'] },
+      { query: 'cm:modified:["2023-12-31T23:00:00.000Z" TO MAX]', tags: ['modified'] },
+    ]);
+  });
+
+  it('ignores the date range and facet values when those facets are not configured', () => {
+    const onlyField: SearchFacetConfig[] = [{ id: 'cm:author', kind: 'field', field: 'cm:author', size: 5, label: { en: 'Author' } }];
+    const request = buildSearchRequest(params({ filters: { site: ['a'], 'cm:author': ['Ann'] }, modified: 'week' }), onlyField)!;
+    expect(request.filterQueries!.slice(1 + BASE_FILTERS.length)).toEqual([{ query: 'cm:author:"Ann"', tags: ['facet0'] }]);
+    expect(request.facetFields!.facets).toEqual([{ field: 'cm:author', label: 'facet0', mincount: 1, limit: FACET_LIMIT, excludeFilters: ['facet0'] }]);
+    expect(buildSearchRequest(params({}), [])!.facetFields).toBeUndefined();
+  });
+
+  it('filters on tags like any facet', () => {
+    expect(buildSearchRequest(params({ filters: { tags: ['q2', 'fas "2"'] } }), facets)!.filterQueries!.slice(1 + BASE_FILTERS.length))
+      .toEqual([{ query: 'TAG:"q2" OR TAG:"fas \\"2\\""', tags: ['facet4'] }]);
+  });
+
+  it('keeps to what the signed-in user created or modified, with the id escaped', () => {
+    const extra = (userId: string | null) =>
+      buildSearchRequest(params({ mine: true }), facets, 0, userId)!.filterQueries!.slice(1 + BASE_FILTERS.length);
+    expect(extra('ann')).toEqual([{ query: 'cm:creator:"ann" OR cm:modifier:"ann"' }]);
+    const hostile = extra('x" OR TYPE:"cm:content\\')[0].query!;
+    expect(hostile).toBe('cm:creator:"x\\" OR TYPE:\\"cm:content\\\\" OR cm:modifier:"x\\" OR TYPE:\\"cm:content\\\\"');
+    // Without a user there is nothing to match against.
+    expect(extra(null)).toEqual([]);
+  });
+
+  it('keeps to locked and checked-out nodes', () => {
+    expect(buildSearchRequest(params({ locked: true }), facets)!.filterQueries!.slice(1 + BASE_FILTERS.length)).toEqual([{ query: LOCKED_QUERY }]);
+    expect(LOCKED_QUERY).toBe('ASPECT:"cm:lockable" OR ASPECT:"cm:checkedOut"');
+  });
+
+  it('searches without words when a filter narrows the results', () => {
+    expect(buildSearchRequest(params({ text: '' }), facets)).toBeNull();
+    for (const p of [{ mine: true }, { locked: true }, { modified: 'week' as const }, { filters: { fileType: ['x'] } }]) {
+      const request = buildSearchRequest(params({ text: ' * ', ...p }), facets, 0, 'ann')!;
+      expect(request.query).toEqual({ query: 'TYPE:"cm:content" OR TYPE:"cm:folder"', language: 'afts' });
+      expect(request.highlight).toBeUndefined();
+      expect(request.filterQueries![0]).toEqual({ query: LIBRARIES });
+    }
+    expect(buildTypeCountsRequest(params({ text: '', locked: true, type: 'folders' }), facets)!.query!.query).toBe('TYPE:"cm:content" OR TYPE:"cm:folder"');
+  });
+
+  it('counts documents and folders without the type chip', () => {
+    const request = buildTypeCountsRequest(params({ type: 'folders', filters: { fileType: ['x'] } }), facets)!;
+    expect(request.paging).toEqual({ skipCount: 0, maxItems: 1 });
+    expect(request.filterQueries!.some((f) => f.tags?.includes('type'))).toBe(false);
+    expect(request.filterQueries!.some((f) => f.tags?.includes('facet1'))).toBe(true);
+    expect(request.facetQueries).toHaveLength(2);
+  });
+});
+
+describe('mapSearchResult', () => {
+  const response = {
+    list: {
+      pagination: { count: 1, hasMoreItems: true, totalItems: 22, skipCount: 0, maxItems: 25 },
+      context: {
+        facetQueries: [{ label: 'folders', count: 10 }, { label: 'documents', count: 12 }],
+        facetsFields: [
+          { label: 'facet0', buckets: [{ label: 'swsdp', count: 19 }, { label: '_REPOSITORY_', count: 3 }] },
+          { label: 'facet1', buckets: [{ label: 'application/pdf', display: 'Adobe PDF Document', count: 1 }, { label: 'text/x-odd', count: 0 }] },
+          { label: 'facet3', buckets: [{ label: 'abeecher', display: 'Alice Beecher', count: 5 }] },
+        ],
+      },
+      entries: [
+        {
+          entry: {
+            id: 'n1', name: 'Project Contract.pdf', nodeType: 'cm:content', isFile: true, isFolder: false,
+            modifiedAt: '2011-06-14T10:28:54.714+0000', modifiedByUser: { id: 'admin', displayName: 'Administrator' },
+            createdAt: '2011-02-15T21:26:54.600+0000', createdByUser: { id: 'abeecher', displayName: 'Alice Beecher' },
+            content: { mimeType: 'application/pdf', sizeInBytes: 381778 },
+            properties: { 'cm:title': 'Project Contract', 'cm:versionLabel': '1.1' },
+            path: {
+              elements: ['Company Home', 'Sites', 'swsdp', 'documentLibrary', 'Agency Files', 'Contracts'].map((name, i) => ({ id: `p${i}`, name })),
+            },
+            search: {
+              score: 1,
+              highlight: [
+                { field: 'cm:name', snippets: [`${MARK_START}Project${MARK_END} Contract.pdf`] },
+                { field: 'cm:content', snippets: [`....\t\r \u00a0\n\n${MARK_START}Project${MARK_END}\t\r Plan`, '  '] },
+                { field: 'TAG', snippets: ['ignored'] },
+              ],
+            },
+          },
+        },
+      ],
+    },
+  } as unknown as ResultSetPaging;
+
+  it('maps hits to AppNode plus site, folder path and highlights', () => {
+    const page = mapSearchResult(response, facets);
+    expect(page).toMatchObject({ totalItems: 22, hasMoreItems: true, skipCount: 0 });
+    const [hit] = page.items;
+    expect(hit).toMatchObject({
+      id: 'n1', name: 'Project Contract.pdf', title: 'Project Contract', isFile: true, mimeType: 'application/pdf',
+      versionLabel: '1.1', modifiedBy: 'Administrator', siteId: 'swsdp', folderPath: ['Agency Files', 'Contracts'],
+    });
+    expect(hit.highlights).toEqual({
+      name: [`${MARK_START}Project${MARK_END} Contract.pdf`],
+      content: [`.... ${MARK_START}Project${MARK_END} Plan`],
+    });
+  });
+
+  it('maps facets by id with readable labels, without empty buckets or the non-site value', () => {
+    const page = mapSearchResult(response, facets);
+    expect(page.facets).toEqual({
+      site: [{ value: 'swsdp', label: 'swsdp', count: 19 }],
+      fileType: [{ value: 'application/pdf', label: 'Adobe PDF Document', count: 1 }],
+      creator: [{ value: 'abeecher', label: 'Alice Beecher', count: 5 }],
+    });
+    expect(page.typeCounts).toEqual({ documents: 12, folders: 10 });
+  });
+
+  it('has no facets or counts on later pages', () => {
+    const later = { list: { ...response.list, context: {} } } as ResultSetPaging;
+    expect(mapSearchResult(later, facets)).toMatchObject({ facets: {}, typeCounts: null });
+  });
+});
+
+describe('parseHighlight', () => {
+  it('splits a snippet into plain and marked text', () => {
+    expect(parseHighlight(`a ${MARK_START}b${MARK_END} c ${MARK_START}d${MARK_END}`)).toEqual([
+      { text: 'a ', mark: false },
+      { text: 'b', mark: true },
+      { text: ' c ', mark: false },
+      { text: 'd', mark: true },
+    ]);
+  });
+  it('keeps markup in the text as text', () => {
+    expect(parseHighlight(`<img src=x onerror=alert(1)>${MARK_START}<b>x</b>${MARK_END}`)).toEqual([
+      { text: '<img src=x onerror=alert(1)>', mark: false },
+      { text: '<b>x</b>', mark: true },
+    ]);
+  });
+  it('drops stray markers', () => {
+    expect(parseHighlight(`${MARK_END}a${MARK_START}${MARK_START}b`)).toEqual([
+      { text: 'a', mark: false },
+      { text: 'b', mark: true },
+    ]);
+    expect(parseHighlight('')).toEqual([]);
+    expect(stripMarks(`${MARK_START}a${MARK_END}b`)).toBe('ab');
+  });
+});

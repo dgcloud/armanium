@@ -1,4 +1,9 @@
-import { Link, useMatch } from 'react-router-dom';
+import { useId, useRef, useState, type FormEvent } from 'react';
+import { Button, Form, Input, TextField } from 'react-aria-components';
+import { Link, useLocation, useMatch, useNavigate } from 'react-router-dom';
+import { DEFAULT_SEARCH, MAX_TEXT, type SearchParams } from '../api/search';
+import { searchUrl } from '../search/searchUrl';
+import { searchOrigin } from '../search/common';
 import { useDocumentLibrary, useFavourites } from '../hooks/queries';
 import { useBrowseLocation } from '../hooks/useBrowseLocation';
 import { useLandingSite } from '../hooks/useLandingSite';
@@ -53,10 +58,50 @@ function FavouritesSection() {
   );
 }
 
+/**
+ * Entry into the search, scoped to the site: the results view (with its Refine panel) is the one
+ * place where filters apply, so nothing here filters the folder list in place.
+ */
+function FilterSection({ siteId }: { siteId: string }) {
+  const t = useT();
+  const navigate = useNavigate();
+  const origin = searchOrigin(useLocation());
+  const [text, setText] = useState('');
+  const quickId = useId();
+  const q = text.trim();
+  const href = (quick: Partial<SearchParams>) => `/search?${searchUrl({ ...DEFAULT_SEARCH, text: q, siteId, ...quick }).toString()}`;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (q) navigate(href({}), { state: origin });
+  };
+  return (
+    <NavSection id="filter" title={t('navFilter')}>
+      <div className="nav-filter">
+        <Form role="search" aria-label={t('filterSiteSearch')} className="nav-filter-search" onSubmit={submit}>
+          <TextField aria-label={t('filterSiteSearch')} value={text} onChange={setText}>
+            <Input type="search" maxLength={MAX_TEXT} placeholder={`${t('filterSiteSearch')}…`} />
+          </TextField>
+          <Button type="submit" className="btn">{t('searchButton')}</Button>
+        </Form>
+        <span className="nav-filter-label" id={quickId}>{t('quickFilters')}</span>
+        <ul className="quick-filters" aria-labelledby={quickId}>
+          <li><Link to={href({ mine: true })} state={origin}>{t('quickMine')}</Link></li>
+          <li><Link to={href({ modified: 'week' })} state={origin}>{t('quickWeek')}</Link></li>
+          <li><Link to={href({ locked: true })} state={origin}>{t('quickLocked')}</Link></li>
+        </ul>
+      </div>
+    </NavSection>
+  );
+}
+
 /** Left panel on the browse and search routes: sites, folder tree, favourites. */
 export function NavPanel() {
   const folderId = useMatch('/browse/:folderId')?.params.folderId;
-  const { siteId: nodeSiteId, crumbs } = useBrowseLocation(folderId);
+  const sitePageId = useMatch('/site/:siteId')?.params.siteId;
+  const { siteId: nodeSiteId, crumbs, isPending } = useBrowseLocation(folderId);
+  // The site to filter in; kept while the next folder loads (e.g. a site page redirecting to its library), so typing is not lost.
+  const filterSite = useRef<string | null>(null);
+  if (!folderId || !isPending) filterSite.current = sitePageId ?? nodeSiteId ?? null;
   // Until the folder is known, and outside any site (e.g. on /search), use the site we would land in.
   const landing = useLandingSite();
   const siteId = nodeSiteId ?? landing.siteId;
@@ -69,6 +114,8 @@ export function NavPanel() {
         ancestorIds={nodeSiteId ? crumbs.slice(1, -1).map((c) => c.id) : []}
       />
       <FavouritesSection />
+      {/* Only inside a site: on a site's page, or in a folder that belongs to one. */}
+      {filterSite.current && <FilterSection key={filterSite.current} siteId={filterSite.current} />}
     </>
   );
 }

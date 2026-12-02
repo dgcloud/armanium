@@ -7,6 +7,7 @@ import {
   PeopleApi,
   QueriesApi,
   RenditionsApi,
+  SearchApi,
   SitesApi,
 } from '@alfresco/js-api';
 import { readStored, removeStored, writeStored } from '../storage';
@@ -116,6 +117,9 @@ export const apis = {
   },
   get renditions() {
     return new RenditionsApi(getApi());
+  },
+  get search() {
+    return new SearchApi(getApi());
   },
 };
 

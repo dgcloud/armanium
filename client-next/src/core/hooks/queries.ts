@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import {
+  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -9,6 +10,9 @@ import {
 import { isNotFoundOrForbidden } from '../api/client';
 import { getRenditionStatus, requestRendition } from '../api/content';
 import { addFavourite, listFavourites, listPinnedSites, pinSite, removeFavourite, unpinSite } from '../api/favorites';
+import { search, SEARCH_PAGE_SIZE, searchQuery, searchTypeCounts, type SearchParams } from '../api/search';
+import { useAuth } from '../auth/AuthContext';
+import { getConfig } from '../config/config';
 import { getNode, listChildren, PAGE_SIZE, type AppNode, type ChildKind, type Page } from '../api/nodes';
 import { findSites, getDocumentLibraryId, getSite, listSites, SITES_PAGE_SIZE, type AppSite } from '../api/sites';
 import { waitForRendition } from '../preview/previewPlan';
@@ -26,6 +30,12 @@ export const queryKeys = {
   children: (folderId: string, kind: ChildKind, orderBy?: string[]) => ['children', folderId, kind, orderBy ?? []] as const,
   favourites: () => ['favourites'] as const,
   rendition: (nodeId: string, renditionId: string) => ['rendition', nodeId, renditionId] as const,
+  /** Everything about searches. */
+  search: () => ['search'] as const,
+  // The user id is part of the key because `mine` depends on it.
+  searchResults: (params: SearchParams, userId: string | null) => ['search', 'results', params, userId] as const,
+  searchTypeCounts: (params: SearchParams, userId: string | null) =>
+    ['search', 'typeCounts', { ...params, type: 'all' }, userId] as const,
 };
 
 // Retrying a missing or forbidden node only delays the "not found" state.
@@ -162,6 +172,34 @@ export const useAddFavourite = () =>
 
 export const useRemoveFavourite = () =>
   useFavouriteMutation((v: { nodeId: string }) => removeFavourite(v.nodeId));
+
+/**
+ * Pages of 25 hits for the search in `params`; the first page also carries facets and type counts.
+ * The previous search stays on screen while the next one loads, so the Refine panel's controls keep
+ * focus. Like every query, it is dropped and refetched when the UI language changes.
+ */
+export function useSearch(params: SearchParams) {
+  const userId = useAuth().user?.id ?? null;
+  return useInfiniteQuery({
+    queryKey: queryKeys.searchResults(params, userId),
+    queryFn: ({ pageParam }) => search(params, getConfig().searchFacets, pageParam, userId),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.hasMoreItems ? last.skipCount + SEARCH_PAGE_SIZE : undefined),
+    enabled: searchQuery(params) !== null,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Documents and folders without the type chip; only asked for while a chip other than All is chosen. */
+export function useSearchTypeCounts(params: SearchParams) {
+  const userId = useAuth().user?.id ?? null;
+  return useQuery({
+    queryKey: queryKeys.searchTypeCounts(params, userId),
+    queryFn: () => searchTypeCounts(params, getConfig().searchFacets, userId),
+    enabled: params.type !== 'all' && searchQuery(params) !== null,
+    placeholderData: keepPreviousData,
+  });
+}
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {

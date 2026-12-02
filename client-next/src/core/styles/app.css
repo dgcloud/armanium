@@ -21,6 +21,7 @@
   --folder-bg: #fff4dc;
   --folder-text: #8a5a00;
   --preview-bg: #e3e7ec;
+  --highlight-bg: #fff1b8;
   --radius: 8px;
   --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
@@ -110,7 +111,7 @@ main:focus { outline: none; }
 
 /* Darker (not lighter) overlays keep white text above 4.5:1 on any accent. */
 .header-search {
-  display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 4px 0 12px; flex: 0 1 360px; min-width: 220px;
+  display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 4px 0 12px; flex: 0 1 480px; min-width: 300px;
   border-radius: var(--radius); background: rgba(0, 0, 0, 0.2); border: 1px solid rgba(255, 255, 255, 0.4);
 }
 .header-search .react-aria-TextField, .header-search > div { flex: 1; min-width: 0; display: flex; }
@@ -118,6 +119,11 @@ main:focus { outline: none; }
   flex: 1; min-width: 0; border: 0; background: transparent; color: var(--header-text); font-size: 13px; outline: none;
 }
 .header-search input::placeholder { color: var(--header-text); opacity: 0.85; }
+.header-scope {
+  height: 30px; max-width: 160px; padding: 0 6px; border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 6px;
+  background: transparent; color: var(--header-text); font-size: 12px;
+}
+.header-scope option { background: var(--surface); color: var(--text); }
 .header-search-btn {
   height: 30px; padding: 0 12px; border: 0; border-radius: 6px; background: #fff; color: var(--primary-text);
   font-size: 12px; font-weight: 600;
@@ -147,7 +153,24 @@ main:focus { outline: none; }
   display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 8px 0 14px;
   border-bottom: 1px solid var(--border);
 }
-.panel-body { flex: 1; padding: 14px; overflow: auto; }
+.panel-body { flex: 1; min-height: 0; padding: 14px; overflow: auto; }
+/*
+ * Scroll containers are the containing block of anything absolutely positioned inside them (visually
+ * hidden text, react-aria's hidden inputs): otherwise such elements are placed against the page and,
+ * far down a list, make the whole document scroll past the fixed-height shell.
+ */
+main, .panel-body { position: relative; }
+
+/*
+ * With room for it, the header stays put and the main area and each side panel scroll on their own, so
+ * the panels stay in view beside a long list. On a short viewport (e.g. 200% zoom) the whole page
+ * scrolls instead, so nothing is squeezed into a sliver.
+ */
+@media (min-height: 480px) {
+  .shell { height: 100vh; height: 100dvh; min-height: 0; }
+  .shell-body { min-height: 0; }
+  main { overflow: auto; }
+}
 
 .icon-btn {
   width: 32px; height: 32px; flex: none; display: flex; align-items: center; justify-content: center;
@@ -188,6 +211,18 @@ main:focus { outline: none; }
 .nav-count { font-size: 11px; font-weight: 400; color: var(--muted); background: var(--chip-bg); border-radius: 9px; padding: 1px 7px; }
 .nav-status { margin: 0; padding: 4px 6px; }
 .nav-error { color: #b71c1c; }
+
+.nav-filter { display: flex; flex-direction: column; gap: 10px; padding: 4px 6px 12px; }
+.nav-filter-search { display: flex; gap: 6px; }
+.nav-filter-search .react-aria-TextField { flex: 1; min-width: 0; display: flex; }
+.nav-filter-search input { flex: 1; min-width: 0; height: 32px; padding: 0 9px; border: 1px solid var(--border-strong); border-radius: 7px; font: inherit; font-size: 13px; background: var(--surface); color: var(--text); }
+.nav-filter-label { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.quick-filters { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.quick-filters a {
+  display: inline-block; padding: 4px 10px; border: 1px solid var(--border); border-radius: 14px;
+  background: var(--surface); color: var(--chip-text); font-size: 12px; text-decoration: none;
+}
+.quick-filters a:hover { border-color: var(--primary); color: var(--primary-text); }
 
 .nav-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
 .nav-site, .nav-favourite {
@@ -396,4 +431,82 @@ main:focus { outline: none; }
 .pdf-container { position: absolute; inset: 0; overflow: auto; }
 .pdf-container:focus-visible { outline-offset: -2px; }
 .pdf-stage .preview-message { position: absolute; inset: 0; margin: 0; max-width: none; justify-content: center; }
+
+/* ---- Search ---- */
+.close-search { display: inline-flex; align-items: center; gap: 6px; align-self: flex-end; text-decoration: none; }
+.search-page > .close-search { display: flex; width: fit-content; margin-left: auto; }
+/* Matches are bold and underlined too, so they do not depend on the background colour. */
+mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; padding: 0 1px; border-radius: 2px; }
+.link-btn { border: 0; background: transparent; padding: 0 4px; color: var(--primary-text); font-size: 12px; text-decoration: underline; }
+.btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+.btn-primary:hover { background: var(--primary-text); }
+
+.search-head { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.search-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.search-summary h1 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.active-filters ul { display: contents; }
+.filter-chip {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 0 3px 0 10px; border-radius: 13px;
+  background: var(--primary-soft); color: var(--primary-text); font-size: 12px; overflow-wrap: anywhere;
+}
+.filter-chip-remove {
+  width: 22px; height: 22px; flex: none; display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 50%; background: transparent; color: var(--primary-text);
+}
+.filter-chip-remove:hover { background: rgba(13, 71, 161, 0.12); }
+.search-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--border); }
+.type-tabs { display: flex; gap: 2px; }
+.type-tabs button {
+  display: flex; align-items: baseline; gap: 6px; padding: 8px 10px 9px; margin-bottom: -1px; border: 0;
+  border-bottom: 2px solid transparent; background: transparent; color: var(--chip-text); font-size: 13px; font-weight: 500;
+}
+.type-tabs button[data-selected] { color: var(--primary-text); font-weight: 600; border-bottom-color: var(--primary); }
+.type-tabs button:focus-visible { outline-offset: -2px; }
+.type-count { font-size: 11px; font-weight: 400; color: var(--muted); }
+.search-bar .sort-field { padding-bottom: 6px; }
+.search-hint { padding: 24px 0; }
+
+.hit-list { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.hit {
+  display: flex; gap: 14px; align-items: flex-start; padding: 13px 16px; border-bottom: 1px solid var(--bg);
+  cursor: default; outline: none;
+}
+.hit:last-child { border-bottom: 0; }
+.hit[data-hovered] { background: var(--surface-2); }
+.hit[data-selected] { background: var(--primary-soft); }
+.hit[data-focus-visible] { outline: 2px solid var(--primary); outline-offset: -2px; }
+.hit > [role='gridcell'] { display: flex; gap: 14px; align-items: flex-start; flex: 1; min-width: 0; }
+.hit-folder {
+  width: 34px; height: 24px; flex: none; display: flex; align-items: center; justify-content: center;
+  border-radius: 5px; background: var(--folder-bg); color: var(--folder-text);
+}
+.hit-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.hit-name { color: var(--primary-text); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.hit-where { font-size: 12px; color: var(--chip-text); overflow-wrap: anywhere; }
+.hit-snippet { margin: 2px 0 0; line-height: 1.5; color: var(--chip-text); overflow-wrap: anywhere; }
+.hit-meta { display: flex; flex-wrap: wrap; gap: 3px 12px; font-size: 11px; color: var(--muted); }
+
+.facets { display: flex; flex-direction: column; gap: 18px; }
+.facet { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.facet legend {
+  margin-bottom: 6px; padding: 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
+}
+.facet ul { margin: 0; padding: 0; list-style: none; width: 100%; display: flex; flex-direction: column; gap: 1px; }
+.facet-option { display: flex; align-items: center; gap: 9px; padding: 3px 2px; cursor: pointer; }
+.facet-option input { width: 15px; height: 15px; margin: 0; flex: none; accent-color: var(--primary); }
+.facet-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.facet-count { font-size: 11px; color: var(--muted); }
+.date-range { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 4px 0 0 24px; }
+.date-range label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
+.date-range input {
+  height: 30px; padding: 0 6px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text);
+}
+
+.search-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.search-actions .btn { flex: 1; }
+.doc-hits h4 { margin: 0 0 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.doc-hits ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.doc-hits li { display: flex; gap: 10px; align-items: baseline; padding: 7px 9px; border-radius: 6px; background: var(--surface-2); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.doc-hit-field { flex: none; width: 76px; font-size: 11px; color: var(--muted); }
 }

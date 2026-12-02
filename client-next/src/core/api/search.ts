@@ -1,0 +1,335 @@
+import type { Node, RequestFilterQueriesInner, RequestSortDefinitionInner, ResultSetPaging, SearchRequest } from '@alfresco/js-api';
+import type { SearchFacetConfig } from '../config/config';
+import { apis } from './client';
+import { locateNode } from './location';
+import { mapNode, type AppNode, type Page } from './nodes';
+
+// Alfresco Search API (POST /search, AFTS). Behaviour checked against ACS 26.1 with Solr:
+// - inside a quoted phrase only `"` and `\` need escaping; `*` and `?` stay wildcards even when
+//   escaped, so they are removed (the analyzers split words on them anyway);
+// - a malformed query is answered with HTTP 500;
+// - a filter query tagged and listed in a facet's `excludeFilters` leaves that facet's counts as if
+//   the filter were not there (multi-select facets); facet queries cannot exclude filters;
+// - `SITE` facets by site short name, `content.mimetype` and `creator` give a readable `display`;
+// - a range of quoted UTC instants (`"2024-01-31T23:00:00.000Z"`) is inclusive at both ends, to the millisecond;
+// - `cm:creator` and `cm:modifier` match the user id exactly (not split into words, case-sensitive);
+// - a facet on `TAG` is accepted; without tags the response simply has no buckets for it.
+
+export const SEARCH_PAGE_SIZE = 25;
+/** Values requested per facet; the panel shows the facet's `size` of them before "Show more". */
+export const FACET_LIMIT = 25;
+// shortcut: words beyond this are ignored, which keeps the query far below Solr's clause limit; raise if users paste long texts.
+export const MAX_TERMS = 20;
+/** The longest search text; longer ones are cut, which also keeps every search URL far below server limits. */
+export const MAX_TEXT = 500;
+
+export type SearchType = 'all' | 'documents' | 'folders';
+export type SearchSort = 'relevance' | 'modified' | 'name';
+export type DateRange = 'week' | 'months3' | 'year' | 'custom';
+
+export interface SearchParams {
+  /** What the user typed. */
+  text: string;
+  /** Site short name; null searches all sites. */
+  siteId: string | null;
+  type: SearchType;
+  sort: SearchSort;
+  /** Selected values per facet id, e.g. `{ fileType: ['application/pdf'] }`. */
+  filters: Record<string, string[]>;
+  modified: DateRange | null;
+  /** `YYYY-MM-DD`, used with `modified: 'custom'`. */
+  from: string | null;
+  to: string | null;
+  /** Only what the signed-in user created or last modified. */
+  mine: boolean;
+  /** Only locked or checked-out documents. */
+  locked: boolean;
+}
+
+export const DEFAULT_SEARCH: SearchParams = {
+  text: '', siteId: null, type: 'all', sort: 'relevance', filters: {}, modified: null, from: null, to: null, mine: false, locked: false,
+};
+
+/** Any selection besides the text, type and sort; with one, a search needs no text. */
+export const hasFilters = (p: SearchParams): boolean =>
+  Object.keys(p.filters).length > 0 || p.modified !== null || p.mine || p.locked;
+
+/** An AFTS phrase: only `"` and `\` mean something inside the quotes. */
+export const quote = (value: string): string => `"${value.replace(/[\\"]/g, '\\$&')}"`;
+
+/** Words and "quoted phrases" of the user's text, without wildcards; a term needs a letter or digit. */
+export function searchTerms(text: string): string[] {
+  const terms: string[] = [];
+  for (const [, phrase, word] of text.matchAll(/"([^"]*)"|(\S+)/g)) {
+    const term = (phrase ?? word).replace(/[*?]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (/[\p{L}\p{N}]/u.test(term) && !terms.includes(term)) terms.push(term);
+  }
+  return terms.slice(0, MAX_TERMS);
+}
+
+const TEXT_FIELDS = ['cm:name', 'cm:title', 'cm:description', 'cm:content', 'TAG'];
+
+/** Every term in name, title, description, content or tags; null when the text has no term. */
+export function textQuery(text: string): string | null {
+  const terms = searchTerms(text);
+  if (terms.length === 0) return null;
+  return terms.map((term) => `(${TEXT_FIELDS.map((f) => `${f}:${quote(term)}`).join(' OR ')})`).join(' AND ');
+}
+
+const SITE_LIBRARIES = 'PATH:"/app:company_home/st:sites/*/cm:documentLibrary//*"';
+
+/**
+ * Where to search: everything below the document library of every site, or of one site (by short
+ * name). User homes, Shared, the Data Dictionary and other site containers (wiki, discussions, data
+ * lists, links) are outside. A later scope (e.g. the user's own files) belongs beside this.
+ */
+export const scopeQuery = (siteId: string | null): string =>
+  siteId ? `${SITE_LIBRARIES} AND SITE:${quote(siteId)}` : SITE_LIBRARIES;
+
+const DOCUMENTS_AND_FOLDERS = 'TYPE:"cm:content" OR TYPE:"cm:folder"';
+
+/** Documents and folders only: no system, discussion or data list nodes. */
+export const BASE_FILTERS = [
+  DOCUMENTS_AND_FOLDERS,
+  '-TYPE:"cm:thumbnail" AND -TYPE:"cm:failedThumbnail" AND -TYPE:"cm:rating" AND -TYPE:"fm:forum" AND -TYPE:"fm:topic"' +
+    ' AND -TYPE:"fm:post" AND -TYPE:"dl:dataList" AND -TYPE:"dl:dataListItem" AND -TYPE:"lnk:link" AND -TYPE:"st:site"' +
+    ' AND -ASPECT:"st:siteContainer" AND -ASPECT:"sys:hidden"',
+];
+
+const TYPE_FILTER = { documents: 'TYPE:"cm:content"', folders: 'TYPE:"cm:folder"' };
+/** Local midnight of a `YYYY-MM-DD` day, `days` later. */
+const localDay = (day: string, days = 0) => {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(y, m - 1, d + days);
+};
+const instant = (date: Date) => quote(date.toISOString());
+
+/**
+ * Days are the user's local calendar days, sent as exact instants. A preset starts at local midnight
+ * that long ago (last week: today and the 7 days before it); a custom range runs from local midnight
+ * of `from` to the last millisecond of `to`.
+ */
+export function modifiedQuery({ modified, from, to }: Pick<SearchParams, 'modified' | 'from' | 'to'>, now = new Date()): string | null {
+  if (!modified) return null;
+  if (modified !== 'custom') {
+    const [y, m, d] = [now.getFullYear(), now.getMonth(), now.getDate()];
+    // Months back keep the day of the month, or the month's last day (31 May → 28/29 February).
+    const monthsBack = (n: number) => new Date(y, m - n, Math.min(d, new Date(y, m - n + 1, 0).getDate()));
+    const start = modified === 'week' ? new Date(y, m, d - 7) : monthsBack(modified === 'months3' ? 3 : 12);
+    return `cm:modified:[${instant(start)} TO MAX]`;
+  }
+  if (!from && !to) return null;
+  return `cm:modified:[${from ? instant(localDay(from)) : 'MIN'} TO ${to ? instant(new Date(localDay(to, 1).getTime() - 1)) : 'MAX'}]`;
+}
+
+/** Created or last modified by the user (by id). */
+export const mineQuery = (userId: string): string => `cm:creator:${quote(userId)} OR cm:modifier:${quote(userId)}`;
+
+/**
+ * Locked nodes, including the original of a checked-out document (it carries a read-only lock and
+ * `cm:checkedOut`); the working copy itself is not listed. Ephemeral (in-memory) locks are not indexed.
+ */
+export const LOCKED_QUERY = 'ASPECT:"cm:lockable" OR ASPECT:"cm:checkedOut"';
+
+// Solr tags must be plain words, and facet ids can be property names (cm:author).
+const facetTag = (index: number) => `facet${index}`;
+
+/** `userId` is the signed-in user, needed by `mine`. */
+export function filterQueries(p: SearchParams, facets: SearchFacetConfig[], userId: string | null): RequestFilterQueriesInner[] {
+  const fq: RequestFilterQueriesInner[] = [{ query: scopeQuery(p.siteId) }, ...BASE_FILTERS.map((query) => ({ query }))];
+  if (p.type !== 'all') fq.push({ query: TYPE_FILTER[p.type], tags: ['type'] });
+  if (p.mine && userId) fq.push({ query: mineQuery(userId) });
+  if (p.locked) fq.push({ query: LOCKED_QUERY });
+  facets.forEach((facet, i) => {
+    const values = facet.kind === 'modified' ? [] : (p.filters[facet.id] ?? []);
+    if (values.length) fq.push({ query: values.map((v) => `${facet.field}:${quote(v)}`).join(' OR '), tags: [facetTag(i)] });
+  });
+  const modified = modifiedQuery(p);
+  if (modified && facets.some((f) => f.kind === 'modified')) fq.push({ query: modified, tags: ['modified'] });
+  return fq;
+}
+
+/** Relevance means nothing without words: such searches list the most recently modified first. */
+export const effectiveSort = (p: SearchParams): SearchSort =>
+  p.sort === 'relevance' && textQuery(p.text) === null ? 'modified' : p.sort;
+
+const SORTS: Record<SearchSort, RequestSortDefinitionInner[]> = {
+  relevance: [{ type: 'SCORE', ascending: false }],
+  modified: [{ type: 'FIELD', field: 'cm:modified', ascending: false }],
+  name: [{ type: 'FIELD', field: 'cm:name', ascending: true }],
+};
+
+// Private-use characters around matches: never typed, so the snippets parse without guessing.
+export const MARK_START = '';
+export const MARK_END = '';
+
+export type HighlightField = 'name' | 'title' | 'description' | 'content';
+const HIGHLIGHT_FIELDS: Record<string, HighlightField> = {
+  'cm:name': 'name', 'cm:title': 'title', 'cm:description': 'description', 'cm:content': 'content',
+};
+
+const TYPE_COUNTS = [
+  { query: TYPE_FILTER.documents, label: 'documents' },
+  { query: TYPE_FILTER.folders, label: 'folders' },
+];
+
+/** The user's terms; without any, everything in scope when a filter narrows it, else null (no search). */
+export const searchQuery = (p: SearchParams): string | null => textQuery(p.text) ?? (hasFilters(p) ? DOCUMENTS_AND_FOLDERS : null);
+
+/** The request for one page of hits; facets and type counts come with the first page only. Null without a search. */
+export function buildSearchRequest(
+  p: SearchParams,
+  facets: SearchFacetConfig[],
+  skipCount = 0,
+  userId: string | null = null,
+): SearchRequest | null {
+  const query = searchQuery(p);
+  if (!query) return null;
+  const valueFacets = facets.map((f, i) => ({ f, i })).filter(({ f }) => f.kind !== 'modified');
+  return {
+    query: { query, language: 'afts' },
+    paging: { skipCount, maxItems: SEARCH_PAGE_SIZE },
+    include: ['path', 'properties', 'isLocked'],
+    filterQueries: filterQueries(p, facets, userId),
+    sort: SORTS[effectiveSort(p)],
+    // Without words there is nothing to mark.
+    ...(textQuery(p.text) && { highlight: {
+      prefix: MARK_START,
+      postfix: MARK_END,
+      mergeContiguous: true,
+      fields: [
+        { field: 'cm:name', snippetCount: 1, fragmentSize: 300 },
+        { field: 'cm:title', snippetCount: 1, fragmentSize: 300 },
+        { field: 'cm:description', snippetCount: 1, fragmentSize: 160 },
+        { field: 'cm:content', snippetCount: 3, fragmentSize: 160 },
+      ],
+    } }),
+    ...(skipCount === 0 && {
+      facetQueries: TYPE_COUNTS,
+      ...(valueFacets.length > 0 && {
+        facetFields: {
+          facets: valueFacets.map(({ f, i }) => ({
+            field: f.field, label: facetTag(i), mincount: 1, limit: FACET_LIMIT, excludeFilters: [facetTag(i)],
+          })),
+        },
+      }),
+    }),
+  };
+}
+
+/** Counts of documents and folders without the type chip, for when a chip other than All is chosen. */
+export function buildTypeCountsRequest(p: SearchParams, facets: SearchFacetConfig[], userId: string | null = null): SearchRequest | null {
+  const query = searchQuery(p);
+  if (!query) return null;
+  return {
+    query: { query, language: 'afts' },
+    paging: { skipCount: 0, maxItems: 1 },
+    filterQueries: filterQueries({ ...p, type: 'all' }, facets, userId),
+    facetQueries: TYPE_COUNTS,
+  };
+}
+
+export interface SearchHit extends AppNode {
+  /** Site short name; null outside a site. */
+  siteId: string | null;
+  /** Folder names from the document library (excluded) down to the parent. */
+  folderPath: string[];
+  /** Snippets per field that matched, with MARK_START/MARK_END around each match. */
+  highlights: Partial<Record<HighlightField, string[]>>;
+}
+
+export interface FacetBucket {
+  value: string;
+  /** Readable text from the server (e.g. "Adobe PDF Document" for a mimetype), else the value. */
+  label: string;
+  count: number;
+}
+
+export interface TypeCounts {
+  documents: number;
+  folders: number;
+}
+
+export interface SearchResultPage extends Page<SearchHit> {
+  /** Buckets per facet id; only on the first page. */
+  facets: Record<string, FacetBucket[]>;
+  /** Only on the first page. */
+  typeCounts: TypeCounts | null;
+}
+
+/** The `SITE` facet value of nodes outside any site. */
+export const NON_SITE = '_REPOSITORY_';
+
+const clean = (snippet: string) => snippet.replace(/\s+/g, ' ').trim();
+
+export function mapTypeCounts(res: ResultSetPaging): TypeCounts | null {
+  const queries = res.list?.context?.facetQueries;
+  if (!queries) return null;
+  const count = (label: string) => queries.find((q) => q.label === label)?.count ?? 0;
+  return { documents: count('documents'), folders: count('folders') };
+}
+
+export function mapSearchResult(res: ResultSetPaging, facets: SearchFacetConfig[]): SearchResultPage {
+  const entries = res.list?.entries ?? [];
+  const pagination = res.list?.pagination;
+  const items = entries.map(({ entry }): SearchHit => {
+    const node = mapNode(entry as unknown as Node);
+    const crumbs = locateNode(node, '').crumbs;
+    const highlights: SearchHit['highlights'] = {};
+    for (const h of entry.search?.highlight ?? []) {
+      const field = HIGHLIGHT_FIELDS[h.field ?? ''];
+      const snippets = (h.snippets ?? []).map(clean).filter(Boolean);
+      if (field && snippets.length) highlights[field] = snippets;
+    }
+    return { ...node, siteId: locateNode(node).siteId, folderPath: crumbs.slice(1, -1).map((c) => c.name), highlights };
+  });
+  const byTag = new Map((res.list?.context?.facetsFields ?? []).map((f) => [f.label, f.buckets ?? []]));
+  const facetBuckets: Record<string, FacetBucket[]> = {};
+  facets.forEach((facet, i) => {
+    const buckets = byTag.get(facetTag(i));
+    if (!buckets) return;
+    facetBuckets[facet.id] = buckets
+      // Nodes outside any site are bucketed under this placeholder; the scope keeps them out anyway.
+      .filter((b) => typeof b.label === 'string' && (b.count ?? 0) > 0 && !(facet.kind === 'site' && b.label === NON_SITE))
+      .map((b) => ({ value: b.label!, label: typeof b.display === 'string' && b.display ? b.display : b.label!, count: b.count ?? 0 }));
+  });
+  return {
+    items,
+    totalItems: pagination?.totalItems ?? items.length,
+    hasMoreItems: pagination?.hasMoreItems ?? false,
+    skipCount: pagination?.skipCount ?? 0,
+    facets: facetBuckets,
+    typeCounts: mapTypeCounts(res),
+  };
+}
+
+export interface TextPart {
+  text: string;
+  mark: boolean;
+}
+
+/** Splits a snippet at the markers into plain and matched text; stray markers are dropped. */
+export function parseHighlight(snippet: string): TextPart[] {
+  const parts: TextPart[] = [];
+  let mark = false;
+  for (const piece of snippet.split(/([])/)) {
+    if (piece === MARK_START) mark = true;
+    else if (piece === MARK_END) mark = false;
+    else if (piece) parts.push({ text: piece, mark });
+  }
+  return parts;
+}
+
+export const stripMarks = (snippet: string): string => snippet.replace(/[]/g, '');
+
+export async function search(p: SearchParams, facets: SearchFacetConfig[], skipCount: number, userId: string | null): Promise<SearchResultPage> {
+  const request = buildSearchRequest(p, facets, skipCount, userId);
+  if (!request) throw new Error('search without a term or filter');
+  return mapSearchResult(await apis.search.search(request), facets);
+}
+
+export async function searchTypeCounts(p: SearchParams, facets: SearchFacetConfig[], userId: string | null): Promise<TypeCounts | null> {
+  const request = buildTypeCountsRequest(p, facets, userId);
+  if (!request) throw new Error('search without a term or filter');
+  return mapTypeCounts(await apis.search.search(request));
+}

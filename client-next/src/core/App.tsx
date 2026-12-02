@@ -5,7 +5,7 @@ import { LoginPage } from './pages/LoginPage';
 import { BrowsePage } from './pages/BrowsePage';
 import { HomePage, SitePage } from './pages/HomePage';
 import { DocumentPage } from './pages/DocumentPage';
-import { SearchPage } from './pages/Placeholders';
+import { SearchPage } from './search/SearchPage';
 import { Shell } from './shell/Shell';
 
 export default function App() {

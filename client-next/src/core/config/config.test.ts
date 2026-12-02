@@ -17,7 +17,8 @@ describe('parseConfig', () => {
       defaultLanguage: 'sv',
       theme: { '--header-bg': '#003300', '--primary': '#005500' },
     };
-    expect(parseConfig(json)).toEqual(json);
+    // searchFacets was added later; leaving it out keeps the default facets.
+    expect(parseConfig(json)).toEqual({ ...json, searchFacets: DEFAULT_CONFIG.searchFacets });
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -85,5 +86,66 @@ describe('parseConfig', () => {
     });
     expect(config.theme).toEqual({ '--primary': '#111' });
     expect(warn).toHaveBeenCalledTimes(3);
+  });
+
+  describe('searchFacets', () => {
+    it('defaults to site, file type, modified, creator and tags', () => {
+      expect(DEFAULT_CONFIG.searchFacets.map((f) => [f.id, f.field, f.size])).toEqual([
+        ['site', 'SITE', 5],
+        ['fileType', 'content.mimetype', 5],
+        ['modified', 'cm:modified', 5],
+        ['creator', 'creator', 5],
+        ['tags', 'TAG', 5],
+      ]);
+    });
+
+    it('accepts built-in and field facets in the given order, with sizes', () => {
+      const config = parseConfig({
+        searchFacets: [
+          { type: 'creator', size: 3 },
+          { type: 'field', field: 'cm:author', label: { en: 'Author', sv: 'Författare' }, size: 10 },
+          { type: 'modified' },
+        ],
+      });
+      expect(config.searchFacets).toEqual([
+        { id: 'creator', kind: 'creator', field: 'creator', size: 3 },
+        { id: 'cm:author', kind: 'field', field: 'cm:author', size: 10, label: { en: 'Author', sv: 'Författare' } },
+        { id: 'modified', kind: 'modified', field: 'cm:modified', size: 5 },
+      ]);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('allows no facets at all', () => {
+      expect(parseConfig({ searchFacets: [] }).searchFacets).toEqual([]);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the defaults when it is not an array', () => {
+      expect(parseConfig({ searchFacets: { type: 'site' } }).searchFacets).toEqual(DEFAULT_CONFIG.searchFacets);
+      expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops invalid entries and keeps the valid ones, warning for each', () => {
+      const config = parseConfig({
+        searchFacets: [
+          'site',
+          { type: 'colour' },
+          { type: 'field', field: 'cm:author OR TEXT', label: { en: 'Author' } },
+          { type: 'field', field: 'cm:author' },
+          { type: 'field', field: 'cm:author', label: { de: 'Autor' } },
+          { type: 'site' },
+          { type: 'site' },
+          { type: 'creator', size: 0 },
+          { type: 'fileType', size: 26 },
+        ],
+      });
+      expect(config.searchFacets.map((f) => [f.id, f.size])).toEqual([['site', 5], ['creator', 5], ['fileType', 5]]);
+      expect(warn).toHaveBeenCalledTimes(8);
+    });
+
+    it('keeps only label texts of supported languages', () => {
+      const [facet] = parseConfig({ searchFacets: [{ type: 'field', field: 'my:prop', label: { sv: 'Egen', de: 'Eigen', en: '' } }] }).searchFacets;
+      expect(facet.label).toEqual({ sv: 'Egen' });
+    });
   });
 });

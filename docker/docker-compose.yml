@@ -66,6 +66,15 @@ services:
       ALFRESCO_SECURE_COMMS: "secret"
       JAVA_TOOL_OPTIONS: >-
         -Dalfresco.secureComms.secret=${SOLR_SHARED_SECRET}
+    # Cross-locale indexing: without it full-text search only matches content stored in the
+    # request's language. Changing it needs a reindex (remove the solr-data volume).
+    command:
+      - /bin/sh
+      - -c
+      - >-
+        sed -i 's/^#alfresco.cross.locale.datatype/alfresco.cross.locale.datatype/'
+        solrhome/conf/shared.properties &&
+        exec solr/bin/search_config_setup.sh "solr/bin/solr start -f"
     ports:
       - "8083:8983"
     volumes:

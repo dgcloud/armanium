@@ -8,6 +8,7 @@ import { DocumentGrid } from './DocumentGrid';
 import { DocumentTable } from './DocumentTable';
 import { FolderIcon, GridIcon, ListIcon } from './icons';
 import { ShowMore } from './ShowMore';
+import { useRevealSelected } from '../hooks/useRevealSelected';
 import { parseSort, SORT_VALUES, sortToOrderBy, type SortValue } from './sort';
 
 type View = 'list' | 'grid';
@@ -47,6 +48,7 @@ export function FolderContents({ folderId }: { folderId: string }) {
 
   const folderItems = flatItems(folders.data);
   const docs = flatItems(files.data);
+  useRevealSelected(selectedId, docs.some((d) => d.id === selectedId));
   const total = (q: typeof folders) => q.data?.pages[0]?.totalItems ?? 0;
   const more = (q: typeof folders) => (
     (q.hasNextPage || (q.data?.pages.length ?? 0) > 1) && (

@@ -2,10 +2,11 @@ import { useEffect, useRef } from 'react';
 import { Button } from 'react-aria-components';
 import { useT } from '../i18n';
 
-/** "Showing X of Y" (announced politely) and a button for the next page. */
-export function ShowMore({ shown, total, hasMore, loading, onMore }: {
+/** "Showing X of Y" (announced politely, `label` replaces the text) and a button for the next page. */
+export function ShowMore({ shown, total, hasMore, loading, onMore, label }: {
   shown: number;
   total: number;
+  label?: string;
   hasMore: boolean;
   loading: boolean;
   onMore: () => void;
@@ -21,7 +22,7 @@ export function ShowMore({ shown, total, hasMore, loading, onMore }: {
   return (
     <div className="show-more">
       <p ref={status} tabIndex={-1} role="status" className="muted">
-        {t('showingOf', { shown: String(shown), total: String(total) })}
+        {label ?? t('showingOf', { shown: String(shown), total: String(total) })}
       </p>
       {hasMore && (
         <Button

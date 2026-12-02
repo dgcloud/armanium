@@ -8,7 +8,41 @@ export interface AppConfig {
   defaultLanguage: Language;
   /** CSS custom property name (starts with "--") -> value. */
   theme: Record<string, string>;
+  /** Facets in the Refine panel of the search page, in this order. */
+  searchFacets: SearchFacetConfig[];
 }
+
+/** `site`, `fileType`, `creator`, `tags` and `modified` are built in; `field` facets on any indexed property. */
+export type FacetKind = 'site' | 'fileType' | 'creator' | 'tags' | 'modified' | 'field';
+
+export interface SearchFacetConfig {
+  /** Unique; the URL key of the facet's selections (`f.<id>`). Built-in facets use their kind. */
+  id: string;
+  kind: FacetKind;
+  /** Search field the facet counts and filters on. */
+  field: string;
+  /** Values shown before "Show more" (1–25). */
+  size: number;
+  /** `field` facets only: the heading per language. */
+  label?: Partial<Record<Language, string>>;
+}
+
+const BUILT_IN_FIELDS: Record<Exclude<FacetKind, 'field'>, string> = {
+  site: 'SITE',
+  fileType: 'content.mimetype',
+  creator: 'creator',
+  tags: 'TAG',
+  modified: 'cm:modified',
+};
+const DEFAULT_FACET_SIZE = 5;
+/** The most values the search asks for per facet (see FACET_LIMIT in api/search.ts). */
+export const MAX_FACET_SIZE = 25;
+// A property name as AFTS writes it (cm:author, content.mimetype); nothing that could extend a query.
+const FIELD_NAME = /^[A-Za-z][\w.-]*(:[A-Za-z][\w.-]*)?$/;
+
+const builtInFacet = (kind: Exclude<FacetKind, 'field'>): SearchFacetConfig => ({
+  id: kind, kind, field: BUILT_IN_FIELDS[kind], size: DEFAULT_FACET_SIZE,
+});
 
 export const DEFAULT_CONFIG: AppConfig = {
   appName: 'Alfresco Client',
@@ -17,6 +51,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   languages: [...SUPPORTED_LANGUAGES],
   defaultLanguage: 'en',
   theme: {},
+  searchFacets: (['site', 'fileType', 'modified', 'creator', 'tags'] as const).map(builtInFacet),
 };
 
 const isLanguage = (v: unknown): v is Language =>
@@ -84,7 +119,43 @@ export function parseConfig(json: unknown): AppConfig {
     }
   }
 
-  return { appName: str('appName'), logoText: str('logoText'), logoUrl, languages, defaultLanguage, theme };
+  return {
+    appName: str('appName'), logoText: str('logoText'), logoUrl, languages, defaultLanguage, theme,
+    searchFacets: parseSearchFacets(raw.searchFacets, warn),
+  };
+}
+
+function parseSearchFacets(raw: unknown, warn: (field: string, why: string) => void): SearchFacetConfig[] {
+  if (raw === undefined) return DEFAULT_CONFIG.searchFacets;
+  if (!Array.isArray(raw)) {
+    warn('searchFacets', 'expected an array');
+    return DEFAULT_CONFIG.searchFacets;
+  }
+  const facets: SearchFacetConfig[] = [];
+  raw.forEach((entry: unknown, i) => {
+    const at = `searchFacets[${i}]`;
+    const e = (typeof entry === 'object' && entry !== null && !Array.isArray(entry) ? entry : {}) as Record<string, unknown>;
+    let facet: SearchFacetConfig;
+    if (e.type === 'field') {
+      const label = typeof e.label === 'object' && e.label !== null && !Array.isArray(e.label)
+        ? Object.fromEntries(Object.entries(e.label).filter(([k, v]) => isLanguage(k) && isNonEmptyString(v)))
+        : {};
+      if (typeof e.field !== 'string' || !FIELD_NAME.test(e.field)) return warn(at, 'a field facet needs a property name in "field"');
+      if (Object.keys(label).length === 0) return warn(at, 'a field facet needs "label" with a text per language');
+      facet = { id: e.field, kind: 'field', field: e.field, size: DEFAULT_FACET_SIZE, label };
+    } else if (typeof e.type === 'string' && e.type in BUILT_IN_FIELDS) {
+      facet = builtInFacet(e.type as Exclude<FacetKind, 'field'>);
+    } else {
+      return warn(at, `"type" must be one of ${[...Object.keys(BUILT_IN_FIELDS), 'field'].join(', ')}`);
+    }
+    if (e.size !== undefined) {
+      if (Number.isInteger(e.size) && (e.size as number) >= 1 && (e.size as number) <= MAX_FACET_SIZE) facet.size = e.size as number;
+      else warn(`${at}.size`, `expected a whole number from 1 to ${MAX_FACET_SIZE}`);
+    }
+    if (facets.some((f) => f.id === facet.id)) return warn(at, `duplicate facet "${facet.id}"`);
+    facets.push(facet);
+  });
+  return facets;
 }
 
 let loaded: AppConfig = DEFAULT_CONFIG;

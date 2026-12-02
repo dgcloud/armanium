@@ -4,5 +4,12 @@
   "logoUrl": null,
   "languages": ["en", "sv"],
   "defaultLanguage": "en",
-  "theme": {}
+  "theme": {},
+  "searchFacets": [
+    { "type": "site" },
+    { "type": "fileType" },
+    { "type": "modified" },
+    { "type": "creator" },
+    { "type": "tags" }
+  ]
 }
