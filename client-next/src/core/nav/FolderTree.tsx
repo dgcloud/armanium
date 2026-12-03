@@ -13,7 +13,19 @@ import { useT } from '../i18n';
  * shortcut: no type-ahead (APG optional); add if folder lists get long.
  */
 
+/**
+ * A tree to choose a folder in (the copy/move destination), instead of one to navigate with:
+ * items are not links; Enter, Space or a click chooses one that `problem` has nothing against.
+ */
+export interface FolderPick {
+  selectedId: string | null;
+  onSelect: (node: AppNode) => void;
+  /** Why the folder cannot be chosen (read out with it), or null; `ancestorIds`: the folders expanded to reach it, top first. */
+  problem: (node: AppNode, ancestorIds: string[]) => string | null;
+}
+
 interface TreeState {
+  pick?: FolderPick;
   expanded: Set<string>;
   currentId: string | null;
   tabKey: string | null;
@@ -51,11 +63,58 @@ function StatusItem({ level, children }: { level: number; children: ReactNode })
   );
 }
 
-function FolderItem({ node, level, setSize, position, tree }: { node: AppNode; level: number; setSize: number; position: number; tree: TreeState }) {
+function FolderItem({ node, level, setSize, position, tree, ancestors, label = node.name }: { node: AppNode; level: number; setSize: number; position: number; tree: TreeState; ancestors: string[]; label?: string }) {
   const to = `/browse/${node.id}`;
   const href = useHref(to);
   const navigate = useNavigate();
   const open = tree.expanded.has(node.id);
+  const chevron = (
+    <span
+      className="tree-chevron"
+      aria-hidden="true"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        tree.toggle(node.id);
+      }}
+    >
+      <Chevron open={open} />
+    </span>
+  );
+  if (tree.pick) {
+    const { pick } = tree;
+    const problem = pick.problem(node, ancestors);
+    return (
+      <>
+        <div
+          role="treeitem"
+          data-key={node.id}
+          aria-level={level}
+          aria-setsize={setSize}
+          aria-posinset={position}
+          aria-expanded={open}
+          aria-selected={pick.selectedId === node.id}
+          aria-disabled={problem ? true : undefined}
+          tabIndex={tree.tabKey === node.id ? 0 : -1}
+          className="tree-item"
+          style={indent(level)}
+          onFocus={() => tree.setFocusKey(node.id)}
+          onClick={() => !problem && pick.onSelect(node)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            if (!problem) pick.onSelect(node);
+          }}
+        >
+          {chevron}
+          <FolderIcon />
+          <span className="tree-label">{label}</span>
+          {problem && <span className="tree-problem">{problem}</span>}
+        </div>
+        {open && <Branch parentId={node.id} level={level + 1} tree={tree} ancestors={[...ancestors, node.id]} />}
+      </>
+    );
+  }
   return (
     <>
       <a
@@ -77,27 +136,17 @@ function FolderItem({ node, level, setSize, position, tree }: { node: AppNode; l
           navigate(to);
         }}
       >
-        <span
-          className="tree-chevron"
-          aria-hidden="true"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            tree.toggle(node.id);
-          }}
-        >
-          <Chevron open={open} />
-        </span>
+        {chevron}
         <FolderIcon />
-        <span className="tree-label">{node.name}</span>
+        <span className="tree-label">{label}</span>
       </a>
-      {open && <Branch parentId={node.id} level={level + 1} tree={tree} />}
+      {open && <Branch parentId={node.id} level={level + 1} tree={tree} ancestors={[...ancestors, node.id]} />}
     </>
   );
 }
 
 /** The folders under one parent; mounted only while the parent is expanded, so children load lazily. */
-function Branch({ parentId, level, tree }: { parentId: string; level: number; tree: TreeState }) {
+function Branch({ parentId, level, tree, ancestors }: { parentId: string; level: number; tree: TreeState; ancestors: string[] }) {
   const t = useT();
   const children = useChildren(parentId, { kind: 'folders' });
   if (children.isPending) return <StatusItem level={level}><span role="status">{t('loading')}</span></StatusItem>;
@@ -119,7 +168,7 @@ function Branch({ parentId, level, tree }: { parentId: string; level: number; tr
   return (
     <>
       {folders.map((f, i) => (
-        <FolderItem key={f.id} node={f} level={level} setSize={total} position={i + 1} tree={tree} />
+        <FolderItem key={f.id} node={f} level={level} setSize={total} position={i + 1} tree={tree} ancestors={ancestors} />
       ))}
       {children.hasNextPage && (
         // aria-disabled, not disabled, while loading: a disabled button would drop keyboard focus.
@@ -142,11 +191,22 @@ function Branch({ parentId, level, tree }: { parentId: string; level: number; tr
   );
 }
 
-/** Folder tree rooted at a documentLibrary. `ancestorIds` of the current folder are opened automatically. */
-export function FolderTree({ rootId, currentId, ancestorIds }: { rootId: string; currentId: string | null; ancestorIds: string[] }) {
+/**
+ * Folder tree rooted at a documentLibrary. `ancestorIds` of the current folder are opened automatically.
+ * With `pick`, it is a tree to choose a folder in, and the library itself (`root`, named `rootLabel`) is its first item.
+ */
+export function FolderTree({ rootId, currentId, ancestorIds, label, pick, root, rootLabel }: {
+  rootId: string;
+  currentId: string | null;
+  ancestorIds: string[];
+  label?: string;
+  pick?: FolderPick;
+  root?: AppNode;
+  rootLabel?: string;
+}) {
   const t = useT();
   const treeRef = useRef<HTMLDivElement>(null);
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(root ? [root.id] : []));
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const pendingFocus = useRef<string | null>(null);
 
@@ -189,7 +249,7 @@ export function FolderTree({ rootId, currentId, ancestorIds }: { rootId: string;
     pendingFocus.current = key;
     setFocusKey(key);
   };
-  const tree: TreeState = { expanded, currentId, tabKey: focusKey ?? currentId, toggle, setFocusKey, focusItem };
+  const tree: TreeState = { pick, expanded, currentId, tabKey: focusKey ?? currentId, toggle, setFocusKey, focusItem };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const item = (e.target as HTMLElement).closest<HTMLElement>('[role=treeitem]');
@@ -212,15 +272,19 @@ export function FolderTree({ rootId, currentId, ancestorIds }: { rootId: string;
         if (state === 'true') toggle(item.dataset.key!);
         else target = items.slice(0, i).reverse().find((el) => levelOf(el) < levelOf(item));
         break;
-      default: return; // Enter on a folder is the native activation of its link
+      default: return; // Enter on a folder is the native activation of its link (or chooses it, see FolderItem)
     }
     e.preventDefault();
     target?.focus();
   };
 
   return (
-    <div role="tree" aria-label={t('navFolders')} className="tree" ref={treeRef} onKeyDown={onKeyDown}>
-      <Branch parentId={rootId} level={1} tree={tree} />
+    <div role="tree" aria-label={label ?? t('navFolders')} className="tree" ref={treeRef} onKeyDown={onKeyDown}>
+      {root ? (
+        <FolderItem node={root} label={rootLabel} level={1} setSize={1} position={1} tree={tree} ancestors={[]} />
+      ) : (
+        <Branch parentId={rootId} level={1} tree={tree} ancestors={[rootId]} />
+      )}
     </div>
   );
 }

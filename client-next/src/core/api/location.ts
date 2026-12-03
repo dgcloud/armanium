@@ -25,3 +25,7 @@ export function locateNode(
   crumbs[0] = { id: crumbs[0].id, name: siteTitle };
   return { siteId, crumbs };
 }
+
+/** A site's documentLibrary itself: the root of the site's folders, never renamed or deleted from here. */
+export const isSiteLibrary = (node: { name: string; pathElements: PathElement[] }): boolean =>
+  node.name === 'documentLibrary' && node.pathElements[node.pathElements.length - 2]?.name === 'Sites';

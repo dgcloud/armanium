@@ -14,7 +14,9 @@ import { search, SEARCH_PAGE_SIZE, searchQuery, searchTypeCounts, type SearchPar
 import { useAuth } from '../auth/AuthContext';
 import { getConfig } from '../config/config';
 import { getNode, listChildren, PAGE_SIZE, type AppNode, type ChildKind, type Page } from '../api/nodes';
-import { findSites, getDocumentLibraryId, getSite, listSites, SITES_PAGE_SIZE, type AppSite } from '../api/sites';
+import { listVersions, VERSIONS_PAGE_SIZE } from '../api/versions';
+import { COMMENTS_PAGE_SIZE, listComments } from '../api/comments';
+import { findSites, getDocumentLibraryId, getSite, listMySites, listSites, MY_SITES_PAGE_SIZE, SITES_PAGE_SIZE, WRITER_ROLES, type AppSite } from '../api/sites';
 import { waitForRendition } from '../preview/previewPlan';
 
 /** Query keys, exported so other code can invalidate. A shorter key matches all longer ones. */
@@ -25,13 +27,23 @@ export const queryKeys = {
   siteSearch: (term: string) => ['sites', 'search', term] as const,
   site: (siteId: string) => ['sites', 'site', siteId] as const,
   pinnedSites: () => ['sites', 'pinned'] as const,
+  mySites: () => ['sites', 'mine'] as const,
   documentLibrary: (siteId: string) => ['documentLibrary', siteId] as const,
+  /** Every single node; a shorter key matches the longer ones below. */
+  nodes: () => ['node'] as const,
   node: (nodeId: string) => ['node', nodeId] as const,
+  /** Every children list (list view and folder tree, all folders and sorts). */
+  allChildren: () => ['children'] as const,
+  /** The children lists of one folder, of one kind or both, in every sort. */
+  childLists: (folderId: string, kind?: ChildKind) => (kind ? ['children', folderId, kind] : ['children', folderId]) as readonly string[],
   children: (folderId: string, kind: ChildKind, orderBy?: string[]) => ['children', folderId, kind, orderBy ?? []] as const,
   favourites: () => ['favourites'] as const,
   rendition: (nodeId: string, renditionId: string) => ['rendition', nodeId, renditionId] as const,
+  versions: (nodeId: string) => ['versions', nodeId] as const,
+  comments: (nodeId: string) => ['comments', nodeId] as const,
   /** Everything about searches. */
   search: () => ['search'] as const,
+  allSearchResults: () => ['search', 'results'] as const,
   // The user id is part of the key because `mine` depends on it.
   searchResults: (params: SearchParams, userId: string | null) => ['search', 'results', params, userId] as const,
   searchTypeCounts: (params: SearchParams, userId: string | null) =>
@@ -76,6 +88,30 @@ export function useSite(siteId: string | null | undefined) {
     staleTime: SITES_STALE,
     retry: retryUnlessClientError,
   });
+}
+
+/** The user's site memberships with their role, 100 per page. */
+export function useMySites() {
+  return useInfiniteQuery({
+    queryKey: queryKeys.mySites(),
+    queryFn: ({ pageParam }) => listMySites(pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last: Page<AppSite>) => (last.hasMoreItems ? last.skipCount + MY_SITES_PAGE_SIZE : undefined),
+    staleTime: SITES_STALE,
+  });
+}
+
+/**
+ * Whether the user has a site role that may add items somewhere, so copy and move have a
+ * destination; false until known. Further pages load only until one such site is found.
+ * shortcut: permissions set on single folders outside the user's sites are not seen; ask the
+ * repository per folder (the picker does) if installations rely on them.
+ */
+export function useMayFile(): boolean {
+  const query = useMySites();
+  const found = !!query.data?.pages.some((p) => p.items.some((s) => WRITER_ROLES.includes(s.role ?? '')));
+  useFetchUntil(query, found);
+  return found;
 }
 
 export function usePinnedSites() {
@@ -143,6 +179,28 @@ export function useChildren(
     initialPageParam: 0,
     getNextPageParam: (last) => (last.hasMoreItems ? last.skipCount + PAGE_SIZE : undefined),
     enabled: enabled && !!folderId,
+    retry: retryUnlessClientError,
+  });
+}
+
+/** The version history of a document, newest first, in pages of 10. */
+export function useVersions(nodeId: string) {
+  return useInfiniteQuery({
+    queryKey: queryKeys.versions(nodeId),
+    queryFn: ({ pageParam }) => listVersions(nodeId, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.hasMoreItems ? last.skipCount + VERSIONS_PAGE_SIZE : undefined),
+    retry: retryUnlessClientError,
+  });
+}
+
+/** The comments on a node, newest first, in pages of 10. */
+export function useComments(nodeId: string) {
+  return useInfiniteQuery({
+    queryKey: queryKeys.comments(nodeId),
+    queryFn: ({ pageParam }) => listComments(nodeId, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.hasMoreItems ? last.skipCount + COMMENTS_PAGE_SIZE : undefined),
     retry: retryUnlessClientError,
   });
 }

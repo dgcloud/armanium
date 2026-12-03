@@ -1,0 +1,127 @@
+import { useMutation, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query';
+import type { FavouriteItem } from '../api/favorites';
+import { createFolder, deleteNode, renameNode, restoreNode, type AppNode, type FolderFields, type Page } from '../api/nodes';
+import { queryKeys } from '../hooks/queries';
+import { isAtOrBelow, mapPages, pagesContain, removeFromPages, renamed } from './cache';
+
+// Caches are changed only after the repository said yes, so a refusal leaves nothing half-updated.
+// Search results are marked stale but not refetched: the index lags behind, a refetch could bring
+// a deleted hit back. They load again on the next search.
+
+type Pages = InfiniteData<Page<AppNode>>;
+
+const markSearchStale = (qc: QueryClient) => qc.invalidateQueries({ queryKey: queryKeys.search(), refetchType: 'none' });
+
+/** Refetches every children list that shows the node. */
+const refetchListsWith = (qc: QueryClient, id: string) =>
+  qc.invalidateQueries({ queryKey: queryKeys.allChildren(), predicate: (q) => pagesContain(q.state.data as Pages | undefined, id) });
+
+/**
+ * After a refusal (permission changed, node gone or locked meanwhile): the node and every list
+ * showing it load again, so the offered actions match the repository.
+ */
+export const refreshNode = (qc: QueryClient, node: AppNode) =>
+  Promise.all([
+    qc.invalidateQueries({ queryKey: queryKeys.node(node.id) }),
+    refetchListsWith(qc, node.id),
+    node.parentId && qc.invalidateQueries({ queryKey: queryKeys.childLists(node.parentId, node.isFolder ? 'folders' : 'files') }),
+  ]);
+
+/**
+ * After a new version or a revert: the node (version, size, modified, and the name a revert may bring
+ * back), every list showing it and its version history load again; search results are marked stale.
+ */
+/**
+ * After a new version or a revert. The previews' renditions are checked again: the repository
+ * re-creates them for the new content (status NOT_CREATED for a moment, checked on ACS 26.1).
+ */
+export const refreshVersions = (qc: QueryClient, node: AppNode) =>
+  Promise.all([
+    refreshNode(qc, node),
+    qc.invalidateQueries({ queryKey: queryKeys.versions(node.id) }),
+    qc.resetQueries({ queryKey: ['rendition', node.id] }),
+    markSearchStale(qc),
+  ]);
+
+export function useCreateFolder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ parent, fields }: { parent: AppNode; fields: FolderFields }) => createFolder(parent.id, fields),
+    onSuccess: async (node, { parent }) => {
+      qc.setQueryData(queryKeys.node(node.id), node);
+      void markSearchStale(qc);
+      // Waits for the lists (and tree) to hold the folder, so it can be focused.
+      await qc.invalidateQueries({ queryKey: queryKeys.childLists(parent.id, 'folders') });
+    },
+  });
+}
+
+export function useRenameNode() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ node, name }: { node: AppNode; name: string }) => renameNode(node.id, name),
+    onSuccess: async (_data, { node, name }) => {
+      // The node, and the paths (breadcrumbs) of everything below it, wherever they are cached.
+      qc.setQueriesData<AppNode>({ queryKey: queryKeys.nodes() }, (old) => old && renamed(old, node.id, name));
+      qc.setQueriesData<Pages>({ queryKey: queryKeys.allChildren() }, (old) => old && mapPages(old, (n) => renamed(n, node.id, name)));
+      qc.setQueriesData<Pages>({ queryKey: queryKeys.allSearchResults() }, (old) => old && mapPages(old, (n) => renamed(n, node.id, name)));
+      qc.setQueryData<FavouriteItem[]>(queryKeys.favourites(), (old) => old?.map((f) => (f.id === node.id ? { ...f, name } : f)));
+      void markSearchStale(qc);
+      // The name may move it within its sorted list.
+      await refetchListsWith(qc, node.id);
+    },
+  });
+}
+
+export function useDeleteNode() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (node: AppNode) => deleteNode(node.id),
+    onSuccess: async (_data, node) => {
+      const lists = qc.getQueriesData<Pages>({ queryKey: queryKeys.allChildren() }).filter(([, data]) => pagesContain(data, node.id));
+      qc.setQueriesData<Pages>({ queryKey: queryKeys.allChildren() }, (old) => old && removeFromPages(old, node.id));
+      qc.setQueriesData<Pages>({ queryKey: queryKeys.allSearchResults() }, (old) => old && removeFromPages(old, node.id));
+      void markSearchStale(qc);
+      // Gone, with everything below it; a view still showing it is left first, so no refetch now.
+      void qc.invalidateQueries({
+        queryKey: queryKeys.nodes(),
+        predicate: (q) => !!q.state.data && isAtOrBelow(q.state.data as AppNode, node.id),
+        refetchType: 'none',
+      });
+      if (qc.getQueryData<FavouriteItem[]>(queryKeys.favourites())?.some((f) => f.id === node.id)) {
+        void qc.invalidateQueries({ queryKey: queryKeys.favourites() });
+      }
+      // Totals and the paging offsets of the lists it was in.
+      await Promise.all(lists.map(([queryKey]) => qc.invalidateQueries({ queryKey, exact: true })));
+    },
+  });
+}
+
+/**
+ * Restores a deleted node (Undo) and reloads where it shows. A plain function, not a hook: Undo
+ * outlives the dialog that deleted the node.
+ */
+export async function restoreAndRefresh(qc: QueryClient, node: AppNode): Promise<void> {
+  await restoreNode(node.id);
+  void markSearchStale(qc);
+  void qc.invalidateQueries({ queryKey: queryKeys.nodes(), predicate: (q) => !!q.state.data && isAtOrBelow(q.state.data as AppNode, node.id) });
+  void qc.invalidateQueries({ queryKey: queryKeys.favourites() });
+  if (node.parentId) await qc.invalidateQueries({ queryKey: queryKeys.childLists(node.parentId, node.isFolder ? 'folders' : 'files') });
+}
+
+/**
+ * After a copy or move (all of a batch, whatever failed): the destination's lists and tree branch,
+ * for a move also the folders the items came from and the moved items with everything below them
+ * (their paths changed). Search results are marked stale.
+ */
+export async function refreshAfterFiling(qc: QueryClient, sources: AppNode[], targetId: string, moved: boolean): Promise<void> {
+  void markSearchStale(qc);
+  if (moved) {
+    void qc.invalidateQueries({
+      queryKey: queryKeys.nodes(),
+      predicate: (q) => !!q.state.data && sources.some((s) => isAtOrBelow(q.state.data as AppNode, s.id)),
+    });
+  }
+  const folders = new Set([targetId, ...(moved ? sources.flatMap((s) => (s.parentId ? [s.parentId] : [])) : [])]);
+  await Promise.all([...folders].map((id) => qc.invalidateQueries({ queryKey: queryKeys.childLists(id) })));
+}

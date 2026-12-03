@@ -7,6 +7,7 @@ import { useSite } from '../hooks/queries';
 import { useBrowseLocation } from '../hooks/useBrowseLocation';
 import { LANGUAGE_NAMES, useLanguage, useT, type Language } from '../i18n';
 import { DEFAULT_SEARCH, MAX_TEXT, searchQuery } from '../api/search';
+import { MessageCentre } from '../notifications';
 import { parseSearchUrl, searchUrl } from '../search/searchUrl';
 import { searchOrigin } from '../search/common';
 
@@ -117,6 +118,7 @@ export function Header() {
       )}
 
       <span className="user-name">{user?.displayName}</span>
+      <MessageCentre />
       <Button className="header-icon-btn" aria-label={t('logout')} onPress={() => void logout()}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M12 3v9" />

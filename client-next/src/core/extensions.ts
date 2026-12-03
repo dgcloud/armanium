@@ -6,6 +6,10 @@ import type { Language } from './i18n/languages';
 export interface CustomExtensions {
   /** Overrides for core UI strings, per language. */
   messages: Partial<Record<Language, Partial<Messages>>>;
-  /** Extra quick actions in the document panel, shown after the core ones (View, Download). */
+  /**
+   * Extra actions on documents and folders, after the core ones. Each says where it is offered
+   * (`placements`: Create menu, row ⋯ menu, details panel) and which repository permission it
+   * `requires`; see DocumentAction in core/documentActions.ts.
+   */
   documentActions?: DocumentAction[];
 }

@@ -21,9 +21,10 @@ function Icon({ children }: { children: ReactNode }) {
 /**
  * pdf.js viewer: continuous vertical scroll; pdf.js renders only pages near the viewport, at the
  * device pixel ratio, with a text layer. Load the component lazily: it pulls in pdf.js.
- * Remount it (key) for another URL.
+ * Remount it (key) for another URL. `onLoadFailed`: called instead of showing the error when the
+ * document cannot be loaded (the caller tries again).
  */
-export default function PdfViewer({ url, downloadUrl }: { url: string; downloadUrl: string }) {
+export default function PdfViewer({ url, downloadUrl, onLoadFailed }: { url: string; downloadUrl: string; onLoadFailed?: () => void }) {
   const t = useT();
   const { language } = useLanguage();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -35,6 +36,8 @@ export default function PdfViewer({ url, downloadUrl }: { url: string; downloadU
   const [page, setPage] = useState(1);
   const [pageInput, setPageInput] = useState('1');
   const [scale, setScale] = useState(1);
+  const loadFailed = useRef(onLoadFailed);
+  loadFailed.current = onLoadFailed;
 
   // A layout effect: torn down before the container leaves the DOM, so pdf.js never works on a
   // detached container (it cannot scroll there, and says so on the console).
@@ -90,7 +93,10 @@ export default function PdfViewer({ url, downloadUrl }: { url: string; downloadU
         setState('ready');
       },
       (error: { name?: string }) => {
-        if (!done) setState(error?.name === 'PasswordException' ? 'password' : 'error');
+        if (done) return;
+        if (error?.name === 'PasswordException') setState('password');
+        else if (loadFailed.current) loadFailed.current();
+        else setState('error');
       },
     );
 

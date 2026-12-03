@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { GridList, GridListItem } from 'react-aria-components';
+import { Checkbox, GridList, GridListItem } from 'react-aria-components';
 import { thumbnailUrl } from '../api/content';
 import type { AppNode } from '../api/nodes';
 import { useLanguage, useT } from '../i18n';
-import { selectedOf, type DocumentListProps } from './DocumentTable';
+import { CheckBox, checkedOf, useCurrentFollowsFocus, type DocumentListProps } from './DocumentTable';
+import { RowActions } from '../actions/ActionMenu';
 import { FileChip, LockBadge } from './FileChip';
 
 function Thumbnail({ node }: { node: AppNode }) {
@@ -13,41 +14,53 @@ function Thumbnail({ node }: { node: AppNode }) {
       {failed ? (
         <FileChip node={node} large />
       ) : (
-        <img src={thumbnailUrl(node.id)} alt="" loading="lazy" onError={() => setFailed(true)} />
+        <img src={thumbnailUrl(node.id, node.modifiedAt)} alt="" loading="lazy" onError={() => setFailed(true)} />
       )}
     </div>
   );
 }
 
-export function DocumentGrid({ docs, selectedId, onSelect, onOpen }: DocumentListProps) {
+export function DocumentGrid({ docs, currentId, onCurrent, checked, onCheck, onOpen }: DocumentListProps) {
   const t = useT();
   const { language } = useLanguage();
+  const { wrapperProps, onAction } = useCurrentFollowsFocus({ onCurrent, onOpen });
   return (
-    <GridList
-      aria-label={t('documentsHeading')}
-      className="doc-grid"
-      layout="grid"
-      selectionMode="single"
-      selectionBehavior="replace"
-      selectedKeys={selectedId ? [selectedId] : []}
-      onSelectionChange={(keys) => onSelect(selectedOf(keys))}
-      onAction={(key) => onOpen(String(key))}
-      items={docs}
-      // Cards are cached per item object; the language changes their text without changing the items.
-      dependencies={[language]}
-    >
-      {(d) => (
-        <GridListItem id={d.id} textValue={d.name} className="doc-card">
-          <Thumbnail node={d} />
-          <div className="card-text">
-            <span className="doc-name">
-              <span className="doc-name-text">{d.name}</span>
-            </span>
-            {d.title && <span className="doc-sub">{d.title}</span>}
-            {d.isLocked && <LockBadge />}
-          </div>
-        </GridListItem>
-      )}
-    </GridList>
+    <div {...wrapperProps}>
+      <GridList
+        aria-label={t('documentsHeading')}
+        className="doc-grid"
+        layout="grid"
+        selectionMode="multiple"
+        selectionBehavior="toggle"
+        selectedKeys={checked}
+        onSelectionChange={(keys) => onCheck(checkedOf(keys, docs))}
+        onAction={onAction}
+        items={docs}
+        // Cards are cached per item object; the language and the current item change them without changing the items.
+        dependencies={[language, currentId]}
+      >
+        {(d) => (
+          <GridListItem
+              id={d.id}
+              textValue={d.name}
+              className="doc-card"
+              data-current={d.id === currentId || undefined}
+              // react-aria drops aria-current from its props; aria-selected means checked.
+              render={(props) => <div {...props} aria-current={d.id === currentId || undefined} />}
+            >
+            <Checkbox slot="selection" className="check card-check"><CheckBox /></Checkbox>
+            <Thumbnail node={d} />
+            <div className="card-text">
+              <span className="doc-name">
+                <span className="doc-name-text">{d.name}</span>
+              </span>
+              {d.title && <span className="doc-sub">{d.title}</span>}
+              {d.isLocked && <LockBadge node={d} />}
+            </div>
+            <RowActions node={d} />
+          </GridListItem>
+        )}
+      </GridList>
+    </div>
   );
 }

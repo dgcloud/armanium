@@ -1,12 +1,19 @@
+import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ToggleButton } from 'react-aria-components';
-import { flatItems, useChildren } from '../hooks/queries';
+import { Checkbox, ToggleButton } from 'react-aria-components';
+import { SelectionBar } from '../actions/SelectionBar';
+import { ActionMenu, RowActions } from '../actions/ActionMenu';
+import { can } from '../actions/permissions';
+import { useAuth } from '../auth/AuthContext';
+import { useNodeLocation } from '../hooks/useBrowseLocation';
+import { DropZone, UploadButton, type UploadTarget } from '../upload/UploadControls';
+import { flatItems, useChildren, useNode } from '../hooks/queries';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useT } from '../i18n';
 import type { Messages } from '../i18n/en';
 import { DocumentGrid } from './DocumentGrid';
-import { DocumentTable } from './DocumentTable';
-import { FolderIcon, GridIcon, ListIcon } from './icons';
+import { CheckBox, DocumentTable } from './DocumentTable';
+import { ChevronDownIcon, FolderIcon, GridIcon, ListIcon, PlusIcon } from './icons';
 import { ShowMore } from './ShowMore';
 import { useRevealSelected } from '../hooks/useRevealSelected';
 import { parseSort, SORT_VALUES, sortToOrderBy, type SortValue } from './sort';
@@ -23,7 +30,13 @@ const SORT_LABEL: Record<SortValue, keyof Messages> = {
   'size:desc': 'sortSizeDesc',
 };
 
-/** Toolbar, folder cards and documents of one folder. The selected document is `?sel=` in the URL. */
+const NONE = new Set<string>();
+
+/**
+ * Toolbar, folder cards and documents of one folder. The current document is `?sel=` in the URL;
+ * checked items (folders and documents) are kept here, for this folder only, and the toolbar becomes
+ * the selection bar while there are any.
+ */
 export function FolderContents({ folderId }: { folderId: string }) {
   const t = useT();
   const navigate = useNavigate();
@@ -33,6 +46,15 @@ export function FolderContents({ folderId }: { folderId: string }) {
   const [view, setView] = usePersistedState('browse.view', parseView);
   const folders = useChildren(folderId, { kind: 'folders', orderBy: sortToOrderBy(sort, 'folders') });
   const files = useChildren(folderId, { kind: 'files', orderBy: sortToOrderBy(sort, 'files') });
+  const folder = useNode(folderId).data;
+  const userId = useAuth().user?.id ?? null;
+  const folderName = useNodeLocation(folder).crumbs.at(-1)?.name ?? folder?.name ?? '';
+  const target: UploadTarget | null = folder ? { id: folder.id, name: folderName, allowed: can(folder, 'create', userId) } : null;
+
+  // Checked ids belong to one folder: opening another starts with none.
+  const [checkedIn, setCheckedIn] = useState<{ folderId: string; ids: Set<string> }>({ folderId, ids: NONE });
+  const checkedIds = checkedIn.folderId === folderId ? checkedIn.ids : NONE;
+  const setChecked = (ids: Set<string>) => setCheckedIn({ folderId, ids });
 
   // Replace, not push: arrowing through rows must not fill the history.
   const select = (id: string | null) =>
@@ -62,68 +84,121 @@ export function FolderContents({ folderId }: { folderId: string }) {
     )
   );
   const DocList = view === 'grid' ? DocumentGrid : DocumentTable;
+  // Items that went away (deleted, moved) drop out of the selection by themselves.
+  const loaded = [...folderItems, ...docs];
+  const checkedNodes = loaded.filter((n) => checkedIds.has(n.id));
+  const checkedDocs = new Set(docs.filter((d) => checkedIds.has(d.id)).map((d) => d.id));
+  const toggleFolder = (id: string, on: boolean) => {
+    const next = new Set(checkedIds);
+    if (on) next.add(id);
+    else next.delete(id);
+    setChecked(next);
+  };
 
   return (
-    <>
-      <div className="toolbar">
-        <label className="sort-field">
-          {t('sortBy')}
-          <select value={sort} onChange={(e) => setSort(parseSort(e.target.value))}>
-            {SORT_VALUES.map((v) => (
-              <option key={v} value={v}>{t(SORT_LABEL[v])}</option>
-            ))}
-          </select>
-        </label>
-        <div role="group" aria-label={t('viewMode')} className="view-switch">
-          <ToggleButton aria-label={t('viewList')} isSelected={view === 'list'} onChange={() => setView('list')}>
-            <ListIcon />
-          </ToggleButton>
-          <ToggleButton aria-label={t('viewGrid')} isSelected={view === 'grid'} onChange={() => setView('grid')}>
-            <GridIcon />
-          </ToggleButton>
-        </div>
-      </div>
+    <DropZone target={target}>
+      <div className="folder-contents">
+        {checkedNodes.length === 0 && (
+          <div className="toolbar">
+          {folder && (
+            <ActionMenu node={folder} placement="create" className="btn btn-primary create-btn">
+              <PlusIcon />
+              {t('actionCreate')}
+              <ChevronDownIcon />
+            </ActionMenu>
+          )}
+          {target?.allowed && <UploadButton target={target} />}
+          <span className="toolbar-gap" />
+          <label className="sort-field">
+            {t('sortBy')}
+            <select value={sort} onChange={(e) => setSort(parseSort(e.target.value))}>
+              {SORT_VALUES.map((v) => (
+                <option key={v} value={v}>{t(SORT_LABEL[v])}</option>
+              ))}
+            </select>
+          </label>
+          <div role="group" aria-label={t('viewMode')} className="view-switch">
+            <ToggleButton aria-label={t('viewList')} isSelected={view === 'list'} onChange={() => setView('list')}>
+              <ListIcon />
+            </ToggleButton>
+            <ToggleButton aria-label={t('viewGrid')} isSelected={view === 'grid'} onChange={() => setView('grid')}>
+              <GridIcon />
+            </ToggleButton>
+          </div>
+          </div>
+        )}
 
-      {folders.isPending || files.isPending ? (
-        <p className="loading-indicator" role="status">{t('loading')}</p>
-      ) : folders.isError || files.isError ? (
-        <p className="state-error" role="alert">{t('loadError')}</p>
-      ) : folderItems.length + docs.length === 0 ? (
-        <p className="muted" role="status">{t('emptyFolder')}</p>
-      ) : (
-        <>
-          {folderItems.length > 0 && (
-            <section className="list-section" aria-labelledby="folders-heading">
-              <h2 id="folders-heading" className="section-heading">
-                {t('foldersHeading')} <span className="section-count">{total(folders)}</span>
-              </h2>
-              <ul className="folder-grid">
-                {folderItems.map((f) => (
-                  <li key={f.id}>
-                    <Link className="folder-card" to={`/browse/${f.id}`}>
-                      <span className="folder-icon"><FolderIcon /></span>
-                      <span className="card-text">
-                        <span className="doc-name-text">{f.name}</span>
-                        {f.title && <span className="doc-sub">{f.title}</span>}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-              {more(folders)}
-            </section>
-          )}
-          {docs.length > 0 && (
-            <section className="list-section" aria-labelledby="documents-heading">
-              <h2 id="documents-heading" className="section-heading">
-                {t('documentsHeading')} <span className="section-count">{total(files)}</span>
-              </h2>
-              <DocList docs={docs} selectedId={selectedId} onSelect={select} onOpen={(id) => navigate(`/document/${id}`)} />
-              {more(files)}
-            </section>
-          )}
-        </>
-      )}
-    </>
+        {folders.isPending || files.isPending ? (
+          <p className="loading-indicator" role="status">{t('loading')}</p>
+        ) : folders.isError || files.isError ? (
+          <p className="state-error" role="alert">{t('loadError')}</p>
+        ) : folderItems.length + docs.length === 0 ? (
+          <p className="muted" role="status">{t('emptyFolder')}</p>
+        ) : (
+          <>
+            {folderItems.length > 0 && (
+              <section className="list-section" aria-labelledby="folders-heading">
+                <h2 id="folders-heading" className="section-heading">
+                  {t('foldersHeading')} <span className="section-count">{total(folders)}</span>
+                </h2>
+                <ul className="folder-grid">
+                  {folderItems.map((f) => (
+                    <li key={f.id} className={checkedIds.has(f.id) ? 'checked' : undefined}>
+                      <Checkbox
+                        className="check folder-check"
+                        aria-label={t('selectItem', { name: f.name })}
+                        isSelected={checkedIds.has(f.id)}
+                        onChange={(on) => toggleFolder(f.id, on)}
+                      >
+                        <CheckBox />
+                      </Checkbox>
+                      <Link
+                        className={f.id === selectedId ? 'folder-card selected' : 'folder-card'}
+                        to={`/browse/${f.id}`}
+                        data-node-id={f.id}
+                        aria-current={f.id === selectedId || undefined}
+                      >
+                        <span className="folder-icon"><FolderIcon /></span>
+                        <span className="card-text">
+                          <span className="doc-name-text">{f.name}</span>
+                          {f.title && <span className="doc-sub">{f.title}</span>}
+                        </span>
+                      </Link>
+                      <RowActions node={f} />
+                    </li>
+                  ))}
+                </ul>
+                {more(folders)}
+              </section>
+            )}
+            {docs.length > 0 && (
+              <section className="list-section" aria-labelledby="documents-heading">
+                <h2 id="documents-heading" className="section-heading">
+                  {t('documentsHeading')} <span className="section-count">{total(files)}</span>
+                </h2>
+                <DocList
+                  docs={docs}
+                  currentId={selectedId}
+                  onCurrent={select}
+                  checked={checkedDocs}
+                  onCheck={(ids) => setChecked(new Set([...folderItems.filter((f) => checkedIds.has(f.id)).map((f) => f.id), ...ids]))}
+                  onOpen={(id) => navigate(`/document/${id}`)}
+                />
+                {more(files)}
+              </section>
+            )}
+          </>
+        )}
+        {checkedNodes.length > 0 && (
+          <SelectionBar
+            nodes={checkedNodes}
+            loaded={loaded.length}
+            onSelectAll={() => setChecked(new Set(loaded.map((n) => n.id)))}
+            onClear={() => setChecked(NONE)}
+          />
+        )}
+        <p className="visually-hidden" role="status">{checkedNodes.length > 0 ? t('selectedCount', { count: String(checkedNodes.length) }) : ''}</p>
+      </div>
+    </DropZone>
   );
 }

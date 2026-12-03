@@ -16,7 +16,12 @@ const file = {
   modifiedByUser: { id: 'bob', displayName: 'Bob Editor' },
   content: { mimeType: 'application/pdf', sizeInBytes: 2048 },
   aspectNames: ['cm:versionable'],
-  properties: { 'cm:title': 'Annual report', 'cm:description': 'Draft', 'cm:versionLabel': '1.2' },
+  properties: {
+    'cm:title': 'Annual report', 'cm:description': 'Draft', 'cm:versionLabel': '1.2',
+    'cm:lockOwner': { id: 'carl', displayName: 'Carl Creator' }, 'cm:lockType': 'WRITE_LOCK',
+  },
+  allowableOperations: ['update', 'delete'],
+  parentId: 'b',
   path: { elements: [{ id: 'a', name: 'Company Home' }, { id: 'b', name: 'Sites', nodeType: 'st:sites' }] },
 } as unknown as Node;
 
@@ -37,6 +42,11 @@ describe('mapNode', () => {
       modifiedBy: 'Bob Editor',
       versionLabel: '1.2',
       isLocked: true,
+      lockOwner: 'carl',
+      lockOwnerName: 'Carl Creator',
+      lockType: 'WRITE_LOCK',
+      allowableOperations: ['update', 'delete'],
+      parentId: 'b',
       isFavorite: true,
       pathElements: [{ id: 'a', name: 'Company Home' }, { id: 'b', name: 'Sites' }],
     });

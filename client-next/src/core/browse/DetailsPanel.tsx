@@ -1,15 +1,21 @@
 import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ToggleButton } from 'react-aria-components';
+import { Tab, TabList, TabPanel, Tabs, ToggleButton } from 'react-aria-components';
 import { isNotFoundOrForbidden } from '../api/client';
 import type { AppNode } from '../api/nodes';
-import { getDocumentActions } from '../documentActions';
+import { useActions } from '../actions/ActionMenu';
+import { useRunAction } from '../actions/ActionHost';
+import { actionLabel, type ActionPlacement } from '../documentActions';
+import type { Messages } from '../i18n/en';
 import { formatDateTime, formatSize } from '../format';
 import { useAddFavourite, useNode, useRemoveFavourite } from '../hooks/queries';
 import { useBrowseLocation, useNodeLocation } from '../hooks/useBrowseLocation';
 import { useLanguage, useT } from '../i18n';
-import { FileChip } from './FileChip';
+import { FileChip, LockBadge } from './FileChip';
 import { StarIcon } from './icons';
+import { VersionList } from '../versions/VersionList';
+import { CommentList, CommentsTabLabel } from '../comments/Comments';
+import { isSiteLibrary } from '../api/location';
 
 export function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -45,22 +51,26 @@ function FavouriteToggle({ node }: { node: AppNode }) {
   );
 }
 
-function Actions({ node, omit }: { node: AppNode; omit?: string }) {
+/** The panel's quick actions (or those at `placement`); none at all when the user may do nothing here. */
+function Actions({ node, omit, label, placement = 'panel' }: { node: AppNode; omit?: string; label: keyof Messages; placement?: ActionPlacement }) {
   const t = useT();
+  const run = useRunAction();
+  const actions = useActions(node, placement).filter((a) => a.id !== omit);
+  if (actions.length === 0) return null;
   return (
-    <ul className="quick-actions" aria-label={t('documentActions')}>
-      {getDocumentActions(node).filter((a) => a.id !== omit).map((a) => {
-        const label = typeof a.label === 'function' ? a.label(t, node) : t(a.label);
+    <ul className="quick-actions" aria-label={t(label)}>
+      {actions.map((a) => {
+        const text = actionLabel(a, t, node);
         return (
           <li key={a.id}>
             {'href' in a ? (
               a.href(node).startsWith('/') ? (
-                <Link className="btn" to={a.href(node)}>{label}</Link>
+                <Link className="btn" to={a.href(node)}>{text}</Link>
               ) : (
-                <a className="btn" href={a.href(node)}>{label}</a>
+                <a className="btn" href={a.href(node)}>{text}</a>
               )
             ) : (
-              <button type="button" className="btn" onClick={() => a.run(node)}>{label}</button>
+              <button type="button" className="btn" onClick={(e) => run(a, node, e.currentTarget)}>{text}</button>
             )}
           </li>
         );
@@ -104,24 +114,56 @@ export function DocumentDetails({ node, omit, lead, children }: DetailsProps & {
         <div className="details-title">
           <h3>{node.name}</h3>
           <span className="muted">{summary}</span>
+          {node.isLocked && <LockBadge node={node} full />}
         </div>
         <FavouriteToggle node={node} />
       </div>
       {lead}
-      <Actions node={node} omit={omit} />
-      <dl className="detail-list">
-        <Row label={t('detailTitle')}>{node.title}</Row>
-        <Row label={t('detailDescription')}>{node.description}</Row>
-        <Dates node={node} />
-        <Row label={t('detailMimeType')}><span className="mono">{node.mimeType}</span></Row>
-        <Row label={t('detailSize')}>{size}</Row>
-        <Row label={t('detailLocation')}>{location}</Row>
-      </dl>
-      {children}
+      <Actions node={node} omit={omit} label="documentActions" />
+      <Tabs className="tabs">
+        <TabList className="tab-list" aria-label={t('documentTabs')}>
+          <Tab id="details" className="tab">{t('tabDetails')}</Tab>
+          <Tab id="versions" className="tab">{t('tabVersions')}</Tab>
+          <Tab id="comments" className="tab"><CommentsTabLabel node={node} /></Tab>
+        </TabList>
+        <TabPanel id="details" className="tab-panel">
+          <dl className="detail-list">
+            <Row label={t('detailTitle')}>{node.title}</Row>
+            <Row label={t('detailDescription')}>{node.description}</Row>
+            <Dates node={node} />
+            <Row label={t('detailMimeType')}><span className="mono">{node.mimeType}</span></Row>
+            <Row label={t('detailSize')}>{size}</Row>
+            <Row label={t('detailLocation')}>{location}</Row>
+          </dl>
+          {children}
+        </TabPanel>
+        <TabPanel id="versions" className="tab-panel">
+          <Actions node={node} label="versionActions" placement="versions" />
+          <VersionList node={node} />
+        </TabPanel>
+        <TabPanel id="comments" className="tab-panel">
+          <CommentList node={node} />
+        </TabPanel>
+      </Tabs>
     </div>
   );
 }
 
+function FolderInfo({ node, children }: { node: AppNode; children?: ReactNode }) {
+  const t = useT();
+  return (
+    <>
+      <dl className="detail-list">
+        <Row label={t('detailTitle')}>{node.title}</Row>
+        <Row label={t('detailDescription')}>{node.description}</Row>
+        <Dates node={node} />
+      </dl>
+      {children}
+    </>
+  );
+}
+
+/** A folder: its details and (not for a site's document library) its comments. */
 export function FolderDetails({ node, name, lead, children }: DetailsProps & { name: string }) {
   const t = useT();
   return (
@@ -131,12 +173,23 @@ export function FolderDetails({ node, name, lead, children }: DetailsProps & { n
         <span className="muted">{t('folder')}</span>
       </div>
       {lead}
-      <dl className="detail-list">
-        <Row label={t('detailTitle')}>{node.title}</Row>
-        <Row label={t('detailDescription')}>{node.description}</Row>
-        <Dates node={node} />
-      </dl>
-      {children}
+      <Actions node={node} label="folderActions" />
+      {isSiteLibrary(node) ? (
+        <FolderInfo node={node}>{children}</FolderInfo>
+      ) : (
+        <Tabs className="tabs">
+          <TabList className="tab-list" aria-label={t('folderTabs')}>
+            <Tab id="details" className="tab">{t('tabDetails')}</Tab>
+            <Tab id="comments" className="tab"><CommentsTabLabel node={node} /></Tab>
+          </TabList>
+          <TabPanel id="details" className="tab-panel">
+            <FolderInfo node={node}>{children}</FolderInfo>
+          </TabPanel>
+          <TabPanel id="comments" className="tab-panel">
+            <CommentList node={node} />
+          </TabPanel>
+        </Tabs>
+      )}
     </div>
   );
 }

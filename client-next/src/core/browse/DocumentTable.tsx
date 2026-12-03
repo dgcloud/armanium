@@ -1,14 +1,19 @@
-import { Cell, Column, Row, Table, TableBody, TableHeader, type Selection } from 'react-aria-components';
+import { useRef, type ComponentProps, type FocusEvent, type MouseEvent } from 'react';
+import { Cell, Checkbox, Column, Row, Table, TableBody, TableHeader, type Key, type Selection } from 'react-aria-components';
 import type { AppNode } from '../api/nodes';
 import { formatDateTime, formatSize } from '../format';
 import { useLanguage, useT } from '../i18n';
+import { RowActions } from '../actions/ActionMenu';
 import { FileChip, LockBadge } from './FileChip';
 
 export interface DocumentListProps {
   docs: AppNode[];
-  selectedId: string | null;
-  /** Selection changed (null = cleared). */
-  onSelect: (id: string | null) => void;
+  /** The current document (`?sel=`), shown in the details panel. */
+  currentId: string | null;
+  onCurrent: (id: string) => void;
+  /** The checked documents (the selection bar acts on them). */
+  checked: Set<string>;
+  onCheck: (ids: Set<string>) => void;
   /** Enter or double-click on a document. */
   onOpen: (id: string) => void;
 }
@@ -17,36 +22,87 @@ export interface DocumentListProps {
 export const selectedOf = (keys: Selection): string | null =>
   keys === 'all' ? null : ([...keys][0] as string | undefined) ?? null;
 
-export function DocumentTable({ docs, selectedId, onSelect, onOpen }: DocumentListProps) {
+/** Every document id for 'all' (Ctrl/Cmd+A, the header checkbox); otherwise the keys as strings. */
+export const checkedOf = (keys: Selection, docs: AppNode[]): Set<string> =>
+  new Set(keys === 'all' ? docs.map((d) => d.id) : [...keys].map(String));
+
+/**
+ * Checked and current are separate, as in the design: react-aria's selection (checkboxes, Space,
+ * Shift+arrows, Ctrl/Cmd+A) is the set of checked items; the current item follows focus (arrows,
+ * a click) and is `?sel=`. With nothing checked a click makes a row current; once something is checked,
+ * a click on a row checks or unchecks it (react-aria's "toggle" behaviour). Enter and double-click open.
+ */
+export function useCurrentFollowsFocus({ onCurrent, onOpen }: Pick<DocumentListProps, 'onCurrent' | 'onOpen'>) {
+  const lastKey = useRef('');
+  // Only focus the user moved (a key or pointer in the list) makes a row current; focus put back
+  // after a dialog, or tabbing in, does not.
+  const userMove = useRef(false);
+  const moved = (key: string) => {
+    lastKey.current = key;
+    userMove.current = true;
+    setTimeout(() => (userMove.current = false));
+  };
+  const rowKey = (target: EventTarget) => (target as HTMLElement).closest<HTMLElement>('[role=row][data-key]')?.dataset.key;
+  return {
+    wrapperProps: {
+      onKeyDownCapture: (e: { key: string }) => moved(e.key),
+      onPointerDownCapture: () => moved(''),
+      onFocus: (e: FocusEvent) => {
+        // The row itself or one of its cells; not a button or checkbox inside it.
+        const el = e.target as HTMLElement;
+        const key = userMove.current && el.matches('[role=row], [role=gridcell], [role=rowheader]') ? rowKey(el) : undefined;
+        if (key) onCurrent(key);
+      },
+      onDoubleClick: (e: MouseEvent) => {
+        const key = !(e.target as HTMLElement).closest('button, label, input') && rowKey(e.target);
+        if (key) onOpen(key);
+      },
+    },
+    onAction: (key: Key) => (lastKey.current === 'Enter' ? onOpen(String(key)) : onCurrent(String(key))),
+  };
+}
+
+export function DocumentTable({ docs, currentId, onCurrent, checked, onCheck, onOpen }: DocumentListProps) {
   const t = useT();
   const { language } = useLanguage();
+  const { wrapperProps, onAction } = useCurrentFollowsFocus({ onCurrent, onOpen });
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" {...wrapperProps}>
       <Table
         aria-label={t('documentsHeading')}
         className="doc-table"
-        selectionMode="single"
-        selectionBehavior="replace"
-        selectedKeys={selectedId ? [selectedId] : []}
-        onSelectionChange={(keys) => onSelect(selectedOf(keys))}
-        onRowAction={(key) => onOpen(String(key))}
+        selectionMode="multiple"
+        selectionBehavior="toggle"
+        selectedKeys={checked}
+        onSelectionChange={(keys) => onCheck(checkedOf(keys, docs))}
+        onRowAction={onAction}
       >
         <TableHeader>
+          <Column className="check-col"><Checkbox slot="selection" className="check"><CheckBox /></Checkbox></Column>
           <Column>{t('colType')}</Column>
           <Column isRowHeader>{t('colName')}</Column>
           <Column>{t('colModified')}</Column>
           <Column>{t('colVersion')}</Column>
           <Column className="num">{t('colSize')}</Column>
+          <Column className="actions-col"><span className="visually-hidden">{t('colActions')}</span></Column>
         </TableHeader>
-        {/* Rows are cached per item object; the language changes their text without changing the items. */}
-        <TableBody items={docs} dependencies={[language]}>
+        {/* Rows are cached per item object; the language and the current item change them without changing the items. */}
+        <TableBody items={docs} dependencies={[language, currentId]}>
           {(d) => (
-            <Row id={d.id} textValue={d.name} className="doc-row">
+            <Row
+              id={d.id}
+              textValue={d.name}
+              className="doc-row"
+              data-current={d.id === currentId || undefined}
+              // react-aria drops aria-current from its props (the table is not virtualized, so a <tr>); aria-selected means checked.
+              render={(props) => <tr {...(props as ComponentProps<'tr'>)} aria-current={d.id === currentId || undefined} />}
+            >
+              <Cell><Checkbox slot="selection" className="check"><CheckBox /></Checkbox></Cell>
               <Cell><FileChip node={d} /></Cell>
               <Cell>
                 <span className="doc-name">
                   <span className="doc-name-text">{d.name}</span>
-                  {d.isLocked && <LockBadge />}
+                  {d.isLocked && <LockBadge node={d} />}
                 </span>
                 {d.title && <span className="doc-sub">{d.title}</span>}
               </Cell>
@@ -58,10 +114,25 @@ export function DocumentTable({ docs, selectedId, onSelect, onOpen }: DocumentLi
               </Cell>
               <Cell><span className="mono">{d.versionLabel}</span></Cell>
               <Cell className="num">{formatSize(d.sizeInBytes, language)}</Cell>
+              <Cell><RowActions node={d} /></Cell>
             </Row>
           )}
         </TableBody>
       </Table>
     </div>
+  );
+}
+
+/** The drawn box of a react-aria Checkbox (its input is visually hidden); checked and indeterminate come from data attributes. */
+export function CheckBox() {
+  return (
+    <span className="check-box" aria-hidden="true">
+      <svg className="check-mark" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M5 12.5l4.5 4.5L19 7.5" />
+      </svg>
+      <svg className="check-dash" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round">
+        <path d="M6 12h12" />
+      </svg>
+    </span>
   );
 }

@@ -14,7 +14,8 @@ export function useRevealSelected(selectedId: string | null, loaded: boolean) {
     // react-aria renders the rows of a collection a moment after the data: look for a few frames.
     let frames = 0;
     let id = requestAnimationFrame(function look() {
-      const row = document.querySelector('main [role="row"][aria-selected="true"]');
+      // Browse marks the current row with data-current (aria-selected there means checked); search with aria-selected.
+      const row = document.querySelector('main [role="row"][data-current]') ?? document.querySelector('main [role="row"][aria-selected="true"]');
       if (row) {
         done.current = key;
         row.scrollIntoView({ block: 'nearest' });

@@ -28,6 +28,12 @@ export interface MockNode {
   description?: string;
   version?: string;
   locked?: boolean;
+  /** Owner of the lock (default carl, i.e. someone else than the signed-in user). */
+  lockOwner?: string;
+  /** Default WRITE_LOCK. */
+  lockType?: 'WRITE_LOCK' | 'READ_ONLY_LOCK';
+  /** allowableOperations for every user; default see `defaultOps`. */
+  ops?: string[];
   modifiedAt?: string;
   modifiedBy?: string;
   /** Username of the creator (default admin); see CREATORS. */
@@ -131,7 +137,13 @@ for (const { id, guid } of MANY_SITES) {
 export const USERS: Record<string, { displayName: string; member: string[] }> = {
   admin: { displayName: 'Administrator', member: ['demo', 'other', 's15', 's18'] },
   bob: { displayName: 'Bob Builder', member: ['other'] },
+  /** A consumer in the demo site: may read, never change. */
+  rita: { displayName: 'Rita Reader', member: ['demo'] },
 };
+
+/** Like the real repository for a site manager (admin) and a consumer (everyone else): documents never list `create`. */
+const defaultOps = (node: MockNode, user: string) =>
+  user !== 'admin' ? [] : node.isFolder ? ['delete', 'update', 'create', 'updatePermissions'] : ['delete', 'update', 'updatePermissions'];
 
 export interface MockState {
   expired: boolean;
@@ -149,7 +161,129 @@ export interface MockState {
   localised?: boolean;
   /** Nodes that exist only in this test (leaf nodes under the folders of NODES). */
   extraNodes?: MockNode[];
+  /** allowableOperations per node id, over `MockNode.ops` and the default; a test may change it while running. */
+  ops?: Record<string, string[]>;
+  /**
+   * Filled by the mock: the repository's nodes as they are now (copies of NODES and extraNodes,
+   * changed by create, rename, delete and restore). A test may change them, e.g. lock one.
+   */
+  nodes?: MockNode[];
+  /** Filled by the mock: deleted nodes (with everything below them) by id. */
+  trash?: Map<string, MockNode[]>;
+  /** Filled by the mock: the method, path and body of each write request (for an upload: its form fields as JSON, `filedata` the file name). */
+  writes?: { method: string; path: string; body: string | null }[];
+  /** Uploads are answered only after this promise resolves (to see them running, cancel them, check the limit). */
+  uploadHold?: Promise<void>;
+  /** Uploads by file name answered with this HTTP status, or a dropped connection, instead of being stored. */
+  uploadFailures?: Record<string, number | 'drop'>;
+  /**
+   * Filled by the mock on first use: the version history of each document, newest first. A document's
+   * `version` gives its initial history (see `initialHistory`); one without `version` was never versioned.
+   */
+  versions?: Map<string, MockVersion[]>;
+  /** Filled by the mock: zip downloads by id. */
+  downloads?: Map<string, MockDownload>;
+  /** Polls a zip stays IN_PROGRESS before it ends (default 2). */
+  zipSteps?: number;
+  /** How a zip ends (default DONE). */
+  zipOutcome?: 'DONE' | 'MAX_CONTENT_SIZE_EXCEEDED' | 'CANCELLED';
+  /** The next this many requests for the pdf rendition's content answer 404, as while the repository re-creates it. */
+  renditionFailures?: number;
+  /** Comments by node id, newest first (default COMMENTS); the mock updates it. */
+  comments?: Record<string, MockComment[]>;
 }
+
+export interface MockComment {
+  id: string;
+  /** Stored as sent, HTML included. */
+  content: string;
+  /** Username of the author. */
+  author: string;
+  createdAt?: string;
+  edited?: boolean;
+  /** For every user; default: the author only. */
+  canEdit?: boolean;
+  canDelete?: boolean;
+}
+
+/** report.pdf has two comments: HTML from another client by carl, plain text by admin. */
+export const COMMENTS = (): Record<string, MockComment[]> => ({
+  report: [
+    { id: 'c2', content: 'Please check the figures.\nThanks', author: 'admin', createdAt: '2024-03-06T10:00:00.000+0000' },
+    { id: 'c1', content: '<p>Looks <b>good</b> &amp; ready</p><p><img src=x onerror="window.pwned=1">done</p>', author: 'carl', createdAt: '2024-03-05T15:00:00.000+0000' },
+  ],
+});
+
+export interface MockDownload {
+  id: string;
+  owner: string;
+  nodeIds: string[];
+  /** File names in the zip, folders as `name/…`. */
+  entries: string[];
+  totalBytes: number;
+  polls: number;
+  status: 'PENDING' | 'IN_PROGRESS' | 'DONE' | 'CANCELLED' | 'MAX_CONTENT_SIZE_EXCEEDED';
+}
+
+export interface MockVersion {
+  label: string;
+  name: string;
+  comment?: string;
+  major: boolean;
+  size: number;
+  modifiedAt: string;
+  modifier: string;
+  /** Uploaded bytes; absent for the initial history (its content is then a line of text). */
+  content?: Buffer;
+}
+
+/**
+ * The history a document's label implies, newest first: each major number down to 1 with minors .2 to .0,
+ * e.g. 1.2 → 1.2, 1.1, 1.0 and 5.0 → 13 versions. Majors after 1.0 carry the comment "Release <label>";
+ * versions are a day apart, ending at the document's modification.
+ */
+export function initialHistory(node: MockNode): MockVersion[] {
+  if (!node.version) return [];
+  const [major, minor] = node.version.split('.').map(Number);
+  const labels: string[] = [];
+  for (let a = major; a >= 1; a--) for (let b = a === major ? minor : 2; b >= 0; b--) labels.push(`${a}.${b}`);
+  const last = Date.parse((node.modifiedAt ?? '2024-01-02T00:00:00.000+0000').replace('+0000', 'Z'));
+  return labels.map((label, i) => ({
+    label, name: node.name, major: label.endsWith('.0'), size: node.size ?? 0, modifier: node.modifier ?? 'admin',
+    modifiedAt: new Date(last - i * 86_400_000).toISOString().replace('Z', '+0000'),
+    ...(label.endsWith('.0') && label !== '1.0' && { comment: `Release ${label}` }),
+  }));
+}
+
+/** The mock's history of `node` (created from its label on first use). */
+export function historyOf(state: MockState, node: MockNode): MockVersion[] {
+  const all = (state.versions ??= new Map());
+  if (!all.has(node.id)) all.set(node.id, initialHistory(node));
+  return all.get(node.id)!;
+}
+
+/** Adds a version on top of the history and makes it the document's current state. */
+function addVersion(state: MockState, node: MockNode, user: string, { major, comment, size, content, name = node.name }: {
+  major: boolean; comment?: string; size: number; content?: Buffer; name?: string;
+}): MockVersion {
+  const history = historyOf(state, node);
+  const [a, b] = (node.version ?? '1.0').split('.').map(Number);
+  const version: MockVersion = {
+    label: major ? `${a + 1}.0` : `${a}.${b + 1}`, name, major, size, content, modifier: user,
+    modifiedAt: new Date().toISOString().replace('Z', '+0000'), ...(comment && { comment }),
+  };
+  history.unshift(version);
+  Object.assign(node, { version: version.label, size, name, modifier: user, modifiedBy: undefined, modifiedAt: version.modifiedAt });
+  return version;
+}
+
+const toApiVersion = (v: MockVersion, mime?: string) => ({
+  id: v.label, name: v.name, nodeType: 'cm:content', isFolder: false, isFile: true, modifiedAt: v.modifiedAt,
+  modifiedByUser: { id: v.modifier, displayName: CREATORS[v.modifier] ?? USERS[v.modifier]?.displayName ?? v.modifier },
+  ...(v.comment && { versionComment: v.comment }),
+  content: { mimeType: mime ?? 'application/octet-stream', sizeInBytes: v.size },
+  properties: { 'cm:versionLabel': v.label, 'cm:versionType': v.major ? 'MAJOR' : 'MINOR' },
+});
 
 /** Like a real repository: the whole file with `Accept-Ranges`, or the requested byte range. */
 export function fulfillPdf(route: Route, body: Buffer) {
@@ -167,8 +301,11 @@ export function fulfillPdf(route: Route, body: Buffer) {
   });
 }
 
-/** `favourites` is only passed when the request asked for `isFavorite`. */
-function toApiNode(node: MockNode, favourites?: string[], nodes: MockNode[] = NODES) {
+/**
+ * `favourites` is only passed when the request asked for `isFavorite`; `ops` only when it asked for
+ * `allowableOperations`; like the real API, `path` only comes when the request asked for it.
+ */
+function toApiNode(node: MockNode, favourites?: string[], nodes: MockNode[] = NODES, ops?: string[], withPath = true) {
   const creator = node.creator ?? 'admin';
   const path: { id: string; name: string }[] = [];
   for (let p = nodes.find((n) => n.id === node.parentId); p; p = nodes.find((n) => n.id === p!.parentId)) {
@@ -177,23 +314,29 @@ function toApiNode(node: MockNode, favourites?: string[], nodes: MockNode[] = NO
   return {
     id: node.id,
     name: node.name,
+    parentId: node.parentId,
     nodeType: node.isFolder ? 'cm:folder' : 'cm:content',
     isFolder: node.isFolder,
     isFile: !node.isFolder,
     createdAt: '2024-01-01T00:00:00.000+0000',
     modifiedAt: node.modifiedAt ?? '2024-01-02T00:00:00.000+0000',
     createdByUser: { id: creator, displayName: CREATORS[creator] ?? creator },
-    modifiedByUser: { id: node.modifier ?? 'admin', displayName: node.modifiedBy ?? CREATORS[node.modifier ?? 'admin'] },
+    modifiedByUser: { id: node.modifier ?? 'admin', displayName: node.modifiedBy ?? CREATORS[node.modifier ?? 'admin'] ?? USERS[node.modifier!]?.displayName },
     ...(node.mime ? { content: { mimeType: node.mime, sizeInBytes: node.size ?? 0 } } : {}),
     isLocked: node.locked ?? false,
     ...(favourites ? { isFavorite: favourites.includes(node.id) } : {}),
+    // Like the real API: left out when empty.
+    ...(ops?.length ? { allowableOperations: ops } : {}),
     properties: {
+      ...(node.locked
+        ? { 'cm:lockOwner': { id: node.lockOwner ?? 'carl', displayName: CREATORS[node.lockOwner ?? 'carl'] ?? node.lockOwner }, 'cm:lockType': node.lockType ?? 'WRITE_LOCK' }
+        : {}),
       ...(node.title ? { 'cm:title': node.title } : {}),
       ...(node.description ? { 'cm:description': node.description } : {}),
       ...(node.version ? { 'cm:versionLabel': node.version } : {}),
     },
-    aspectNames: [],
-    path: { elements: path },
+    aspectNames: node.version ? ['cm:versionable'] : [],
+    ...(withPath && { path: { elements: path } }),
   };
 }
 
@@ -206,7 +349,10 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
   // pdf renditions: minutes.docx is created on request and ready on the second poll after it;
   // budget.xlsx cannot have one (404, as for a video); the rest do not exist yet.
   const renditionChecks: Record<string, number> = {};
-  const allNodes = [...NODES, ...(state.extraNodes ?? [])];
+  // Copies: tests change them (rename, lock), and NODES is shared by all tests.
+  const allNodes = (state.nodes = [...NODES, ...(state.extraNodes ?? [])].map((n) => ({ ...n })));
+  const trash = (state.trash = new Map());
+  const writes = (state.writes = []);
   await page.route(
     (url) => url.pathname.startsWith('/alfresco/'),
     (route) => {
@@ -221,6 +367,16 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
         return route.fulfill(json({ entry: { id: 'TICKET_test', userId } }, 201));
       }
       const user = state.user ?? 'admin';
+      const opsOf = (n: MockNode) => state.ops?.[n.id] ?? n.ops ?? defaultOps(n, user);
+      // `include` as the client sends it: comma-separated in the query.
+      const asked = (field: string) => (url.searchParams.get('include') ?? '').split(',').includes(field);
+      const opsIfAsked = (n: MockNode) => (asked('allowableOperations') ? opsOf(n) : undefined);
+      const zip = downloadResponse(route, state, user);
+      if (zip) return zip;
+      const comment = commentResponse(route, state, user, opsOf);
+      if (comment) return comment;
+      const write = writeResponse(route, state, user, opsOf, opsIfAsked);
+      if (write) return write;
       if (pathname.endsWith('/tickets/-me-')) {
         return route.fulfill(method === 'DELETE' ? { status: 204 } : json({ entry: { id: 'TICKET_test' } }));
       }
@@ -248,6 +404,12 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
         const max = Number(url.searchParams.get('maxItems') ?? 100);
         return paged(all.slice(skip, skip + max), skip, all.length, max);
       };
+      if (pathname.endsWith('/people/-me-/sites')) {
+        // Like the real API (ACS 26.1): memberships with the role; no `where` on the role.
+        if (url.searchParams.get('where')) return route.fulfill(json({ error: { statusCode: 400, briefSummary: 'mock: no where on memberships' } }, 400));
+        const mine = repository.filter((x) => role(x.id)).sort((a, b) => a.title.localeCompare(b.title));
+        return route.fulfill(slice(mine.map((x) => ({ id: x.id, guid: x.guid, role: role(x.id), site: toApiSite(x) }))));
+      }
       if (pathname.endsWith('/sites') || pathname.endsWith('/queries/sites')) {
         const [field, dir] = (url.searchParams.get('orderBy') ?? 'title ASC').split(' ');
         if (!['id', 'title', 'description'].includes(field) || !['ASC', 'DESC', undefined].includes(dir)) {
@@ -312,14 +474,51 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
           ? route.fulfill({ status: 200, contentType: 'image/png', body: PNG })
           : route.fulfill(json({ error: { statusCode: 404 } }, 404));
       }
-      // The report's content is the 3-page fixture, the photo's the fixture image.
+      const versionList = pathname.match(/\/nodes\/([^/]+)\/versions$/);
+      if (versionList) {
+        const doc = allNodes.find((n) => n.id === versionList[1]);
+        if (!doc) return route.fulfill(json({ error: { statusCode: 404 } }, 404));
+        if (!(url.searchParams.get('include') ?? '').split(',').includes('properties')) {
+          return route.fulfill(json({ error: { statusCode: 400, briefSummary: 'mock: the client needs include=properties' } }, 400));
+        }
+        return route.fulfill(slice(historyOf(state, doc).map((v) => toApiVersion(v, doc.mime))));
+      }
+      const versionContent = pathname.match(/\/nodes\/([^/]+)\/versions\/([^/]+)\/content$/);
+      if (versionContent) {
+        const doc = allNodes.find((n) => n.id === versionContent[1]);
+        const version = doc && historyOf(state, doc).find((v) => v.label === versionContent[2]);
+        if (!version) return route.fulfill(json({ error: { statusCode: 404 } }, 404));
+        return route.fulfill({
+          status: 200,
+          contentType: doc.mime ?? 'application/octet-stream',
+          headers: { 'Content-Disposition': `attachment; filename="${version.name}"` },
+          body: version.content ?? `Content of ${version.name} ${version.label}`,
+        });
+      }
+      // The report's content is the 3-page fixture, the photo's the fixture image; uploaded content is served as sent.
       const content = pathname.match(/\/nodes\/([^/]+)\/content$/);
       if (content) {
+        const doc = allNodes.find((n) => n.id === content[1]);
+        const latest = doc && historyOf(state, doc)[0]?.content;
+        // As an attachment, like the real API: the browser saves it under the document's name.
+        if (doc && !doc.isFolder && url.searchParams.get('attachment') === 'true') {
+          return route.fulfill({
+            status: 200,
+            contentType: doc.mime ?? 'application/octet-stream',
+            headers: { 'Content-Disposition': `attachment; filename="${doc.name}"` },
+            body: latest ?? Buffer.from(`${doc.name}\n`),
+          });
+        }
+        if (latest) return doc.mime === 'application/pdf' ? fulfillPdf(route, latest) : route.fulfill({ status: 200, contentType: doc.mime, body: latest });
         if (content[1] === 'report') return fulfillPdf(route, state.pdf ?? PDF_FIXTURE);
         if (content[1] === 'photo') return route.fulfill({ status: 200, contentType: 'image/png', body: PNG_FIXTURE });
         return route.fulfill(json({ error: { statusCode: 404 } }, 404));
       }
       if (pathname.endsWith('/nodes/minutes/renditions/pdf/content')) {
+        if (state.renditionFailures) {
+          state.renditionFailures--;
+          return route.fulfill(json({ error: { statusCode: 404 } }, 404));
+        }
         return fulfillPdf(route, state.pdf ?? PDF_FIXTURE);
       }
       const renditionCreate = pathname.match(/\/nodes\/([^/]+)\/renditions$/);
@@ -350,25 +549,418 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
         );
         const skip = Number(url.searchParams.get('skipCount') ?? 0);
         const max = Number(url.searchParams.get('maxItems') ?? 100);
-        return route.fulfill(paged(listed.slice(skip, skip + max).map((n) => toApiNode(n, undefined, allNodes)), skip, listed.length, max));
+        return route.fulfill(paged(listed.slice(skip, skip + max).map((n) => toApiNode(n, undefined, allNodes, opsIfAsked(n), asked('path'))), skip, listed.length, max));
       }
       const node = pathname.match(/\/nodes\/([^/]+)$/);
+      const relative = url.searchParams.get('relativePath');
+      if (node && relative && node[1] !== '-root-') {
+        // A child by name, in any letter case, as the repository compares names.
+        const child = allNodes.find((n) => n.parentId === node[1] && n.name.toLowerCase() === relative.toLowerCase());
+        return route.fulfill(child ? json({ entry: toApiNode(child, undefined, allNodes, opsIfAsked(child), asked('path')) }) : json({ error: { statusCode: 404 } }, 404));
+      }
       if (node) {
-        const relative = url.searchParams.get('relativePath');
         const siteId = relative?.match(/^\/Sites\/([^/]+)\/documentLibrary$/)?.[1];
         const found =
           node[1] === '-root-'
             ? NODES.find((n) => n.name === 'documentLibrary' && NODES.find((s) => s.id === n.parentId)?.name === siteId)
             : allNodes.find((n) => n.id === node[1]);
-        return route.fulfill(found ? json({ entry: toApiNode(found, favourites, allNodes) }) : json({ error: { statusCode: 404 } }, 404));
+        return route.fulfill(found ? json({ entry: toApiNode(found, favourites, allNodes, opsIfAsked(found), asked('path')) }) : json({ error: { statusCode: 404 } }, 404));
       }
       if (pathname === `${API.replace('/public', '/public/search')}/versions/1/search` && method === 'POST') {
-        const { status, body } = searchResponse(route.request().postDataJSON(), allNodes, user);
+        const { status, body } = searchResponse(route.request().postDataJSON(), allNodes, user, opsOf);
         return route.fulfill(json(body, status));
       }
       return route.fulfill(json({ error: { statusCode: 404 } }, 404));
     },
   );
+}
+
+// ---- Comments, as the real API (ACS 26.1) answers. ----
+
+/** The answer to a comments request (list, add, edit, delete), or null. */
+function commentResponse(route: Route, state: MockState, user: string, opsOf: (n: MockNode) => string[]) {
+  const request = route.request();
+  const method = request.method();
+  const url = new URL(request.url());
+  const match = url.pathname.match(/\/nodes\/([^/]+)\/comments(?:\/([^/]+))?$/);
+  if (!match) return null;
+  const [, nodeId, commentId] = match;
+  if (method !== 'GET') state.writes!.push({ method, path: url.pathname, body: request.postData() });
+  const node = state.nodes!.find((n) => n.id === nodeId);
+  if (!node) return route.fulfill(apiError(404, `11020340 The entity with id: ${nodeId} was not found`));
+  const all = ((state.comments ??= COMMENTS())[nodeId] ??= []);
+  const mayEdit = (c: MockComment) => c.canEdit ?? c.author === user;
+  const mayDelete = (c: MockComment) => c.canDelete ?? c.author === user;
+  const person = (id: string) => ({ id, displayName: USERS[id]?.displayName ?? CREATORS[id] ?? id });
+  const toApi = (c: MockComment) => ({
+    id: c.id, title: '', content: c.content, createdBy: person(c.author), createdAt: c.createdAt ?? '2024-06-01T12:00:00.000+0000',
+    edited: !!c.edited, modifiedBy: person(c.author), modifiedAt: c.createdAt ?? '2024-06-01T12:00:00.000+0000',
+    canEdit: mayEdit(c), canDelete: mayDelete(c),
+  });
+  const content = () => (request.postDataJSON() as { content?: unknown } | null)?.content;
+  if (!commentId && method === 'GET') {
+    const skip = Number(url.searchParams.get('skipCount') ?? 0);
+    const max = Number(url.searchParams.get('maxItems') ?? 100);
+    const page = all.slice(skip, skip + max);
+    return route.fulfill(json({
+      list: {
+        pagination: { count: page.length, hasMoreItems: skip + page.length < all.length, totalItems: all.length, skipCount: skip, maxItems: max },
+        entries: page.map((c) => ({ entry: toApi(c) })),
+      },
+    }));
+  }
+  if (!commentId && method === 'POST') {
+    // A consumer is refused; the real API asks for more than read permission.
+    if (!opsOf(node).includes('update')) return route.fulfill(apiError(403, '11020341 Permission was denied'));
+    const text = content();
+    if (typeof text !== 'string' || text === '') return route.fulfill(apiError(400, '11020000 Comment content is required'));
+    const c: MockComment = { id: `cm-${Date.now()}-${all.length}`, content: text, author: user, createdAt: new Date().toISOString().replace('Z', '+0000') };
+    all.unshift(c);
+    return route.fulfill(json({ entry: toApi(c) }, 201));
+  }
+  const c = all.find((x) => x.id === commentId);
+  if (!c) return route.fulfill(apiError(404, `11020340 The entity with id: ${commentId} was not found`));
+  if (method === 'PUT') {
+    if (!mayEdit(c)) return route.fulfill(apiError(403, '11020341 Permission was denied'));
+    const text = content();
+    if (typeof text !== 'string' || text === '') return route.fulfill(apiError(400, '11020000 Comment content is required'));
+    Object.assign(c, { content: text, edited: true });
+    return route.fulfill(json({ entry: toApi(c) }));
+  }
+  if (method === 'DELETE') {
+    if (!mayDelete(c)) return route.fulfill(apiError(403, '11020341 Permission was denied'));
+    all.splice(all.indexOf(c), 1);
+    return route.fulfill({ status: 204 });
+  }
+  return route.fulfill(apiError(405, 'mock: method not allowed'));
+}
+
+// ---- Zip downloads, as the real API (ACS 26.1) answers. ----
+
+/** The answer to a downloads request (create, status, cancel, the zip's content), or null. */
+function downloadResponse(route: Route, state: MockState, user: string) {
+  const request = route.request();
+  const method = request.method();
+  const { pathname } = new URL(request.url());
+  const downloads = (state.downloads ??= new Map());
+  const nodes = state.nodes!;
+  if (pathname.endsWith('/downloads') && method === 'POST') {
+    state.writes!.push({ method, path: pathname, body: request.postData() });
+    const { nodeIds = [] } = request.postDataJSON() as { nodeIds?: string[] };
+    if (nodeIds.length === 0) return route.fulfill(apiError(400, '11020000 Cannot create an archive with 0 entries.'));
+    if (new Set(nodeIds).size < nodeIds.length) return route.fulfill(apiError(400, '11020000 Cannot specify the same nodeId twice'));
+    const missing = nodeIds.find((id) => !nodes.some((n) => n.id === id));
+    if (missing) return route.fulfill(apiError(404, `11020340 The entity with id: ${missing} was not found`));
+    const files: { path: string; size: number }[] = [];
+    const add = (n: MockNode, prefix: string) => {
+      if (!n.isFolder) return void files.push({ path: prefix + n.name, size: n.size ?? 1000 });
+      files.push({ path: `${prefix}${n.name}/`, size: 0 });
+      for (const c of nodes.filter((x) => x.parentId === n.id)) add(c, `${prefix}${n.name}/`);
+    };
+    for (const id of nodeIds) add(nodes.find((n) => n.id === id)!, '');
+    const d: MockDownload = {
+      id: `zip-${downloads.size + 1}`, owner: user, nodeIds, polls: 0, status: 'PENDING',
+      entries: files.map((f) => f.path), totalBytes: files.reduce((sum, f) => sum + f.size, 0),
+    };
+    downloads.set(d.id, d);
+    return route.fulfill(json({ entry: { id: d.id, status: 'PENDING', filesAdded: 0, totalFiles: 0, bytesAdded: 0, totalBytes: 0 } }, 202));
+  }
+  const one = pathname.match(/\/downloads\/([^/]+)$/);
+  const content = pathname.match(/\/nodes\/(zip-[^/]+)\/content$/);
+  if (!one && !content) return null;
+  const d = downloads.get((one ?? content)![1]);
+  if (!d) return route.fulfill(apiError(404, '11020340 The entity was not found'));
+  if (d.owner !== user) return route.fulfill(apiError(403, '11020341 Permission was denied'));
+  if (content) {
+    if (d.status !== 'DONE') return route.fulfill(apiError(404, '11020340 The entity was not found'));
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/zip',
+      headers: { 'Content-Disposition': 'attachment; filename="archive.zip"' },
+      body: Buffer.from(`PK mock zip\n${d.entries.join('\n')}\n`),
+    });
+  }
+  if (method === 'DELETE') {
+    state.writes!.push({ method, path: pathname, body: null });
+    if (d.status !== 'DONE') d.status = 'CANCELLED';
+    return route.fulfill({ status: 202 });
+  }
+  if (method !== 'GET') return null;
+  // Each status request is one step further: IN_PROGRESS for `zipSteps` polls, then the outcome.
+  const steps = state.zipSteps ?? 2;
+  if (d.status === 'PENDING' || d.status === 'IN_PROGRESS') {
+    d.polls++;
+    d.status = d.polls > steps ? state.zipOutcome ?? 'DONE' : 'IN_PROGRESS';
+  }
+  const files = d.entries.filter((e) => !e.endsWith('/')).length;
+  const share = d.status === 'DONE' ? 1 : Math.min(1, (d.polls - 1) / Math.max(1, steps));
+  return route.fulfill(json({
+    entry: {
+      id: d.id, status: d.status, totalFiles: files, totalBytes: d.totalBytes,
+      filesAdded: Math.round(files * share), bytesAdded: Math.round(d.totalBytes * share),
+    },
+  }));
+}
+
+// ---- Writes: create folder, rename, delete to the trashcan, restore. As the real API (ACS 26.1) answers. ----
+
+const apiError = (statusCode: number, briefSummary: string) => json({ error: { statusCode, briefSummary } }, statusCode);
+
+/** The cm:name constraint: 400 without a name, 422 for the refused characters or a dot or space at the end. */
+function nameRefusal(name: unknown) {
+  if (typeof name !== 'string' || name === '') return apiError(400, '11020334 Node name is expected');
+  if (/["*\\<>?/:|]/.test(name) || /[. ]$/.test(name)) {
+    return apiError(422, `11021325 Found 1 integrity violations:\nInvalid property value: \n   Name: ${name}\n   Constraint: Value '${name}' is not valid as a file name.`);
+  }
+  return null;
+}
+
+/** The answer to a write request, or null when the request is not one. */
+function writeResponse(
+  route: Route,
+  state: MockState,
+  user: string,
+  opsOf: (n: MockNode) => string[],
+  opsIfAsked: (n: MockNode) => string[] | undefined,
+) {
+  const request = route.request();
+  const method = request.method();
+  if (method === 'GET') return null;
+  const url = new URL(request.url());
+  const nodes = state.nodes!;
+  const find = (id: string) => nodes.find((n) => n.id === id);
+  const below = (id: string): MockNode[] => nodes.filter((n) => n.parentId === id).flatMap((n) => [n, ...below(n.id)]);
+  const sibling = (parentId: string | null, name: string, except?: string) =>
+    nodes.some((n) => n.parentId === parentId && n.id !== except && n.name.toLowerCase() === name.toLowerCase());
+  // A lock refuses everyone but the owner of a write lock; folders cannot be locked over REST.
+  const lockedFor = (n: MockNode) => !!n.locked && !((n.lockType ?? 'WRITE_LOCK') === 'WRITE_LOCK' && (n.lockOwner ?? 'carl') === user);
+  const locked = (n: MockNode) => apiError(409, `11021356 Cannot perform operation since the node (id:${n.id}) is locked.`);
+  const notFound = (id: string) => apiError(404, `11020340 The entity with id: ${id} was not found`);
+  const forbidden = () => apiError(403, '11020341 Permission was denied');
+  const pathAsked = (url.searchParams.get('include') ?? '').split(',').includes('path');
+  const entry = (n: MockNode, status = 200) => json({ entry: toApiNode(n, undefined, nodes, opsIfAsked(n), pathAsked) }, status);
+  const log = (path: string) => state.writes!.push({ method, path, body: request.postData() });
+
+  const create = url.pathname.match(/\/nodes\/([^/]+)\/children$/);
+  const form = create && method === 'POST' ? multipart(request) : null;
+  if (create && form) {
+    log(url.pathname + url.search);
+    state.writes!.at(-1)!.body = JSON.stringify({ ...form.fields, filedata: form.file?.filename });
+    return uploadResponse(route, state, create[1], form, { find, sibling, lockedFor, locked, notFound, forbidden, entry, opsOf }).catch(() => {
+      // The page aborted the request (cancelled upload): nothing to answer.
+    });
+  }
+  if (create && method === 'POST') {
+    log(url.pathname);
+    const parent = find(create[1]);
+    if (!parent) return route.fulfill(notFound(create[1]));
+    const body = request.postDataJSON() as { name?: unknown; nodeType?: string; properties?: Record<string, string> };
+    if (body.nodeType !== 'cm:folder') return route.fulfill(apiError(400, 'mock: only folders are created'));
+    if (!opsOf(parent).includes('create')) return route.fulfill(forbidden());
+    const refusal = nameRefusal(body.name);
+    if (refusal) return route.fulfill(refusal);
+    const name = body.name as string;
+    if (sibling(parent.id, name)) return route.fulfill(apiError(409, `11020335 Duplicate child name not allowed: ${name}`));
+    const extra = Object.keys(body).filter((k) => !['name', 'nodeType', 'properties'].includes(k));
+    if (extra.length) return route.fulfill(apiError(400, `mock: unexpected ${extra}`));
+    const folder: MockNode = {
+      id: `new-${nodes.length}-${Date.now()}`, name, parentId: parent.id, isFolder: true,
+      title: body.properties?.['cm:title'], description: body.properties?.['cm:description'], creator: user, modifier: user,
+    };
+    nodes.push(folder);
+    return route.fulfill(entry(folder, 201));
+  }
+  const one = url.pathname.match(/\/nodes\/([^/]+)$/);
+  if (one && method === 'PUT') {
+    log(url.pathname);
+    const node = find(one[1]);
+    if (!node) return route.fulfill(notFound(one[1]));
+    const body = request.postDataJSON() as { name?: unknown; aspectNames?: string[] };
+    if (body.aspectNames) {
+      // Making a document versionable: its current content becomes version 1.0.
+      if (Object.keys(body).length > 1 || !body.aspectNames.includes('cm:versionable')) return route.fulfill(apiError(400, 'mock: only cm:versionable is added'));
+      if (!opsOf(node).includes('update')) return route.fulfill(forbidden());
+      if (lockedFor(node)) return route.fulfill(locked(node));
+      if (!node.version) {
+        node.version = '1.0';
+        state.versions?.delete(node.id);
+      }
+      return route.fulfill(entry(node));
+    }
+    if (Object.keys(body).some((k) => k !== 'name')) return route.fulfill(apiError(400, 'mock: only the name is changed'));
+    if (!opsOf(node).includes('update')) return route.fulfill(forbidden());
+    if (lockedFor(node)) return route.fulfill(locked(node));
+    const refusal = nameRefusal(body.name);
+    if (refusal) return route.fulfill(refusal);
+    const name = body.name as string;
+    if (sibling(node.parentId, name, node.id)) return route.fulfill(apiError(409, `11020339 Name already exists in target parent: ${name}`));
+    node.name = name;
+    return route.fulfill(entry(node));
+  }
+  if (one && method === 'DELETE') {
+    log(url.pathname + url.search);
+    if (url.searchParams.get('permanent') === 'true') return route.fulfill(apiError(400, 'mock: the client never deletes permanently'));
+    const node = find(one[1]);
+    if (!node) return route.fulfill(notFound(one[1]));
+    if (!opsOf(node).includes('delete')) return route.fulfill(forbidden());
+    const gone = [node, ...below(node.id)];
+    // Like the real API: a lock on anything inside a folder refuses its delete, naming that node.
+    const held = gone.find(lockedFor);
+    if (held) return route.fulfill(locked(held));
+    for (const n of gone) nodes.splice(nodes.indexOf(n), 1);
+    state.trash!.set(node.id, gone);
+    return route.fulfill({ status: 204 });
+  }
+  const revert = url.pathname.match(/\/nodes\/([^/]+)\/versions\/([^/]+)\/revert$/);
+  if (revert && method === 'POST') {
+    log(url.pathname);
+    const node = find(revert[1]);
+    if (!node) return route.fulfill(notFound(revert[1]));
+    if (!opsOf(node).includes('update')) return route.fulfill(apiError(403, '11021411 Access Denied.  You do not have the appropriate permissions to perform this operation.'));
+    if (lockedFor(node)) return route.fulfill(locked(node));
+    const old = historyOf(state, node).find((v) => v.label === revert[2]);
+    if (!old) return route.fulfill(apiError(404, `11021409 The version with label ${revert[2]} does not exist in the version store.`));
+    const body = request.postDataJSON() as { majorVersion?: boolean; comment?: string };
+    if (Object.keys(body).some((k) => k !== 'majorVersion' && k !== 'comment')) return route.fulfill(apiError(400, 'mock: unexpected revert field'));
+    // Like the real API: the old content and properties (the name too) on top, as minor unless asked for major.
+    const version = addVersion(state, node, user, { major: body.majorVersion === true, comment: body.comment, size: old.size, content: old.content, name: old.name });
+    return route.fulfill(json({ entry: toApiVersion(version, node.mime) }));
+  }
+  const filing = url.pathname.match(/\/nodes\/([^/]+)\/(copy|move)$/);
+  if (filing && method === 'POST') {
+    log(url.pathname);
+    // As ACS 26.1 answers (see copyNode/moveNode in src/core/api/nodes.ts).
+    const [, id, op] = filing;
+    const body = request.postDataJSON() as { targetParentId?: string };
+    if (Object.keys(body).some((k) => k !== 'targetParentId')) return route.fulfill(apiError(400, 'mock: only targetParentId is sent'));
+    const source = find(id);
+    if (!source) return route.fulfill(notFound(id));
+    const target = find(body.targetParentId ?? '');
+    if (!target) return route.fulfill(notFound(body.targetParentId ?? 'null'));
+    if (!target.isFolder) return route.fulfill(apiError(400, `11020439 Invalid type of target parent: ${target.id}`));
+    if (op === 'move') {
+      if (!opsOf(source).includes('delete')) return route.fulfill(forbidden());
+      if (lockedFor(source)) return route.fulfill(locked(source));
+      if (target.id === source.id || below(source.id).includes(target)) return route.fulfill(apiError(400, 'Node has been pasted into its own tree.'));
+      if (source.parentId === target.id) return route.fulfill(entry(source));
+    }
+    if (!opsOf(target).includes('create')) return route.fulfill(forbidden());
+    if (sibling(target.id, source.name)) return route.fulfill(apiError(409, '11020430 Name already exists in target parent: null'));
+    if (op === 'move') {
+      source.parentId = target.id;
+      return route.fulfill(entry(source));
+    }
+    const copies = new Map<string, string>();
+    const copied = [source, ...below(source.id)].map((n) => {
+      const copy = { ...n, id: `${n.id}-copy-${nodes.length}`, locked: false };
+      copies.set(n.id, copy.id);
+      return copy;
+    });
+    for (const c of copied) c.parentId = c === copied[0] ? target.id : copies.get(c.parentId!)!;
+    nodes.push(...copied);
+    return route.fulfill(entry(copied[0], 201));
+  }
+  const restore = url.pathname.match(/\/deleted-nodes\/([^/]+)\/restore$/);
+  if (restore && method === 'POST') {
+    log(url.pathname);
+    // The real API reads `{}` as a target without a node id.
+    if (request.postData()) return route.fulfill(apiError(400, 'Node id may not be null'));
+    const gone = state.trash!.get(restore[1]);
+    if (!gone) return route.fulfill(notFound(restore[1]));
+    const [node] = gone;
+    if (!find(node.parentId!)) return route.fulfill(apiError(404, '11020350 Invalid parent id null'));
+    if (sibling(node.parentId, node.name)) return route.fulfill(apiError(409, '11020349 Name already exists in target'));
+    nodes.push(...gone);
+    state.trash!.delete(restore[1]);
+    return route.fulfill(entry(node));
+  }
+  return null;
+}
+
+/** Fields and file of a multipart/form-data request body, or null when the body is not one. */
+function multipart(request: ReturnType<Route['request']>) {
+  const boundary = (request.headers()['content-type'] ?? '').match(/^multipart\/form-data; boundary=(.+)$/)?.[1];
+  if (!boundary) return null;
+  const body = request.postDataBuffer()?.toString('latin1') ?? '';
+  const fields: Record<string, string> = {};
+  let file: { filename: string; size: number; content: Buffer } | undefined;
+  const utf8 = (text: string) => Buffer.from(text, 'latin1').toString('utf8');
+  for (const part of body.split(`--${boundary}`).slice(1, -1)) {
+    const at = part.indexOf('\r\n\r\n');
+    const head = part.slice(0, at);
+    const value = part.slice(at + 4, -2);
+    const filename = head.match(/filename="([^"]*)"/)?.[1];
+    if (filename !== undefined) file = { filename: utf8(filename), size: value.length, content: Buffer.from(value, 'latin1') };
+    else fields[head.match(/name="([^"]*)"/)![1]] = utf8(value);
+  }
+  return { fields, file };
+}
+
+const MIME_BY_EXTENSION: Record<string, string> = { txt: 'text/plain', pdf: 'application/pdf', png: 'image/png', docx: DOCX };
+
+/**
+ * A multipart upload as ACS 26.1 answers it: a name taken in any letter case is 409 "<name> already
+ * exists." (also for a folder, even with `overwrite`); the `autoRename` form field picks "name-1.ext"
+ * (as a query parameter it is ignored); the `overwrite` form field adds a minor version, major with
+ * `majorVersion=true`; a new document starts at 1.0, or 0.1 with `majorVersion=false`.
+ */
+async function uploadResponse(
+  route: Route,
+  state: MockState,
+  folderId: string,
+  { fields, file }: NonNullable<ReturnType<typeof multipart>>,
+  w: {
+    find: (id: string) => MockNode | undefined;
+    sibling: (parentId: string | null, name: string) => boolean;
+    lockedFor: (n: MockNode) => boolean;
+    locked: (n: MockNode) => ReturnType<typeof json>;
+    notFound: (id: string) => ReturnType<typeof json>;
+    forbidden: () => ReturnType<typeof json>;
+    entry: (n: MockNode, status?: number) => ReturnType<typeof json>;
+    opsOf: (n: MockNode) => string[];
+  },
+) {
+  await state.uploadHold;
+  // Cancelled by the page while held: a real server never got the whole file.
+  if (route.request().failure()) return;
+  const nodes = state.nodes!;
+  const parent = w.find(folderId);
+  if (!parent) return route.fulfill(w.notFound(folderId));
+  if (!w.opsOf(parent).includes('create')) return route.fulfill(w.forbidden());
+  let name = fields.name ?? file?.filename ?? '';
+  const injected = state.uploadFailures?.[name];
+  if (injected === 'drop') return route.abort('connectionreset');
+  if (injected === 413) return route.fulfill({ status: 413, contentType: 'text/html', body: '<html><body><h1>413 Request Entity Too Large</h1></body></html>' });
+  if (injected === 507) return route.fulfill(apiError(507, '11020380 Content quota exceeded'));
+  if (injected) return route.fulfill(apiError(injected, `mock: injected ${injected}`));
+  if (!file) return route.fulfill(apiError(400, 'mock: no filedata'));
+  const refusal = nameRefusal(name);
+  if (refusal) return route.fulfill(refusal);
+  const existing = nodes.find((n) => n.parentId === folderId && n.name.toLowerCase() === name.toLowerCase());
+  // A document that was never versioned (no label) refuses `overwrite` like a new document's name.
+  if (existing && fields.overwrite === 'true' && !existing.isFolder && existing.version) {
+    if (!w.opsOf(existing).includes('update')) return route.fulfill(w.forbidden());
+    if (w.lockedFor(existing)) return route.fulfill(w.locked(existing));
+    // The document keeps its name (and so its mimetype), whatever file was sent.
+    addVersion(state, existing, state.user ?? 'admin', { major: fields.majorVersion === 'true', comment: fields.comment, size: file.size, content: file.content });
+    return route.fulfill(w.entry(existing, 201));
+  }
+  if (!w.opsOf(parent).includes('create')) return route.fulfill(w.forbidden());
+  if (existing) {
+    if (fields.autoRename !== 'true') return route.fulfill(apiError(409, `11020373 ${name} already exists.`));
+    const dot = name.lastIndexOf('.');
+    const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+    let n = 1;
+    while (w.sibling(folderId, `${stem}-${n}${ext}`)) n++;
+    name = `${stem}-${n}${ext}`;
+  }
+  const doc: MockNode = {
+    id: `up-${nodes.length}-${Date.now()}`, name, parentId: folderId, isFolder: false, size: file.size,
+    mime: MIME_BY_EXTENSION[name.split('.').pop()!.toLowerCase()] ?? 'application/octet-stream',
+    version: fields.majorVersion === 'false' ? '0.1' : '1.0', creator: state.user ?? 'admin', modifier: state.user ?? 'admin',
+  };
+  nodes.push(doc);
+  return route.fulfill(w.entry(doc, 201));
 }
 
 // ---- Search API mock: a small AFTS parser and evaluator over the mock nodes ----
@@ -565,7 +1157,12 @@ interface SearchBody {
 const HIGHLIGHTABLE: Record<string, keyof MockNode> = { 'cm:name': 'name', 'cm:title': 'title', 'cm:description': 'description', 'cm:content': 'content' };
 
 /** Like POST /search of the real API: 400 for a malformed body, 500 for a query it cannot parse. */
-export function searchResponse(body: SearchBody, nodes: MockNode[], user?: string): { status: number; body: unknown } {
+export function searchResponse(
+  body: SearchBody,
+  nodes: MockNode[],
+  user?: string,
+  opsOf: (n: MockNode) => string[] = () => [],
+): { status: number; body: unknown } {
   const error = (status: number, briefSummary: string) => ({ status, body: { error: { statusCode: status, briefSummary } } });
   if (body?.query?.language !== 'afts' || typeof body.query.query !== 'string') return error(400, 'mock: expected an afts query');
   const skip = body.paging?.skipCount ?? 0;
@@ -606,7 +1203,8 @@ export function searchResponse(body: SearchBody, nodes: MockNode[], user?: strin
         const snippet = text && highlight(text, phrasesIn(query, field), hl!.prefix ?? '<em>', hl!.postfix ?? '</em>');
         return snippet ? [{ field, snippets: [snippet] }] : [];
       });
-      return { entry: { ...toApiNode(n, undefined, nodes), location: 'nodes', search: { score: score(n), ...(hl && { highlight: highlights }) } } };
+      const ops = body.include?.includes('allowableOperations') ? opsOf(n) : undefined;
+      return { entry: { ...toApiNode(n, undefined, nodes, ops), location: 'nodes', search: { score: score(n), ...(hl && { highlight: highlights }) } } };
     });
     const facetsFields = body.facetFields?.facets.map((f) => {
       const counts = new Map<string, number>();

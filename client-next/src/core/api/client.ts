@@ -1,7 +1,9 @@
 import {
   AlfrescoApi,
   AuthenticationApi,
+  CommentsApi,
   ContentApi,
+  DownloadsApi,
   FavoritesApi,
   NodesApi,
   PeopleApi,
@@ -9,6 +11,8 @@ import {
   RenditionsApi,
   SearchApi,
   SitesApi,
+  TrashcanApi,
+  VersionsApi,
 } from '@alfresco/js-api';
 import { readStored, removeStored, writeStored } from '../storage';
 
@@ -121,6 +125,18 @@ export const apis = {
   get search() {
     return new SearchApi(getApi());
   },
+  get trashcan() {
+    return new TrashcanApi(getApi());
+  },
+  get versions() {
+    return new VersionsApi(getApi());
+  },
+  get downloads() {
+    return new DownloadsApi(getApi());
+  },
+  get comments() {
+    return new CommentsApi(getApi());
+  },
 };
 
 /** HTTP status of a failed js-api call, if it carries one. */
@@ -131,3 +147,12 @@ export function httpStatus(error: unknown): number | undefined {
 
 /** 400, 403 and 404 all mean "not found, or no access" to the user; retrying does not help. */
 export const isNotFoundOrForbidden = (error: unknown): boolean => [400, 403, 404].includes(httpStatus(error) ?? 0);
+
+/** The repository's `briefSummary` of a failed js-api call, or ''. */
+export function errorSummary(error: unknown): string {
+  try {
+    return String(JSON.parse((error as { message?: string } | null)?.message ?? '').error?.briefSummary ?? '');
+  } catch {
+    return '';
+  }
+}

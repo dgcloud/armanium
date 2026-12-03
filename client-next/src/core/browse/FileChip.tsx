@@ -1,4 +1,5 @@
 import type { AppNode } from '../api/nodes';
+import { useAuth } from '../auth/AuthContext';
 import { fileChip } from '../format';
 import { useT } from '../i18n';
 import { LockIcon } from './icons';
@@ -9,12 +10,24 @@ export function FileChip({ node, large = false }: { node: AppNode; large?: boole
   return <span className={`chip chip-${kind}${large ? ' chip-large' : ''}`}>{label}</span>;
 }
 
-export function LockBadge() {
+/**
+ * Says by whom the document is locked ("you" for the signed-in user): visibly with `full`, else only to
+ * assistive technology, beside the short visible word.
+ */
+export function LockBadge({ node, full = false }: { node: AppNode; full?: boolean }) {
   const t = useT();
+  const userId = useAuth().user?.id ?? null;
+  const owner = node.lockOwner !== null && node.lockOwner === userId ? t('lockedByYou') : node.lockOwnerName && t('lockedBy', { name: node.lockOwnerName });
+  const text = owner || t('locked');
   return (
     <span className="lock-badge">
       <LockIcon />
-      {t('locked')}
+      {full || !owner ? text : (
+        <>
+          <span aria-hidden="true">{t('locked')}</span>
+          <span className="visually-hidden">{text}</span>
+        </>
+      )}
     </span>
   );
 }

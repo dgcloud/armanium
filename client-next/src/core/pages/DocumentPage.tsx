@@ -25,7 +25,7 @@ export function DocumentPage() {
       <div className="document-head">
         <FileChip node={node} />
         <PageHeading>{node.name}</PageHeading>
-        {node.isLocked && <LockBadge />}
+        {node.isLocked && <LockBadge node={node} full />}
         {parentId && <Link className="btn" to={`/browse/${parentId}?sel=${node.id}`}>{t('showInFolder')}</Link>}
       </div>
       <section className="preview" aria-label={t('preview')}>

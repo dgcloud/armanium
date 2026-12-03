@@ -1,13 +1,17 @@
 import { useLayoutEffect } from 'react';
 import { Outlet, useLocation, useMatch } from 'react-router-dom';
+import { ActionHost } from '../actions/ActionHost';
 import { BrowseDetails, DocumentPanel } from '../browse/DetailsPanel';
 import { useT } from '../i18n';
 import { NavPanel } from '../nav/NavPanel';
+import { NotificationProvider, NotificationRegion } from '../notifications';
 import { PageFocusProvider } from '../pages/PageHeading';
 import { SearchDetails } from '../search/SearchDetails';
 import { SearchFacets } from '../search/SearchFacets';
 import { Header } from './Header';
 import { PANELS } from './panelSize';
+import { UploadPanel } from '../upload/UploadPanel';
+import { UploadProvider } from '../upload/UploadProvider';
 import { SidePanel } from './SidePanel';
 
 export function Shell() {
@@ -24,6 +28,9 @@ export function Shell() {
   }, [pathname]);
 
   return (
+    <NotificationProvider>
+    <UploadProvider>
+    <ActionHost>
     <div className={isDocument ? 'shell shell-document' : 'shell'}>
       {/* <base href="/"> makes a plain #main link navigate to the site root, so focus manually. */}
       <a
@@ -48,6 +55,11 @@ export function Shell() {
           <PageFocusProvider>
             <Outlet />
           </PageFocusProvider>
+          {/* Sticks to the bottom of the main area, after the page, so it never hides the last row. */}
+          <div className="dock">
+            <UploadPanel />
+            <NotificationRegion />
+          </div>
         </main>
         <SidePanel key={rightSpec.id} spec={rightSpec} title={t('panelDetails')}>
           {browse ? (
@@ -62,5 +74,8 @@ export function Shell() {
         </SidePanel>
       </div>
     </div>
+    </ActionHost>
+    </UploadProvider>
+    </NotificationProvider>
   );
 }

@@ -189,7 +189,7 @@ export function buildSearchRequest(
   return {
     query: { query, language: 'afts' },
     paging: { skipCount, maxItems: SEARCH_PAGE_SIZE },
-    include: ['path', 'properties', 'isLocked'],
+    include: ['path', 'properties', 'isLocked', 'allowableOperations'],
     filterQueries: filterQueries(p, facets, userId),
     sort: SORTS[effectiveSort(p)],
     // Without words there is nothing to mark.

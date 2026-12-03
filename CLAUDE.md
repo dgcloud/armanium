@@ -19,7 +19,10 @@ This file is to be updated after work started.
 
 Decisions, extension model and milestones: `docs/PLAN.md`. The client lives in `client-next/`
 (done: M0 scaffold, M1 browse and view — sites with pin/filter, folder tree, list/grid,
-details, document preview; M2 search — scope All sites/site, facets, browse Filter section).
+details, document preview; M2 search — scope All sites/site, facets, browse Filter section; M3 write operations — upload,
+new folder, rename, copy/move/delete, selection bar, zip download, versions, comments, lock badge).
+- Actions are offered from the repository's `allowableOperations` per node and user; the e2e mock
+  must only return what the real API returns for the same `include` (it once hid a bug).
 
 - In `client-next/`: `npm run dev` (proxies `/alfresco` to localhost:8080), `npm run build`,
   `npm test` (Vitest), `npm run e2e` (Playwright + axe, mocked backend).

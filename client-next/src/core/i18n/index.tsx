@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { I18nProvider as AriaI18nProvider } from 'react-aria-components';
 import { custom } from '../../custom';
 import { setApiLanguage } from '../api/client';
 import { getConfig } from '../config/config';
@@ -66,7 +67,12 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     };
   }, [language, setLanguage]);
 
-  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+  // react-aria's own texts (e.g. the "Select" checkboxes of lists) follow the UI language, not the browser's.
+  return (
+    <I18nContext.Provider value={value}>
+      <AriaI18nProvider locale={language}>{children}</AriaI18nProvider>
+    </I18nContext.Provider>
+  );
 }
 
 function useI18n(): I18nState {

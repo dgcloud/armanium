@@ -93,7 +93,7 @@ for (const target of ['/search?q=annual%20report', '/document/notes']) {
     });
     await page.goto('/');
     await signIn(page, 'admin');
-    await expect(page.getByRole('main').getByRole('status')).toBeVisible();
+    await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'Loading…' })).toBeVisible();
     await page.evaluate((to) => history.pushState(null, '', to), target);
     release();
     await page.waitForTimeout(1000);

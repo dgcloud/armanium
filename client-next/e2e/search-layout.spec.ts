@@ -219,8 +219,10 @@ test.describe('a selection in the URL is scrolled into view', () => {
   test('in a folder opened with ?sel=', async ({ page }) => {
     await login(page, undefined, '/browse/alpha-deep?sel=many-49');
     await expect(heading(page)).toHaveText('Alpha Deep');
-    await expect(selectedRow(page)).toContainText('doc-49.txt');
-    await expect(selectedRow(page)).toBeInViewport();
+    // In a folder the current row is marked data-current; aria-selected there means checked.
+    const currentRow = page.getByRole('main').locator('[role="row"][data-current]');
+    await expect(currentRow).toContainText('doc-49.txt');
+    await expect(currentRow).toBeInViewport();
     expect(await page.evaluate(() => document.activeElement?.getAttribute('role'))).not.toBe('row');
   });
 });

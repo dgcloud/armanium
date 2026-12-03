@@ -26,6 +26,17 @@ export interface AppNode {
   /** cm:versionLabel, null for nodes without versions. */
   versionLabel: string | null;
   isLocked: boolean;
+  /** cm:lockOwner (user id) and cm:lockType (`WRITE_LOCK`, `READ_ONLY_LOCK`) of a locked node; null when unknown. */
+  lockOwner: string | null;
+  /** Display name of the lock owner (cm:lockOwner), else its id; null when unknown. */
+  lockOwnerName: string | null;
+  lockType: string | null;
+  /**
+   * What the user may do as the repository reports it ('create' children, 'update', 'delete',
+   * 'updatePermissions'); empty when not asked for or nothing is allowed. Locks are not part of it.
+   */
+  allowableOperations: string[];
+  parentId: string | null;
   /** Only set when the request asked for it (`include=isFavorite`). */
   isFavorite?: boolean;
   /** Ancestors from the repository root down to the parent; the node itself is not included. */
@@ -54,6 +65,7 @@ const iso = (d: unknown): string | null => (d ? (d instanceof Date ? d.toISOStri
 
 export function mapNode(node: Node): AppNode {
   const props = (node.properties ?? {}) as Record<string, unknown>;
+  const lockOwner = props['cm:lockOwner'] as { id?: string; displayName?: string } | undefined;
   return {
     id: node.id,
     name: node.name,
@@ -69,15 +81,21 @@ export function mapNode(node: Node): AppNode {
     modifiedBy: node.modifiedByUser?.displayName ?? node.modifiedByUser?.id ?? '',
     versionLabel: text(props['cm:versionLabel']) || null,
     isLocked: node.isLocked ?? false,
+    lockOwner: lockOwner?.id ?? null,
+    lockOwnerName: lockOwner?.displayName || lockOwner?.id || null,
+    lockType: text(props['cm:lockType']) || null,
+    allowableOperations: node.allowableOperations ?? [],
+    parentId: node.parentId ?? null,
     ...(node.isFavorite === undefined ? {} : { isFavorite: node.isFavorite }),
     pathElements: (node.path?.elements ?? []).map((e) => ({ id: e.id ?? '', name: e.name ?? '' })),
   };
 }
 
+/** What every single-node request includes; `allowableOperations` decides which actions are offered. */
+export const NODE_INCLUDE = ['path', 'properties', 'isLocked', 'allowableOperations'];
+
 export async function getNode(nodeId: string): Promise<AppNode> {
-  const res = await apis.nodes.getNode(nodeId, {
-    include: ['path', 'properties', 'isLocked', 'isFavorite'],
-  });
+  const res = await apis.nodes.getNode(nodeId, { include: [...NODE_INCLUDE, 'isFavorite'] });
   return mapNode(res.entry);
 }
 
@@ -86,7 +104,7 @@ export async function listChildren(
   { kind, orderBy = ['name ASC'], skipCount = 0, maxItems = PAGE_SIZE }: ListChildrenOptions,
 ): Promise<Page<AppNode>> {
   const res = await apis.nodes.listNodeChildren(folderId, {
-    include: ['properties', 'isLocked'],
+    include: ['properties', 'isLocked', 'allowableOperations'],
     where: kind === 'folders' ? '(isFolder=true)' : '(isFile=true)',
     orderBy,
     skipCount,
@@ -100,4 +118,56 @@ export async function listChildren(
     hasMoreItems: pagination?.hasMoreItems ?? false,
     skipCount: pagination?.skipCount ?? skipCount,
   };
+}
+
+export interface FolderFields {
+  name: string;
+  title: string;
+  description: string;
+}
+
+/** A folder in `parentId`; empty title or description are left unset. */
+export async function createFolder(parentId: string, { name, title, description }: FolderFields): Promise<AppNode> {
+  const properties = { ...(title && { 'cm:title': title }), ...(description && { 'cm:description': description }) };
+  const res = await apis.nodes.createNode(
+    parentId,
+    { name, nodeType: 'cm:folder', ...(Object.keys(properties).length > 0 && { properties }) },
+    { include: NODE_INCLUDE },
+  );
+  return mapNode(res.entry);
+}
+
+export async function renameNode(nodeId: string, name: string): Promise<void> {
+  await apis.nodes.updateNode(nodeId, { name });
+}
+
+/** Moves the node (a folder with its content) to the trashcan; never deletes permanently. */
+export async function deleteNode(nodeId: string): Promise<void> {
+  await apis.nodes.deleteNode(nodeId);
+}
+
+/** Back to where it was deleted from. Sent without a body: the server answers `{}` with 400. */
+export async function restoreNode(nodeId: string): Promise<void> {
+  await apis.trashcan.restoreDeletedNode(nodeId);
+}
+
+/**
+ * Copies the node (a folder with its content) into `targetParentId`. Checked on ACS 26.1: a name taken
+ * there (also the source's own folder) is 409 "Name already exists in target parent"; there is no
+ * auto-rename (`autoRename=true` is ignored, still 409). A folder may be copied into itself or below
+ * itself (201). No permission to add there is 403; an unknown target 404, a document as target 400.
+ */
+export async function copyNode(nodeId: string, targetParentId: string): Promise<AppNode> {
+  const res = await apis.nodes.copyNode(nodeId, { targetParentId }, { include: NODE_INCLUDE });
+  return mapNode(res.entry);
+}
+
+/**
+ * Moves the node into `targetParentId`. Checked on ACS 26.1: as for copy, a taken name is 409 without
+ * auto-rename and missing permission 403; into itself or below itself is 400 "Node has been pasted
+ * into its own tree"; into its current folder is 200 and changes nothing.
+ */
+export async function moveNode(nodeId: string, targetParentId: string): Promise<AppNode> {
+  const res = await apis.nodes.moveNode(nodeId, { targetParentId }, { include: NODE_INCLUDE });
+  return mapNode(res.entry);
 }

@@ -69,6 +69,21 @@ export async function findSites(term: string, skipCount: number): Promise<Page<A
   return toPage(await apis.queries.findSites(term, { skipCount, maxItems: SITES_PAGE_SIZE, orderBy: ['title'] }));
 }
 
+/** Site roles that may add items (to folders where the site's permissions are not changed). */
+export const WRITER_ROLES = ['SiteContributor', 'SiteCollaborator', 'SiteManager'];
+export const MY_SITES_PAGE_SIZE = 100;
+
+/**
+ * The user's site memberships, by title, with their role. Checked on ACS 26.1: `GET /people/-me-/sites`
+ * accepts `orderBy=title` but no `where` on the role (400), so roles are filtered here.
+ */
+export async function listMySites(skipCount: number): Promise<Page<AppSite>> {
+  const res = await apis.sites.listSiteMembershipsForPerson('-me-', { skipCount, maxItems: MY_SITES_PAGE_SIZE, orderBy: ['title'] });
+  const p = res.list?.pagination;
+  const items = (res.list?.entries ?? []).map((e) => ({ ...mapSite(e.entry.site), role: e.entry.role }));
+  return { items, totalItems: p?.totalItems ?? items.length, hasMoreItems: !!p?.hasMoreItems, skipCount: p?.skipCount ?? 0 };
+}
+
 export async function getSite(siteId: string): Promise<AppSite> {
   return mapSite((await apis.sites.getSite(siteId)).entry);
 }

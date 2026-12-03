@@ -22,7 +22,8 @@ test('folders and documents of the folder render', async ({ page }) => {
   await expect(folders.getByRole('link')).toHaveText(['Alpha', 'Beta', 'Big']);
   await expect(folders.getByRole('link', { name: 'Alpha' })).toHaveAttribute('href', /\/browse\/alpha$/);
   await expect(rowNames(page)).toHaveText(['budget.xlsx', 'deck.pptx', 'minutes.docx', 'photo.png', 'report.pdf']);
-  await expect(table(page).getByRole('columnheader')).toHaveText(['Type', 'Name', 'Modified', 'Version', 'Size']);
+  // The first column holds the checkboxes ("Select all" is the header checkbox's name, not text).
+  await expect(table(page).getByRole('columnheader')).toHaveText(['', 'Type', 'Name', 'Modified', 'Version', 'Size', 'Actions']);
 
   const report = table(page).getByRole('row', { name: /report\.pdf/ });
   await expect(report.getByRole('rowheader')).toContainText('Annual report');
@@ -43,7 +44,7 @@ test('folders and documents of the folder render', async ({ page }) => {
 
 test('an empty folder says so', async ({ page }) => {
   await login(page, undefined, '/browse/beta');
-  await expect(page.getByRole('main').getByRole('status')).toHaveText('This folder is empty.');
+  await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'empty' })).toHaveText('This folder is empty.');
 });
 
 test('a failing list shows an alert', async ({ page }) => {
@@ -133,7 +134,9 @@ test('selecting a document puts it in the URL and shows its details; a reload re
     await expect(panel.getByText('application/pdf')).toBeVisible();
     await expect(panel.getByRole('term').filter({ hasText: 'Location' })).toBeVisible();
     await expect(panel.getByText('Demo Site')).toBeVisible();
-    await expect(table(page).getByRole('row', { name: /report\.pdf/ })).toHaveAttribute('aria-selected', 'true');
+    // The current row is marked, not checked: aria-selected is the checkbox selection.
+    await expect(table(page).getByRole('row', { name: /report\.pdf/ })).toHaveAttribute('data-current', 'true');
+    await expect(table(page).getByRole('row', { name: /report\.pdf/ })).toHaveAttribute('aria-selected', 'false');
   };
   await expectDetails();
 
@@ -265,7 +268,7 @@ test('switching language re-renders rows and cards: dates, sizes and "Locked"', 
   await expect(report).toContainText('5 mars 2024 14:07');
   await expect(report).not.toContainText('Mar 5');
   await expect(minutes).toContainText('Utcheckad');
-  await expect(table(page).getByRole('columnheader')).toHaveText(['Typ', 'Namn', 'Ändrad', 'Version', 'Storlek']);
+  await expect(table(page).getByRole('columnheader')).toHaveText(['', 'Typ', 'Namn', 'Ändrad', 'Version', 'Storlek', 'Åtgärder']);
 
   await page.getByRole('button', { name: 'Rutnät' }).click();
   const card = cards(page).getByRole('row', { name: /minutes\.docx/ });
