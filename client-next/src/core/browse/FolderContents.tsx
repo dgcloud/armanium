@@ -17,6 +17,7 @@ import { ChevronDownIcon, FolderIcon, GridIcon, ListIcon, PlusIcon } from './ico
 import { ShowMore } from './ShowMore';
 import { useRevealSelected } from '../hooks/useRevealSelected';
 import { parseSort, SORT_VALUES, sortToOrderBy, type SortValue } from './sort';
+import { useChangeSearch } from '../routerLocation';
 
 type View = 'list' | 'grid';
 const parseView = (raw: string | null): View => (raw === 'grid' ? 'grid' : 'list');
@@ -40,7 +41,8 @@ const NONE = new Set<string>();
 export function FolderContents({ folderId }: { folderId: string }) {
   const t = useT();
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const change = useChangeSearch();
   const selectedId = params.get('sel');
   const [sort, setSort] = usePersistedState('browse.sort', parseSort);
   const [view, setView] = usePersistedState('browse.view', parseView);
@@ -58,12 +60,11 @@ export function FolderContents({ folderId }: { folderId: string }) {
 
   // Replace, not push: arrowing through rows must not fill the history.
   const select = (id: string | null) =>
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        if (id) next.set('sel', id);
-        else next.delete('sel');
-        return next;
+    change(
+      (latest) => {
+        if (id) latest.set('sel', id);
+        else latest.delete('sel');
+        return latest;
       },
       { replace: true },
     );

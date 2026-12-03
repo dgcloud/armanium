@@ -22,6 +22,9 @@
   --folder-text: #8a5a00;
   --preview-bg: #e3e7ec;
   --highlight-bg: #fff1b8;
+  /* Working-copy badge: 5.7:1, a different hue than the amber lock badge. */
+  --working-copy-text: #00695c;
+  --working-copy-bg: #e0f2f1;
   --radius: 8px;
   --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
@@ -46,7 +49,7 @@ h2 { margin: 0; font-size: 13px; font-weight: 600; }
 
 button, input { font: inherit; }
 button { cursor: pointer; }
-button:disabled, button[data-disabled] { cursor: default; opacity: 0.6; }
+button:disabled, button[data-disabled], .dialog-buttons .btn[aria-disabled='true'] { cursor: default; opacity: 0.6; }
 
 :focus-visible, [data-focus-visible] {
   outline: 2px solid var(--primary);
@@ -369,10 +372,12 @@ main, .panel-body { position: relative; }
 .chip-image { color: #5b2fa0; background: #efe8fa; }
 .chip-large { min-width: 46px; height: 54px; align-items: flex-end; padding-bottom: 8px; border-radius: 7px; font-size: 11px; flex: none; }
 
-.lock-badge {
+.lock-badge, .working-copy-badge {
   display: inline-flex; align-items: center; gap: 3px; flex: none; padding: 1px 6px; border-radius: 4px;
   font-size: 10px; font-weight: 600; color: #8a4b00; background: #fff1dc;
 }
+.working-copy-badge { color: var(--working-copy-text); background: var(--working-copy-bg); }
+.checkout-link { margin: 0; font-size: 13px; }
 
 /* Table (list view) */
 .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
@@ -509,6 +514,7 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
   border-radius: 5px; background: var(--folder-bg); color: var(--folder-text);
 }
 .hit-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.hit-name-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .hit-name { color: var(--primary-text); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .hit-where { font-size: 12px; color: var(--chip-text); overflow-wrap: anywhere; }
 .hit-snippet { margin: 2px 0 0; line-height: 1.5; color: var(--chip-text); overflow-wrap: anywhere; }
@@ -551,7 +557,7 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
 .folder-card.selected { border-color: var(--primary); background: var(--primary-soft); }
 .doc-card { position: relative; }
 .doc-card .row-actions { position: absolute; top: 6px; right: 6px; background: var(--surface); }
-.details-title .lock-badge { align-self: flex-start; margin-top: 4px; }
+.details-title .lock-badge, .details-title .working-copy-badge { align-self: flex-start; margin-top: 4px; }
 
 .menu-popover {
   min-width: 170px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius);
@@ -687,6 +693,11 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
 }
 .radio[data-selected]::before { border: 4px solid var(--primary); }
 .radio[data-focus-visible]::before { outline: 2px solid var(--primary); outline-offset: 2px; }
+.radio-help { align-items: flex-start; }
+.radio-help::before { margin-top: 2px; }
+.radio-help > span { display: flex; flex-direction: column; gap: 2px; }
+.radio-label { font-weight: 600; }
+.field-help { font-size: 12px; }
 .field-warning { margin: 0; padding: 8px 10px; border-radius: 6px; font-size: 12px; color: #8a4b00; background: #fff1dc; }
 .field input[type='file'] { padding: 5px; }
 

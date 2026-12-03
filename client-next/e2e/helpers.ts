@@ -32,6 +32,12 @@ export interface MockNode {
   lockOwner?: string;
   /** Default WRITE_LOCK. */
   lockType?: 'WRITE_LOCK' | 'READ_ONLY_LOCK';
+  /** The original of a working copy (aspect cm:checkedOut); it also has `locked` with a READ_ONLY_LOCK. */
+  checkedOut?: boolean;
+  /** A working copy (aspect cm:workingcopy): the id of its original. */
+  workingCopyOf?: string;
+  /** cm:workingCopyOwner of a working copy. */
+  workingCopyOwner?: string;
   /** allowableOperations for every user; default see `defaultOps`. */
   ops?: string[];
   modifiedAt?: string;
@@ -134,16 +140,28 @@ for (const { id, guid } of MANY_SITES) {
 }
 
 /** Password is the username. Each user sees their own sites, so a stale cache shows up as the wrong list. */
-export const USERS: Record<string, { displayName: string; member: string[] }> = {
+export const USERS: Record<string, { displayName: string; member: string[]; isAdmin?: boolean }> = {
+  /** A site manager, not a repository administrator (people/-me- `capabilities.isAdmin` false). */
   admin: { displayName: 'Administrator', member: ['demo', 'other', 's15', 's18'] },
+  /** A repository administrator (`capabilities.isAdmin`), a site manager in the demo site. */
+  sam: { displayName: 'Sam Sysadmin', member: ['demo'], isAdmin: true },
+  /** A collaborator in the demo site: changes documents, has no updatePermissions on others' nodes. */
+  cora: { displayName: 'Cora Collaborator', member: ['demo'] },
   bob: { displayName: 'Bob Builder', member: ['other'] },
   /** A consumer in the demo site: may read, never change. */
   rita: { displayName: 'Rita Reader', member: ['demo'] },
 };
 
-/** Like the real repository for a site manager (admin) and a consumer (everyone else): documents never list `create`. */
+/** Site managers in the mock: admin and the repository administrator. */
+const isManager = (user: string) => user === 'admin' || !!USERS[user]?.isAdmin;
+
+/**
+ * Like the real repository for a site manager (admin), a collaborator (cora: update on others' nodes) and a
+ * consumer (everyone else): documents never list `create`.
+ */
 const defaultOps = (node: MockNode, user: string) =>
-  user !== 'admin' ? [] : node.isFolder ? ['delete', 'update', 'create', 'updatePermissions'] : ['delete', 'update', 'updatePermissions'];
+  user === 'cora' ? (node.isFolder ? ['update', 'create'] : ['update']) :
+  !isManager(user) ? [] : node.isFolder ? ['delete', 'update', 'create', 'updatePermissions'] : ['delete', 'update', 'updatePermissions'];
 
 export interface MockState {
   expired: boolean;
@@ -189,6 +207,24 @@ export interface MockState {
   zipOutcome?: 'DONE' | 'MAX_CONTENT_SIZE_EXCEEDED' | 'CANCELLED';
   /** The next this many requests for the pdf rendition's content answer 404, as while the repository re-creates it. */
   renditionFailures?: number;
+  /** CMIS actions (`checkOut`, `checkIn`, `cancelCheckOut`) answered with this HTTP status instead. */
+  cmisFailures?: Record<string, number>;
+  /** CMIS actions carried out and then answered with this HTTP status (a lost answer). */
+  cmisLostAnswers?: Record<string, number>;
+  /**
+   * Check-in or cancel answered with this HTTP status at once and carried out only after the next GET of the
+   * working copy was answered, as a repository still finishing behind a proxy's 504.
+   */
+  cmisLateAnswers?: Record<string, number>;
+  /** Filled by the mock: the late operation, run after the next GET of node `id`. */
+  afterRead?: { id: string; run: () => void };
+  /**
+   * checkOut answered with the original's properties (`<id>;1.0`, as ACS 26.1 once did); `originalNoCopy`
+   * also leaves no working copy to find.
+   */
+  checkOutAnswer?: 'original' | 'originalNoCopy';
+  /** Node ids the signed-in user may not read: GET is 403, link lookups leave them out (200), as ACS 26.1. */
+  unreadable?: string[];
   /** Comments by node id, newest first (default COMMENTS); the mock updates it. */
   comments?: Record<string, MockComment[]>;
 }
@@ -334,8 +370,15 @@ function toApiNode(node: MockNode, favourites?: string[], nodes: MockNode[] = NO
       ...(node.title ? { 'cm:title': node.title } : {}),
       ...(node.description ? { 'cm:description': node.description } : {}),
       ...(node.version ? { 'cm:versionLabel': node.version } : {}),
+      ...(node.workingCopyOf ? { 'cm:workingCopyOwner': { id: node.workingCopyOwner, displayName: CREATORS[node.workingCopyOwner!] ?? USERS[node.workingCopyOwner!]?.displayName } } : {}),
     },
-    aspectNames: node.version ? ['cm:versionable'] : [],
+    // Like ACS 26.1: a working copy has cm:lockable too (without a lock).
+    aspectNames: [
+      ...(node.version ? ['cm:versionable'] : []),
+      ...(node.locked || node.workingCopyOf ? ['cm:lockable'] : []),
+      ...(node.checkedOut ? ['cm:checkedOut'] : []),
+      ...(node.workingCopyOf ? ['cm:workingcopy'] : []),
+    ],
     ...(withPath && { path: { elements: path } }),
   };
 }
@@ -381,7 +424,10 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
         return route.fulfill(method === 'DELETE' ? { status: 204 } : json({ entry: { id: 'TICKET_test' } }));
       }
       if (pathname.endsWith('/people/-me-')) {
-        return route.fulfill(json({ entry: { id: user, displayName: USERS[user].displayName, email: `${user}@example.com` } }));
+        return route.fulfill(json({ entry: {
+          id: user, displayName: USERS[user].displayName, email: `${user}@example.com`,
+          capabilities: { isAdmin: !!USERS[user].isAdmin, isGuest: false, isMutable: true },
+        } }));
       }
       const paged = (entries: unknown[], skip = 0, total = entries.length, max = 100) =>
         json({
@@ -391,7 +437,8 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
           },
         });
       const repository = state.sites ?? [SITE, OTHER_SITE];
-      const role = (id: string) => (USERS[user].member.includes(id) ? (user === 'admin' ? 'SiteManager' : 'SiteConsumer') : undefined);
+      const role = (id: string) =>
+        USERS[user].member.includes(id) ? (isManager(user) ? 'SiteManager' : user === 'cora' ? 'SiteCollaborator' : 'SiteConsumer') : undefined;
       const swedish = state.localised && route.request().headers()['accept-language']?.startsWith('sv');
       const toApiSite = ({ id, guid, title, description, visibility }: MockSite) => ({
         id, guid, title: swedish ? `${title} (sv)` : title, ...(description ? { description } : {}), visibility, preset: 'site-dashboard', ...(role(id) ? { role: role(id) } : {}),
@@ -564,7 +611,25 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
           node[1] === '-root-'
             ? NODES.find((n) => n.name === 'documentLibrary' && NODES.find((s) => s.id === n.parentId)?.name === siteId)
             : allNodes.find((n) => n.id === node[1]);
-        return route.fulfill(found ? json({ entry: toApiNode(found, favourites, allNodes, opsIfAsked(found), asked('path')) }) : json({ error: { statusCode: 404 } }, 404));
+        if (found && state.unreadable?.includes(found.id)) return route.fulfill(json({ error: { statusCode: 403 } }, 403));
+        const answered = route.fulfill(found ? json({ entry: toApiNode(found, favourites, allNodes, opsIfAsked(found), asked('path')) }) : json({ error: { statusCode: 404 } }, 404));
+        const late = state.afterRead?.id === node[1] && state.afterRead;
+        if (!late) return answered;
+        state.afterRead = undefined;
+        return answered.then(late.run);
+      }
+      // The two halves of a check-out (readable by anyone who may read the node).
+      const targets = pathname.match(/\/nodes\/([^/]+)\/targets$/);
+      if (targets) {
+        const from = allNodes.find((n) => n.id === targets[1]);
+        if (!from) return route.fulfill(json({ error: { statusCode: 404 } }, 404));
+        const assocType = url.searchParams.get('where')?.match(/^\(assocType='([^']+)'\)$/)?.[1];
+        const linked =
+          assocType === 'cm:workingcopylink' ? allNodes.filter((n) => n.workingCopyOf === from.id)
+            : assocType === 'cm:original' ? allNodes.filter((n) => n.id === from.workingCopyOf)
+              : null;
+        if (!linked) return route.fulfill(json({ error: { statusCode: 400, briefSummary: 'mock: only the check-out associations' } }, 400));
+        return route.fulfill(paged(linked.filter((n) => !state.unreadable?.includes(n.id)).map((n) => toApiNode(n, undefined, allNodes, opsIfAsked(n), asked('path')))));
       }
       if (pathname === `${API.replace('/public', '/public/search')}/versions/1/search` && method === 'POST') {
         const { status, body } = searchResponse(route.request().postDataJSON(), allNodes, user, opsOf);
@@ -589,6 +654,12 @@ function commentResponse(route: Route, state: MockState, user: string, opsOf: (n
   const node = state.nodes!.find((n) => n.id === nodeId);
   if (!node) return route.fulfill(apiError(404, `11020340 The entity with id: ${nodeId} was not found`));
   const all = ((state.comments ??= COMMENTS())[nodeId] ??= []);
+  // ACS 26.1: comments under another user's lock (a checked-out original too) and on a working copy are 409.
+  // The holder of a write lock adds comments (201); the holder of a read-only lock or of their own checked-out
+  // original only when the node already has comments (201), else 409. The client offers less.
+  const lockRefuses = (!!node.locked && (node.lockOwner ?? 'carl') !== user) || !!node.workingCopyOf ||
+    (!commentId && method === 'POST' && !!node.locked && node.lockType === 'READ_ONLY_LOCK' && all.length === 0);
+  if (method !== 'GET' && lockRefuses) return route.fulfill(apiError(409, `11021356 Cannot perform operation since the node (id:${nodeId}) is locked.`));
   const mayEdit = (c: MockComment) => c.canEdit ?? c.author === user;
   const mayDelete = (c: MockComment) => c.canDelete ?? c.author === user;
   const person = (id: string) => ({ id, displayName: USERS[id]?.displayName ?? CREATORS[id] ?? id });
@@ -803,9 +874,17 @@ function writeResponse(
     const node = find(one[1]);
     if (!node) return route.fulfill(notFound(one[1]));
     if (!opsOf(node).includes('delete')) return route.fulfill(forbidden());
+    // Like ACS 26.1: deleting a working copy cancels the check-out (nothing goes to the trashcan).
+    if (node.workingCopyOf) {
+      if (state.unreadable?.includes(node.workingCopyOf)) return route.fulfill(forbidden());
+      releaseCheckOut(nodes, node);
+      return route.fulfill({ status: 204 });
+    }
     const gone = [node, ...below(node.id)];
-    // Like the real API: a lock on anything inside a folder refuses its delete, naming that node.
-    const held = gone.find(lockedFor);
+    // Like the real API: a lock on anything inside a folder refuses its delete, naming that node. A
+    // checked-out original does not (ACS 26.1: 204): alone its working copy stays behind without an
+    // original; with its folder both go to the trashcan.
+    const held = gone.find((n) => lockedFor(n) && !n.checkedOut);
     if (held) return route.fulfill(locked(held));
     for (const n of gone) nodes.splice(nodes.indexOf(n), 1);
     state.trash!.set(node.id, gone);
@@ -860,6 +939,27 @@ function writeResponse(
     nodes.push(...copied);
     return route.fulfill(entry(copied[0], 201));
   }
+  const lock = url.pathname.match(/\/nodes\/([^/]+)\/(lock|unlock)$/);
+  if (lock && method === 'POST') {
+    log(url.pathname);
+    const node = find(lock[1]);
+    if (!node) return route.fulfill(notFound(lock[1]));
+    if (lock[2] === 'lock') {
+      // ALLOW_OWNER_CHANGES is a write lock, FULL a read-only lock (also for the owner).
+      const { type } = request.postDataJSON() as { type?: string };
+      if (type !== 'ALLOW_OWNER_CHANGES' && type !== 'FULL') return route.fulfill(apiError(400, `mock: lock type ${type}`));
+      if (!opsOf(node).includes('update')) return route.fulfill(forbidden());
+      if (node.locked) return route.fulfill(locked(node));
+      Object.assign(node, { locked: true, lockOwner: user, lockType: type === 'FULL' ? 'READ_ONLY_LOCK' : 'WRITE_LOCK' });
+      return route.fulfill(entry(node));
+    }
+    if (!node.locked || node.checkedOut) return route.fulfill(apiError(422, '11021357 Unable to unlock the node, it is not locked or it is checked out'));
+    // Like ACS 26.1: the lock owner, an administrator, or whoever has updatePermissions (site manager, node owner).
+    if ((node.lockOwner ?? 'carl') !== user && !USERS[user]?.isAdmin && !opsOf(node).includes('updatePermissions')) return route.fulfill(forbidden());
+    Object.assign(node, { locked: false, lockOwner: undefined, lockType: undefined });
+    return route.fulfill(entry(node));
+  }
+  if (url.pathname === CMIS_BROWSER && method === 'POST') return cmisResponse(route, state, user, opsOf, find, sibling);
   const restore = url.pathname.match(/\/deleted-nodes\/([^/]+)\/restore$/);
   if (restore && method === 'POST') {
     log(url.pathname);
@@ -875,6 +975,115 @@ function writeResponse(
     return route.fulfill(entry(node));
   }
   return null;
+}
+
+// ---- Check-out over the CMIS 1.1 browser binding, as ACS 26.1 answers. ----
+
+const CMIS_BROWSER = `${API}/cmis/versions/1.1/browser/root`;
+const WORKING_COPY_LABEL = { en: '(Working Copy)', sv: '(Arbetskopia)' };
+
+/** The working copy is gone (checked in, cancelled or deleted): the original is unlocked and no longer checked out. */
+function releaseCheckOut(nodes: MockNode[], copy: MockNode) {
+  nodes.splice(nodes.indexOf(copy), 1);
+  const original = nodes.find((n) => n.id === copy.workingCopyOf);
+  if (original) Object.assign(original, { locked: false, checkedOut: false, lockOwner: undefined, lockType: undefined });
+  return original;
+}
+
+/** The repository's name of the original at check-in: the working copy's name without its label. */
+const checkInName = (copy: MockNode) =>
+  Object.values(WORKING_COPY_LABEL).reduce((name, label) => name.replace(` ${label}`, ''), copy.name);
+
+function cmisResponse(
+  route: Route,
+  state: MockState,
+  user: string,
+  opsOf: (n: MockNode) => string[],
+  find: (id: string) => MockNode | undefined,
+  sibling: (parentId: string | null, name: string, except?: string) => boolean,
+) {
+  const request = route.request();
+  const nodes = state.nodes!;
+  const fail = (status: number, message: string) => route.fulfill(json({ exception: 'mock', message }, status));
+  if (request.url().includes('ticket')) return fail(400, 'mock: the ticket belongs in the Authorization header');
+  if (!request.headers().authorization?.startsWith('Basic ')) return fail(401, 'mock: no Authorization header');
+  if ((request.headers()['content-type'] ?? '').includes('json')) return fail(400, 'mock: JSON is not accepted');
+  const form = multipart(request);
+  const fields = form?.fields ?? Object.fromEntries(new URLSearchParams(request.postData() ?? ''));
+  state.writes!.push({ method: 'POST', path: `${CMIS_BROWSER} ${fields.cmisaction}`, body: JSON.stringify({ ...fields, content: form?.file?.filename }) });
+  const injected = state.cmisFailures?.[fields.cmisaction];
+  if (injected) return fail(injected, `mock: injected ${injected}`);
+  const [uuid, suffix] = (fields.objectId ?? '').split(';');
+  const target = find(uuid);
+  if (!target) return fail(404, `Object not found: ${fields.objectId}`);
+  // Like ACS 26.1: the working copy's owner, an administrator, or updatePermissions on the working copy.
+  const mayRelease = (copy: MockNode) => copy.workingCopyOwner === user || !!USERS[user]?.isAdmin || opsOf(copy).includes('updatePermissions');
+
+  if (fields.cmisaction === 'checkOut') {
+    if (target.workingCopyOf) return fail(400, 'Object is a PWC');
+    if (!opsOf(target).includes('update')) return fail(403, 'Permission denied');
+    if (target.locked || target.checkedOut) return fail(409, 'Object is already checked out or locked');
+    const label = WORKING_COPY_LABEL[request.headers()['accept-language']?.startsWith('sv') ? 'sv' : 'en'];
+    const dot = target.name.lastIndexOf('.');
+    const name = dot > 0 ? `${target.name.slice(0, dot)} ${label}${target.name.slice(dot)}` : `${target.name} ${label}`;
+    const copy: MockNode = {
+      ...target, id: `${target.id}-wc-${nodes.length}-${Date.now()}`, name, workingCopyOf: target.id, workingCopyOwner: user,
+      creator: user, modifier: user, locked: false, lockOwner: undefined, lockType: undefined, checkedOut: false,
+    };
+    if (state.checkOutAnswer !== 'originalNoCopy') nodes.push(copy);
+    Object.assign(target, { locked: true, lockOwner: user, lockType: 'READ_ONLY_LOCK', checkedOut: true });
+    const lostCheckOut = state.cmisLostAnswers?.checkOut;
+    if (lostCheckOut) return fail(lostCheckOut, `mock: lost answer ${lostCheckOut}`);
+    if (state.checkOutAnswer) {
+      return route.fulfill(json({ succinctProperties: {
+        'alfcmis:nodeRef': `workspace://SpacesStore/${target.id}`, 'cmis:objectId': `${target.id};1.0`, 'cmis:name': target.name, 'cmis:isPrivateWorkingCopy': false,
+      } }, 201));
+    }
+    return route.fulfill(json({ succinctProperties: {
+      'alfcmis:nodeRef': `workspace://SpacesStore/${copy.id}`, 'cmis:objectId': `${target.id};pwc`, 'cmis:name': name, 'cmis:isPrivateWorkingCopy': true,
+    } }, 201));
+  }
+  // Check-in and cancel take the working copy, as `<original>;pwc` or by its own id.
+  const copy = suffix === 'pwc' ? nodes.find((n) => n.workingCopyOf === uuid) : target.workingCopyOf ? target : undefined;
+  // ACS 26.1: `<original>;pwc` of a document that is not checked out (any more) is 404.
+  if (!copy) return fail(404, 'Object is not checked out');
+  if (!mayRelease(copy)) return fail(403, 'Permission denied');
+  const original = find(copy.workingCopyOf!);
+  // ACS 26.1: a working copy whose original was deleted can be neither checked in nor cancelled.
+  if (!original) return fail(500, 'nodeRef is a mandatory parameter');
+  // ACS 26.1: an original the user may not read refuses check-in (and cancel) with 403.
+  if (state.unreadable?.includes(original.id)) return fail(403, 'Permission denied');
+  const lost = state.cmisLostAnswers?.[fields.cmisaction];
+  const late = state.cmisLateAnswers?.[fields.cmisaction];
+  if (fields.cmisaction === 'cancelCheckOut') {
+    if (late) {
+      state.afterRead = { id: copy.id, run: () => releaseCheckOut(nodes, copy) };
+      return fail(late, `mock: late answer ${late}`);
+    }
+    releaseCheckOut(nodes, copy);
+    return lost ? fail(lost, `mock: lost answer ${lost}`) : route.fulfill({ status: 200, contentType: 'application/json', body: '' });
+  }
+  if (fields.cmisaction === 'checkIn') {
+    const name = checkInName(copy);
+    if (name !== original.name && sibling(original.parentId, name, original.id)) return fail(409, `Cannot rename ${original.id}: ${name} already exists`);
+    const content = form?.file?.content ?? historyOf(state, copy)[0]?.content;
+    const checkIn = () => {
+      releaseCheckOut(nodes, copy);
+      return addVersion(state, original, user, {
+        major: fields.major === 'true', comment: fields.checkinComment, size: form?.file?.size ?? copy.size ?? 0, content, name,
+      });
+    };
+    if (late) {
+      state.afterRead = { id: copy.id, run: checkIn };
+      return fail(late, `mock: late answer ${late}`);
+    }
+    const version = checkIn();
+    if (lost) return fail(lost, `mock: lost answer ${lost}`);
+    return route.fulfill(json({ succinctProperties: {
+      'cmis:objectId': `${original.id};${version.label}`, 'cmis:versionSeriesId': original.id, 'cmis:versionLabel': version.label, 'cmis:name': original.name,
+    } }, 201));
+  }
+  return fail(400, `mock: cmisaction ${fields.cmisaction}`);
 }
 
 /** Fields and file of a multipart/form-data request body, or null when the body is not one. */
@@ -1045,12 +1254,13 @@ const MIME_NAMES: Record<string, string> = {
 
 const DOCUMENT_LIBRARIES = '/app:company_home/st:sites/*/cm:documentLibrary//*';
 
-// The original of a checked-out document is locked too, so `locked` covers both here.
+// Aspects the client queries (the "Checked out" quick filter, the base filters).
 const ASPECTS: Record<string, (n: MockNode) => boolean> = {
   'st:siteContainer': () => false,
   'sys:hidden': () => false,
-  'cm:lockable': (n) => n.locked ?? false,
-  'cm:checkedOut': () => false,
+  // A working copy has cm:lockable too, without a lock (ACS 26.1).
+  'cm:lockable': (n) => !!n.locked || !!n.workingCopyOf,
+  'cm:checkedOut': (n) => !!n.checkedOut,
 };
 const TEXT_FIELDS = ['cm:name', 'cm:title', 'cm:description', 'cm:content', 'TAG'];
 

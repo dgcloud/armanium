@@ -11,23 +11,38 @@ export function FileChip({ node, large = false }: { node: AppNode; large?: boole
 }
 
 /**
- * Says by whom the document is locked ("you" for the signed-in user): visibly with `full`, else only to
- * assistive technology, beside the short visible word.
+ * Says by whom the document is locked, or checked out when it is the original of a working copy ("you"
+ * for the signed-in user): visibly with `full`, else only to assistive technology, beside the short
+ * visible word.
  */
 export function LockBadge({ node, full = false }: { node: AppNode; full?: boolean }) {
   const t = useT();
   const userId = useAuth().user?.id ?? null;
-  const owner = node.lockOwner !== null && node.lockOwner === userId ? t('lockedByYou') : node.lockOwnerName && t('lockedBy', { name: node.lockOwnerName });
-  const text = owner || t('locked');
+  const [word, by, byYou] = node.checkedOut
+    ? (['checkedOut', 'checkedOutBy', 'checkedOutByYou'] as const)
+    : (['locked', 'lockedBy', 'lockedByYou'] as const);
+  const owner = node.lockOwner !== null && node.lockOwner === userId ? t(byYou) : node.lockOwnerName && t(by, { name: node.lockOwnerName });
+  const text = owner || t(word);
   return (
     <span className="lock-badge">
       <LockIcon />
       {full || !owner ? text : (
         <>
-          <span aria-hidden="true">{t('locked')}</span>
+          <span aria-hidden="true">{t(word)}</span>
           <span className="visually-hidden">{text}</span>
         </>
       )}
     </span>
+  );
+}
+
+/** The lock badge (decided by `isLocked`, not by the aspect) and the working-copy badge (by the aspect, never by the name). */
+export function NodeBadges({ node, full = false }: { node: AppNode; full?: boolean }) {
+  const t = useT();
+  return (
+    <>
+      {node.isLocked && <LockBadge node={node} full={full} />}
+      {node.workingCopy && <span className="working-copy-badge">{t('workingCopy')}</span>}
+    </>
   );
 }

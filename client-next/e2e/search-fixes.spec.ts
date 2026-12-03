@@ -123,3 +123,43 @@ test('search text is capped at 500 characters, so a reload still shows the resul
   await filterField.fill(long);
   await expect(filterField).toHaveValue(long.slice(0, 500));
 });
+
+// The router writes the URL at once and renders it a moment later; a second change in that moment
+// must be built from the URL, not from the search the page still shows, or it drops the first.
+test.describe('a change right after another keeps both', () => {
+  const pdfBox = (page: Page) =>
+    page.getByRole('navigation', { name: 'Refine' }).getByRole('group', { name: 'File type' }).getByRole('checkbox', { name: /Adobe PDF Document/ });
+
+  test('a facet, then at once a sort', async ({ page }) => {
+    await login(page, state(), '/search?q=annual');
+    await expect(heading(page)).toHaveText(/results? for “annual”/);
+    const [box, sort] = [await pdfBox(page).elementHandle(), await sortBox(page).elementHandle()];
+    await page.evaluate(([b, s]) => {
+      (b as HTMLInputElement).click();
+      const select = s as HTMLSelectElement;
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, 'name');
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }, [box, sort]);
+    await expect(sortBox(page)).toHaveValue('name');
+    await expect(remove(page, /^Remove filter .*Adobe PDF Document/)).toBeVisible();
+    await expect(page).toHaveURL(/sort=name&f\.fileType=/);
+  });
+
+  test('a facet, then at once a selection', async ({ page }) => {
+    await login(page, state(), '/search?q=annual');
+    await expect(heading(page)).toHaveText(/results? for “annual”/);
+    const row = page.getByRole('main').getByRole('grid').getByRole('row', { name: /report/ }).first();
+    const [box, hit] = [await pdfBox(page).elementHandle(), await row.elementHandle()];
+    await page.evaluate(([b, r]) => {
+      (b as HTMLInputElement).click();
+      // A mouse click selects the row (a click without pointer events would open it).
+      const row = r as HTMLElement;
+      const mouse = { bubbles: true, cancelable: true, composed: true, pointerType: 'mouse', pointerId: 1, isPrimary: true, button: 0, buttons: 1, detail: 1 };
+      row.dispatchEvent(new PointerEvent('pointerdown', mouse));
+      row.dispatchEvent(new PointerEvent('pointerup', { ...mouse, buttons: 0 }));
+      row.dispatchEvent(new MouseEvent('click', mouse));
+    }, [box, hit]);
+    await expect(remove(page, /^Remove filter .*Adobe PDF Document/)).toBeVisible();
+    await expect(page).toHaveURL(/f\.fileType=.*&sel=report/);
+  });
+});

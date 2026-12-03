@@ -6,6 +6,8 @@ import { DownloadDialog } from './actions/DownloadDialog';
 import { can, type Operation } from './actions/permissions';
 import { isSiteLibrary } from './api/location';
 import { NewVersionDialog } from './versions/NewVersionDialog';
+import { CancelCheckOutDialog, CheckInDialog, CheckOutDialog, UnlockAction } from './checkout/CheckoutDialogs';
+import { mayCancelCheckOut, mayCheckIn, mayCheckOut, mayUnlock } from './checkout/checkoutRules';
 import { contentUrl } from './api/content';
 import type { AppNode } from './api/nodes';
 import type { Messages } from './i18n/en';
@@ -36,7 +38,8 @@ export type DocumentAction = {
   requires?: Operation;
   /** Only for users who may add items somewhere (a site role above consumer): copy and move need a destination. */
   needsDestination?: boolean;
-  isAvailable: (node: AppNode) => boolean;
+  /** Besides `requires` and `needsDestination`; `user` for actions that depend on who it is (lock owner, administrator). */
+  isAvailable: (node: AppNode, user: ActionUser) => boolean;
 } & ({ href: (node: AppNode) => string } | { run: (node: AppNode) => void } | { dialog: ComponentType<ActionDialogProps> });
 
 const isFile = (node: AppNode) => node.isFile;
@@ -51,7 +54,12 @@ export const coreDocumentActions: DocumentAction[] = [
   { id: 'downloadSelection', label: 'actionDownload', placements: ['selection'], isAvailable: always, dialog: DownloadDialog },
   { id: 'rename', label: 'actionRename', placements: ['row', 'panel'], requires: 'update', isAvailable: always, dialog: RenameDialog },
   { id: 'newVersion', label: 'actionNewVersion', placements: ['row', 'panel', 'versions'], requires: 'update', isAvailable: isFile, dialog: NewVersionDialog },
-  { id: 'copy', label: 'actionCopy', placements: ['row', 'panel', 'selection'], needsDestination: true, isAvailable: (n) => !isSiteLibrary(n), dialog: CopyDialog },
+  // Check out, check in and the rest: see README "Check out, locks and working copies".
+  { id: 'checkOut', label: 'actionCheckOut', placements: ['row', 'panel'], isAvailable: mayCheckOut, dialog: CheckOutDialog },
+  { id: 'checkIn', label: 'actionCheckIn', placements: ['row', 'panel', 'versions'], isAvailable: mayCheckIn, dialog: CheckInDialog },
+  { id: 'cancelCheckOut', label: 'actionCancelCheckOut', placements: ['row', 'panel'], isAvailable: mayCancelCheckOut, dialog: CancelCheckOutDialog },
+  { id: 'unlock', label: 'actionUnlock', placements: ['row', 'panel'], isAvailable: mayUnlock, dialog: UnlockAction },
+  { id: 'copy', label: 'actionCopy', placements: ['row', 'panel', 'selection'], needsDestination: true, isAvailable: (n) => !isSiteLibrary(n) && !n.workingCopy, dialog: CopyDialog },
   { id: 'move', label: 'actionMove', placements: ['row', 'panel', 'selection'], requires: 'delete', needsDestination: true, isAvailable: always, dialog: MoveDialog },
   { id: 'delete', label: 'actionDelete', placements: ['row', 'panel', 'selection'], requires: 'delete', isAvailable: always, dialog: DeleteDialog },
 ];
@@ -59,6 +67,10 @@ export const coreDocumentActions: DocumentAction[] = [
 /** What decides an action besides the node: who the user is and whether they may add items anywhere. */
 export interface ActionUser {
   id: string | null;
+  /** A repository administrator: may unlock and cancel others' check-outs. */
+  isAdmin?: boolean;
+  /** The other half of the node's check-out, when read (it decides Cancel check-out on an original). */
+  linked?: AppNode | null;
   /** The user has a site role above consumer, so copy and move have somewhere to go. */
   mayFile?: boolean;
 }
@@ -66,7 +78,7 @@ export interface ActionUser {
 const allActions = () => [...coreDocumentActions, ...(custom.documentActions ?? [])];
 
 const allowed = (a: DocumentAction, node: AppNode, user: ActionUser) =>
-  (!a.requires || can(node, a.requires, user.id)) && (!a.needsDestination || !!user.mayFile) && a.isAvailable(node);
+  (!a.requires || can(node, a.requires, user.id)) && (!a.needsDestination || !!user.mayFile) && a.isAvailable(node, user);
 
 const offeredAt = (a: DocumentAction, placement: ActionPlacement) => (a.placements ?? ['panel']).includes(placement);
 

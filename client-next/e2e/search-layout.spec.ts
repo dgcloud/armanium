@@ -24,12 +24,14 @@ test.describe('Close search', () => {
     await searchbox(page).fill('annual');
     await searchbox(page).press('Enter');
     await expect(heading(page)).toHaveText(/results? for “annual”/);
+    // Each step waits for the page to show it, not only for the URL (written before the page renders it).
     await refine(page).getByRole('group', { name: 'File type' }).getByRole('checkbox', { name: /Adobe PDF Document/ }).click();
-    await expect(page).toHaveURL(/f\.fileType/);
+    await expect(page.getByRole('button', { name: /^Remove filter .*Adobe PDF Document/ })).toBeVisible();
     await page.getByRole('main').getByRole('combobox', { name: /^Sort/ }).selectOption('Name');
-    await expect(page).toHaveURL(/sort=name/);
+    await expect(page.getByRole('main').getByRole('combobox', { name: /^Sort/ })).toHaveValue('name');
     await hitRows(page).first().click();
-    await expect(page).toHaveURL(/sel=report/);
+    await expect(hitRows(page).first()).toHaveAttribute('aria-selected', 'true');
+    await expect(page).toHaveURL(/sort=name&f\.fileType=.*&sel=report/);
     // A new search from the results page keeps where the first one started.
     await searchbox(page).fill('report');
     await searchbox(page).press('Enter');

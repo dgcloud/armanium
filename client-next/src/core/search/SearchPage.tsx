@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { effectiveSort, searchQuery, stripMarks, textQuery, type HighlightField, type SearchHit, type SearchParams, type SearchSort, type SearchType } from '../api/search';
 import type { SearchFacetConfig } from '../config/config';
 import { selectedOf } from '../browse/DocumentTable';
-import { FileChip } from '../browse/FileChip';
+import { FileChip, NodeBadges } from '../browse/FileChip';
 import { FolderIcon } from '../browse/icons';
 import { ShowMore } from '../browse/ShowMore';
 import { formatDateTime, formatDay, formatNumber, formatSize } from '../format';
@@ -13,8 +13,9 @@ import { useRevealSelected } from '../hooks/useRevealSelected';
 import { useLanguage, useT } from '../i18n';
 import type { Messages } from '../i18n/en';
 import { PageHeading, useDocumentTitle } from '../pages/PageHeading';
+import { useChangeSearch } from '../routerLocation';
 import { StateMessage } from '../pages/StateMessage';
-import { closeSearchTarget, Highlight, SiteTitle, useFacetLabel, useSearchState, useSiteTitle } from './common';
+import { closeSearchTarget, Highlight, SiteTitle, useFacetLabel, useSearchState, useSiteTitle, type SearchEdit } from './common';
 import { hasFilters, searchUrl, toggleValue, withoutFilters } from './searchUrl';
 
 const SORT_LABEL: Record<SearchSort, keyof Messages> = { relevance: 'sortRelevance', modified: 'sortModified', name: 'sortName' };
@@ -53,7 +54,7 @@ function ActiveFilters({ params, facets, buckets, update, focusAfter }: {
   params: SearchParams;
   facets: SearchFacetConfig[];
   buckets: Record<string, { value: string; label: string }[]>;
-  update: (p: SearchParams) => void;
+  update: (edit: SearchEdit) => void;
   focusAfter: { current: FocusAfter | null };
 }) {
   const t = useT();
@@ -70,21 +71,23 @@ function ActiveFilters({ params, facets, buckets, update, focusAfter }: {
     range = t(DATE_LABEL[params.modified]);
   }
   // Chips in order; the quick filters read as one word each, "Modified last week" stays a Modified chip.
-  const chips: { key: string; next: SearchParams; text?: string; facet?: SearchFacetConfig; value?: string }[] = [
-    ...(params.mine ? [{ key: 'mine', text: t('quickMine'), next: { ...params, mine: false } }] : []),
-    ...(params.locked ? [{ key: 'locked', text: t('quickLocked'), next: { ...params, locked: false } }] : []),
+  const chips: { key: string; next: SearchEdit; text?: string; facet?: SearchFacetConfig; value?: string }[] = [
+    ...(params.mine ? [{ key: 'mine', text: t('quickMine'), next: (p: SearchParams) => ({ ...p, mine: false }) }] : []),
+    ...(params.locked ? [{ key: 'locked', text: t('quickLocked'), next: (p: SearchParams) => ({ ...p, locked: false }) }] : []),
     ...facets.flatMap((facet) =>
-      (params.filters[facet.id] ?? []).map((value) => ({ key: `${facet.id}\n${value}`, facet, value, next: toggleValue(params, facet.id, value, false) })),
+      (params.filters[facet.id] ?? []).map((value) => ({ key: `${facet.id}\n${value}`, facet, value, next: (p: SearchParams) => toggleValue(p, facet.id, value, false) })),
     ),
     ...(params.modified && modifiedFacet
-      ? [{ key: 'modified', text: `${facetLabel(modifiedFacet)}: ${range}`, next: { ...params, modified: null, from: null, to: null } }]
+      ? [{ key: 'modified', text: `${facetLabel(modifiedFacet)}: ${range}`, next: (p: SearchParams) => ({ ...p, modified: null, from: null, to: null }) }]
       : []),
   ];
   // The removed chip's place: the next chip takes it, or the previous one when it was the last.
-  const remove = (next: SearchParams, chip: number | null) => {
-    focusAfter.current = { url: searchUrl(next).toString(), chip };
-    update(next);
-  };
+  const remove = (edit: SearchEdit, chip: number | null) =>
+    update((p) => {
+      const next = edit(p);
+      focusAfter.current = { url: searchUrl(next).toString(), chip };
+      return next;
+    });
   return (
     <div className="active-filters">
       <ul aria-label={t('activeFilters')}>
@@ -102,7 +105,7 @@ function ActiveFilters({ params, facets, buckets, update, focusAfter }: {
           ),
         )}
       </ul>
-      <Button className="link-btn" onPress={() => remove(withoutFilters(params), null)}>{t('clearFilters')}</Button>
+      <Button className="link-btn" onPress={() => remove(withoutFilters, null)}>{t('clearFilters')}</Button>
     </div>
   );
 }
@@ -123,7 +126,10 @@ function HitRow({ hit }: { hit: SearchHit }) {
         <FileChip node={hit} />
       )}
       <div className="hit-body">
-        <span className="hit-name">{name ? <Highlight snippet={name} /> : hit.name}</span>
+        <span className="hit-name-line">
+          <span className="hit-name">{name ? <Highlight snippet={name} /> : hit.name}</span>
+          <NodeBadges node={hit} />
+        </span>
         {hit.title && <span className="doc-sub">{hit.title}</span>}
         <span className="hit-where">
           {hit.siteId && <SiteTitle siteId={hit.siteId} />}
@@ -160,7 +166,8 @@ export function SearchPage() {
   const t = useT();
   const { language } = useLanguage();
   const navigate = useNavigate();
-  const [url, setUrl] = useSearchParams();
+  const [url] = useSearchParams();
+  const change = useChangeSearch();
   const { state } = useLocation();
   const { params, facets, selectedId, update } = useSearchState();
   const close = <CloseSearch siteId={params.siteId} />;
@@ -215,11 +222,10 @@ export function SearchPage() {
 
   // Replace, not push: arrowing through rows must not fill the history.
   const select = (id: string | null) =>
-    setUrl((prev) => {
-      const next = new URLSearchParams(prev);
-      if (id) next.set('sel', id);
-      else next.delete('sel');
-      return next;
+    change((latest) => {
+      if (id) latest.set('sel', id);
+      else latest.delete('sel');
+      return latest;
     }, { replace: true, state });
 
   const heading = loading
@@ -247,7 +253,7 @@ export function SearchPage() {
             selectedKeys={[params.type]}
             onSelectionChange={(keys) => {
               const next = [...keys][0] as SearchType | undefined;
-              if (next) update({ ...params, type: next });
+              if (next) update((p) => ({ ...p, type: next }));
             }}
           >
             {(['all', 'documents', 'folders'] as const).map((type) => (
@@ -259,7 +265,10 @@ export function SearchPage() {
           </ToggleButtonGroup>
           <label className="sort-field">
             {t('searchSort')}
-            <select value={effectiveSort(params)} onChange={(e) => update({ ...params, sort: e.target.value as SearchSort })}>
+            <select value={effectiveSort(params)} onChange={(e) => {
+              const sort = e.target.value as SearchSort;
+              update((p) => ({ ...p, sort }));
+            }}>
               {/* Without words there is no relevance to sort by. */}
               {(Object.keys(SORT_LABEL) as SearchSort[]).filter((s) => hasWords || s !== 'relevance').map((s) => (
                 <option key={s} value={s}>{t(SORT_LABEL[s])}</option>

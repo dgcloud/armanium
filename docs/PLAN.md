@@ -15,7 +15,7 @@ Status: draft, 2026-12-02. Requirements: `CLAUDE.md`. UI spec: `design/README.md
 | Auth | Ticket login via js-api behind one `AuthContext` | OpenID Connect later replaces the provider, not the callers |
 | Deployment | nginx image serving the build and proxying `/alfresco`; service in `docker/docker-compose.yml`; built by a Gradle task | Same origin, so no CORS setup |
 | Location | `client-next/` (exists, empty) | |
-| First release extras | Permissions | Share links, workflows/tasks, Edit in Office and check-out are deferred |
+| First release extras | Permissions, check-out (lock only or with a working copy) | Share links, workflows/tasks and Edit in Office are deferred |
 
 ## Extension model (core vs customer)
 
@@ -55,7 +55,7 @@ axe-core check (Playwright, mocked backend) of the views it touched.
 | M0 | Scaffold | Vite app in `client-next/`; api client, auth, config loader, theme; en/sv; login; app shell (header, resizable/hideable panels with persisted widths); nginx image, compose service, Gradle task |
 | M1 | Browse and view | Sites, folder tree, breadcrumb, list/grid, sort, favourites, right panel Details, document view with preview (PDF rendition via pdf.js, images), download |
 | M2 | Search | Global search, results view, facets, left-panel filters and quick filters |
-| M3 | Write operations | Upload (drop zone, multi-file queue), new folder, rename, copy/move/delete, selection bar, zip download, versions (new major/minor version, revert, download), comments, locked indication |
+| M3 | Write operations | Upload (drop zone, multi-file queue), new folder, rename, copy/move/delete, selection bar, zip download, versions (new major/minor version, revert, download), comments, locked indication, check-out (lock only, or a working copy with check-in and cancel), working-copy badge and links |
 | M4 | Configurable forms | Model fetch + cache, form config schema, renderer, default widgets, validation, edit properties, bulk property update, create with type |
 | M5 | Permissions | View and edit permissions on a node, inheritance toggle |
 | M6 | Mobile | Layouts below 768px per `design/README.md`: bottom nav, drawer, sheets, FAB upload, mobile document and search |
@@ -80,8 +80,7 @@ are stable.
 
 ## Deferred (not in first release)
 
-OpenID Connect, share links (Dela), workflows and tasks, Edit in Office / check-out and
-working copies, more languages.
+OpenID Connect, share links (Dela), workflows and tasks, Edit in Office, more languages.
 
 Todo:
 

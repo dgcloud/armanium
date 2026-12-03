@@ -65,20 +65,23 @@ export function UploadProvider({ children }: { children: ReactNode }) {
         ? uploadNewVersion(item.existing, item.file, { major: false, comment: '' }, onProgress)
         : uploadFile(item.folderId, item.file, item.name, item.mode, onProgress);
       requests.current.set(id, request);
+      // Cancel unregisters the request, so Retry can start a new one at once; this one's results then change nothing.
+      const current = () => requests.current.get(id) === request;
       request.done
         .then(
-          (node) => dispatch({ type: 'done', id, node }),
+          (node) => current() && dispatch({ type: 'done', id, node }),
           async (error: unknown) => {
-            if (isAbort(error)) return;
+            if (isAbort(error) || !current()) return;
             const kind = uploadError(error, item.mode);
             if (kind === 'duplicate' && item.mode === 'create') {
-              dispatch({ type: 'conflict', id, existing: await getChildByName(item.folderId, item.name).catch(() => null) });
+              const existing = await getChildByName(item.folderId, item.name).catch(() => null);
+              if (current()) dispatch({ type: 'conflict', id, existing });
             } else {
               dispatch({ type: 'failed', id, error: kind });
             }
           },
         )
-        .finally(() => requests.current.delete(id));
+        .finally(() => current() && requests.current.delete(id));
     }
   }, [state]);
 
@@ -132,6 +135,7 @@ export function UploadProvider({ children }: { children: ReactNode }) {
   const cancel = useCallback((id: number) => {
     dispatch({ type: 'cancel', id });
     requests.current.get(id)?.abort();
+    requests.current.delete(id);
   }, []);
 
   const value = useMemo<Uploads>(

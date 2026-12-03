@@ -69,6 +69,9 @@ export function setApiLanguage(language: string) {
   }
 }
 
+/** The language sent as Accept-Language (the UI language). */
+export const apiLanguage = () => acceptLanguage;
+
 /** Register global handling of 401 (e.g. back to the login page). */
 export function onUnauthorized(handler: () => void) {
   unauthorizedHandler = handler;

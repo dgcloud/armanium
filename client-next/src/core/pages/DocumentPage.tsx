@@ -1,5 +1,6 @@
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { FileChip, LockBadge } from '../browse/FileChip';
+import { FileChip, NodeBadges } from '../browse/FileChip';
+import { CheckoutLink } from '../checkout/CheckoutLink';
 import { useBrowseLocation } from '../hooks/useBrowseLocation';
 import { useT } from '../i18n';
 import { Breadcrumb } from '../nav/Breadcrumb';
@@ -25,9 +26,10 @@ export function DocumentPage() {
       <div className="document-head">
         <FileChip node={node} />
         <PageHeading>{node.name}</PageHeading>
-        {node.isLocked && <LockBadge node={node} full />}
+        <NodeBadges node={node} full />
         {parentId && <Link className="btn" to={`/browse/${parentId}?sel=${node.id}`}>{t('showInFolder')}</Link>}
       </div>
+      <CheckoutLink node={node} />
       <section className="preview" aria-label={t('preview')}>
         <Preview node={node} />
       </section>

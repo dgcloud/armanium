@@ -45,6 +45,10 @@ describe('mapNode', () => {
       lockOwner: 'carl',
       lockOwnerName: 'Carl Creator',
       lockType: 'WRITE_LOCK',
+      checkedOut: false,
+      workingCopy: false,
+      workingCopyOwner: null,
+      workingCopyOwnerName: null,
       allowableOperations: ['update', 'delete'],
       parentId: 'b',
       isFavorite: true,
@@ -66,6 +70,16 @@ describe('mapNode', () => {
       pathElements: [],
     });
     expect('isFavorite' in folder).toBe(false);
+  });
+
+  it('tells a checked-out original and a working copy by their aspects, not by the name', () => {
+    expect(mapNode({ ...file, aspectNames: ['cm:versionable', 'cm:checkedOut', 'cm:lockable'] } as unknown as Node)).toMatchObject({ checkedOut: true, workingCopy: false });
+    const copy = mapNode({
+      ...file, name: 'report.pdf', isLocked: false, aspectNames: ['cm:workingcopy', 'cm:lockable'],
+      properties: { 'cm:workingCopyOwner': { id: 'carl', displayName: 'Carl Creator' } },
+    } as unknown as Node);
+    expect(copy).toMatchObject({ checkedOut: false, workingCopy: true, workingCopyOwner: 'carl', workingCopyOwnerName: 'Carl Creator', isLocked: false });
+    expect(mapNode({ ...file, name: 'a (Working Copy).pdf', aspectNames: [] } as unknown as Node).workingCopy).toBe(false);
   });
 
   it('falls back to the user id when there is no display name', () => {

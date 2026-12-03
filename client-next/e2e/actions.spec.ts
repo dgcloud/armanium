@@ -79,12 +79,13 @@ test.describe('what a user may do decides what is offered', () => {
       return items;
     };
     // Copy needs nothing on the item itself (only a folder to add to); move needs delete.
-    expect(await offered('report.pdf')).toEqual(['View', 'Download', 'Rename', 'Upload new version', 'Copy to…']);
+    // Check out: any unlocked document the user may change; Unlock: a site manager on another user's lock (M3b).
+    expect(await offered('report.pdf')).toEqual(['View', 'Download', 'Rename', 'Upload new version', 'Check out', 'Copy to…']);
     expect(await offered('deck.pptx')).toEqual(['View', 'Download', 'Copy to…', 'Move to…', 'Delete']);
     expect(await offered('budget.xlsx')).toEqual(['View', 'Download', 'Copy to…']);
     // Locked by someone else: permission alone is not enough.
-    expect(await offered('minutes.docx')).toEqual(['View', 'Download', 'Copy to…']);
-    expect(await offered('photo.png')).toEqual(['View', 'Download', 'Rename', 'Upload new version', 'Copy to…', 'Move to…', 'Delete']);
+    expect(await offered('minutes.docx')).toEqual(['View', 'Download', 'Unlock', 'Copy to…']);
+    expect(await offered('photo.png')).toEqual(['View', 'Download', 'Rename', 'Upload new version', 'Check out', 'Copy to…', 'Move to…', 'Delete']);
     expect(await offered('Alpha')).toEqual(['Download as zip', 'Rename', 'Copy to…']);
     expect(await offered('Big')).toEqual(['Download as zip', 'Rename', 'Copy to…', 'Move to…', 'Delete']);
     expect(await offered('Beta')).toEqual(['Download as zip', 'Copy to…']);
@@ -93,7 +94,7 @@ test.describe('what a user may do decides what is offered', () => {
     await expect(details(page).getByText('Locked')).toBeVisible();
     await expect(details(page).getByRole('button', { name: /Rename|Delete/ })).toHaveCount(0);
     await page.goto('/browse/lib?sel=report');
-    await expect(details(page).getByRole('list', { name: 'Document actions' }).getByRole('button')).toHaveText(['Rename', 'Upload new version', 'Copy to…']);
+    await expect(details(page).getByRole('list', { name: 'Document actions' }).getByRole('button')).toHaveText(['Rename', 'Upload new version', 'Check out', 'Copy to…']);
     // The site's document library itself is never renamed or deleted, whatever the server allows.
     s.ops = {};
     await page.goto('/browse/lib');
@@ -109,11 +110,12 @@ test.describe('what a user may do decides what is offered', () => {
     minutes.lockOwner = 'admin';
     await page.reload();
     await openMenu(page, 'minutes.docx');
-    await expect(menuItems(page)).toHaveText(['View', 'Download', 'Rename', 'Upload new version', 'Copy to…', 'Move to…', 'Delete']);
+    // The lock owner may always unlock (M3b).
+    await expect(menuItems(page)).toHaveText(['View', 'Download', 'Rename', 'Upload new version', 'Unlock', 'Copy to…', 'Move to…', 'Delete']);
     minutes.lockType = 'READ_ONLY_LOCK';
     await page.reload();
     await openMenu(page, 'minutes.docx');
-    await expect(menuItems(page)).toHaveText(['View', 'Download', 'Copy to…']);
+    await expect(menuItems(page)).toHaveText(['View', 'Download', 'Unlock', 'Copy to…']);
   });
 });
 
@@ -437,7 +439,8 @@ test.describe('refusals from the repository', () => {
     await expect(notices(page).getByRole('alert').last()).toHaveText('“budget.xlsx” is locked. The view has been updated.');
     await expect(row(page, 'budget.xlsx')).toContainText('Locked');
     await openMenu(page, 'budget.xlsx');
-    await expect(menuItems(page)).toHaveText(['View', 'Download', 'Copy to…']);
+    // The site manager may unlock another user's lock (M3b); nothing else that changes.
+    await expect(menuItems(page)).toHaveText(['View', 'Download', 'Unlock', 'Copy to…']);
     await page.keyboard.press('Escape');
 
     // Deleted by someone else meanwhile.
@@ -486,7 +489,7 @@ test('Swedish: Skapa, Ny mapp, Byt namn, Ta bort, Ångra', async ({ page }) => {
   await dialog(page).getByRole('button', { name: 'Avbryt' }).click();
 
   await page.getByRole('button', { name: 'Fler åtgärder för deck.pptx' }).click();
-  await expect(menuItems(page)).toHaveText(['Visa', 'Ladda ner', 'Byt namn', 'Ladda upp ny version', 'Kopiera till…', 'Flytta till…', 'Ta bort']);
+  await expect(menuItems(page)).toHaveText(['Visa', 'Ladda ner', 'Byt namn', 'Ladda upp ny version', 'Checka ut', 'Kopiera till…', 'Flytta till…', 'Ta bort']);
   await page.getByRole('menuitem', { name: 'Byt namn' }).click();
   await expect(dialog(page).getByRole('heading')).toHaveText('Byt namn på ”deck.pptx”');
   await page.keyboard.type('bilder');

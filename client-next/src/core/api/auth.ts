@@ -13,6 +13,8 @@ export interface SessionUser {
   id: string;
   displayName: string;
   email: string;
+  /** A repository administrator (`capabilities.isAdmin`): may unlock and cancel others' check-outs. */
+  isAdmin: boolean;
 }
 
 export async function login(username: string, password: string): Promise<void> {
@@ -66,5 +68,6 @@ export async function getCurrentUser(): Promise<SessionUser> {
     id: person.entry.id,
     displayName: person.entry.displayName ?? person.entry.id,
     email: person.entry.email ?? '',
+    isAdmin: person.entry.capabilities?.isAdmin ?? false,
   };
 }

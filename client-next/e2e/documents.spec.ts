@@ -267,12 +267,13 @@ test('switching language re-renders rows and cards: dates, sizes and "Locked"', 
   await expect(deck).toContainText('1,5 MB');
   await expect(report).toContainText('5 mars 2024 14:07');
   await expect(report).not.toContainText('Mar 5');
-  await expect(minutes).toContainText('Utcheckad');
+  // A lock only (not a check-out) is "Låst" (M3b).
+  await expect(minutes).toContainText('Låst');
   await expect(table(page).getByRole('columnheader')).toHaveText(['', 'Typ', 'Namn', 'Ändrad', 'Version', 'Storlek', 'Åtgärder']);
 
   await page.getByRole('button', { name: 'Rutnät' }).click();
   const card = cards(page).getByRole('row', { name: /minutes\.docx/ });
-  await expect(card).toContainText('Utcheckad');
+  await expect(card).toContainText('Låst');
   await page.getByRole('radio', { name: 'English' }).click();
   await expect(card).toContainText('Locked');
   await page.getByRole('button', { name: 'List view' }).click();

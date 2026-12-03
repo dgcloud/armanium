@@ -5,7 +5,8 @@ import { destinationProblem } from './destinations';
 const node = (id: string, parentId: string, path: string[], over: Partial<AppNode> = {}): AppNode => ({
   id, name: id, title: '', description: '', isFolder: true, isFile: false, mimeType: null, sizeInBytes: null,
   createdAt: null, createdBy: '', modifiedAt: null, modifiedBy: '', versionLabel: null, isLocked: false, lockOwner: null,
-  lockOwnerName: null, lockType: null, allowableOperations: ['create', 'update', 'delete'], parentId,
+  lockOwnerName: null, lockType: null, checkedOut: false, workingCopy: false, workingCopyOwner: null, workingCopyOwnerName: null,
+  allowableOperations: ['create', 'update', 'delete'], parentId,
   pathElements: path.map((p) => ({ id: p, name: p })), ...over,
 });
 

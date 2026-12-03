@@ -127,7 +127,8 @@ export const mineQuery = (userId: string): string => `cm:creator:${quote(userId)
 
 /**
  * Locked nodes, including the original of a checked-out document (it carries a read-only lock and
- * `cm:checkedOut`); the working copy itself is not listed. Ephemeral (in-memory) locks are not indexed.
+ * `cm:checkedOut`). Ephemeral (in-memory) locks are not indexed. Checked on ACS 26.1: a working copy has
+ * cm:lockable too (without a lock), and an expired lock keeps the aspect, so both are listed as well.
  */
 export const LOCKED_QUERY = 'ASPECT:"cm:lockable" OR ASPECT:"cm:checkedOut"';
 
@@ -189,7 +190,7 @@ export function buildSearchRequest(
   return {
     query: { query, language: 'afts' },
     paging: { skipCount, maxItems: SEARCH_PAGE_SIZE },
-    include: ['path', 'properties', 'isLocked', 'allowableOperations'],
+    include: ['path', 'properties', 'isLocked', 'allowableOperations', 'aspectNames'],
     filterQueries: filterQueries(p, facets, userId),
     sort: SORTS[effectiveSort(p)],
     // Without words there is nothing to mark.

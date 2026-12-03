@@ -5,6 +5,7 @@ import { reasonText } from '../actions/batch';
 import { ActionDialog } from '../actions/dialogs';
 import { writeError } from '../actions/errors';
 import { refreshNode } from '../actions/mutations';
+import { useAuth } from '../auth/AuthContext';
 import { addComment, COMMENTS_PAGE_SIZE, deleteComment, updateComment, type AppComment } from '../api/comments';
 import type { AppNode } from '../api/nodes';
 import { ShowMore } from '../browse/ShowMore';
@@ -108,6 +109,7 @@ function AddComment({ node }: { node: AppNode }) {
 
 function CommentItem({ node, comment, onDelete }: { node: AppNode; comment: AppComment; onDelete: (from: HTMLElement) => void }) {
   const t = useT();
+  const userId = useAuth().user?.id ?? null;
   const { language } = useLanguage();
   const notify = useNotify();
   const qc = useQueryClient();
@@ -121,7 +123,7 @@ function CommentItem({ node, comment, onDelete }: { node: AppNode; comment: AppC
   const save = useMutation({ mutationFn: (content: string) => updateComment(node.id, comment.id, content) });
   const date = formatDateTime(comment.createdAt, language);
   const vars = { author: comment.author, date };
-  const actions = commentActions(comment);
+  const actions = commentActions(comment, node, userId);
 
   // Back on the Edit button once editing ends.
   useEffect(() => {
@@ -250,6 +252,7 @@ function DeleteCommentDialog({ node, comment, onClose }: { node: AppNode; commen
  */
 export function CommentList({ node }: { node: AppNode }) {
   const t = useT();
+  const userId = useAuth().user?.id ?? null;
   const comments = useComments(node.id);
   const [deleting, setDeleting] = useState<{ comment: AppComment; from: HTMLElement } | null>(null);
   const items = comments.data?.pages.flatMap((p) => p.items) ?? [];
@@ -274,7 +277,7 @@ export function CommentList({ node }: { node: AppNode }) {
 
   return (
     <>
-      {mayComment(node) ? <AddComment node={node} /> : <p className="muted">{t('commentsReadOnly')}</p>}
+      {mayComment(node, userId) ? <AddComment node={node} /> : <p className="muted">{t('commentsReadOnly')}</p>}
       {comments.isPending ? (
         <p className="muted" role="status">{t('loading')}</p>
       ) : comments.isError ? (

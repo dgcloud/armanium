@@ -5,16 +5,18 @@ import { getDocumentActions, getSelectionActions, type ActionPlacement } from '.
 const doc = (over: Partial<AppNode> = {}): AppNode => ({
   id: 'd', name: 'a.txt', title: '', description: '', isFolder: false, isFile: true, mimeType: 'text/plain', sizeInBytes: 1,
   createdAt: null, createdBy: '', modifiedAt: null, modifiedBy: '', versionLabel: '1.0', isLocked: false, lockOwner: null,
-  lockOwnerName: null, lockType: null, allowableOperations: ['update', 'delete'], parentId: 'f',
+  lockOwnerName: null, lockType: null, checkedOut: false, workingCopy: false, workingCopyOwner: null, workingCopyOwnerName: null,
+  allowableOperations: ['update', 'delete'], parentId: 'f',
   pathElements: [{ id: 'f', name: 'Folder' }], ...over,
 });
 const ids = (node: AppNode, placement: ActionPlacement, user: string | null = 'ann') => getDocumentActions(node, placement, user).map((a) => a.id);
 const lockedBy = (owner: string, lockType = 'WRITE_LOCK') => ({ isLocked: true, lockOwner: owner, lockOwnerName: owner, lockType });
 
 describe('version actions', () => {
+  // checkOut: offered on every unlocked document the user may change (M3b, see checkoutRules.test.ts).
   it('offers Upload new version in the row menu, the quick actions and the Versions tab with update permission', () => {
-    expect(ids(doc(), 'row')).toEqual(['view', 'download', 'rename', 'newVersion', 'delete']);
-    expect(ids(doc(), 'panel')).toEqual(['view', 'download', 'rename', 'newVersion', 'delete']);
+    expect(ids(doc(), 'row')).toEqual(['view', 'download', 'rename', 'newVersion', 'checkOut', 'delete']);
+    expect(ids(doc(), 'panel')).toEqual(['view', 'download', 'rename', 'newVersion', 'checkOut', 'delete']);
     expect(ids(doc(), 'versions')).toEqual(['newVersion']);
     expect(ids(doc({ allowableOperations: ['delete'] }), 'versions')).toEqual([]);
   });
@@ -22,12 +24,13 @@ describe('version actions', () => {
     expect(ids(doc({ allowableOperations: [] }), 'row')).toEqual(['view', 'download']);
     expect(ids(doc({ allowableOperations: [] }), 'versions')).toEqual([]);
   });
+  // unlock: the lock owner may always unlock a lock-only document (M3b).
   it('under the own write lock offers everything; locked by another user or read-only, nothing that changes', () => {
-    expect(ids(doc(lockedBy('ann')), 'row')).toEqual(['view', 'download', 'rename', 'newVersion', 'delete']);
+    expect(ids(doc(lockedBy('ann')), 'row')).toEqual(['view', 'download', 'rename', 'newVersion', 'unlock', 'delete']);
     expect(ids(doc(lockedBy('ann')), 'versions')).toEqual(['newVersion']);
     for (const placement of ['row', 'panel'] as const) {
       expect(ids(doc(lockedBy('bob')), placement)).toEqual(['view', 'download']);
-      expect(ids(doc(lockedBy('ann', 'READ_ONLY_LOCK')), placement)).toEqual(['view', 'download']);
+      expect(ids(doc(lockedBy('ann', 'READ_ONLY_LOCK')), placement)).toEqual(['view', 'download', 'unlock']);
     }
     expect(ids(doc(lockedBy('bob')), 'versions')).toEqual([]);
   });
@@ -63,7 +66,7 @@ describe('selection bar', () => {
     expect(bar([])).toEqual({ offered: [], unavailable: [] });
   });
   it('copy and move are in the row menu only for users who may add items somewhere', () => {
-    expect(getDocumentActions(doc(), 'row', { id: 'ann', mayFile: true }).map((a) => a.id)).toEqual(['view', 'download', 'rename', 'newVersion', 'copy', 'move', 'delete']);
+    expect(getDocumentActions(doc(), 'row', { id: 'ann', mayFile: true }).map((a) => a.id)).toEqual(['view', 'download', 'rename', 'newVersion', 'checkOut', 'copy', 'move', 'delete']);
     expect(getDocumentActions(doc({ allowableOperations: [] }), 'row', { id: 'ann', mayFile: true }).map((a) => a.id)).toEqual(['view', 'download', 'copy']);
   });
   it('customer actions can join the bar', () => {

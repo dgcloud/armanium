@@ -31,6 +31,13 @@ export interface AppNode {
   /** Display name of the lock owner (cm:lockOwner), else its id; null when unknown. */
   lockOwnerName: string | null;
   lockType: string | null;
+  /** Aspect cm:checkedOut: the original of a working copy (it carries a read-only lock). */
+  checkedOut: boolean;
+  /** Aspect cm:workingcopy (decided by the aspect, never by the name). */
+  workingCopy: boolean;
+  /** cm:workingCopyOwner (user id) and its display name, else its id; null when not a working copy. */
+  workingCopyOwner: string | null;
+  workingCopyOwnerName: string | null;
   /**
    * What the user may do as the repository reports it ('create' children, 'update', 'delete',
    * 'updatePermissions'); empty when not asked for or nothing is allowed. Locks are not part of it.
@@ -66,6 +73,8 @@ const iso = (d: unknown): string | null => (d ? (d instanceof Date ? d.toISOStri
 export function mapNode(node: Node): AppNode {
   const props = (node.properties ?? {}) as Record<string, unknown>;
   const lockOwner = props['cm:lockOwner'] as { id?: string; displayName?: string } | undefined;
+  const wcOwner = props['cm:workingCopyOwner'] as { id?: string; displayName?: string } | undefined;
+  const aspects = node.aspectNames ?? [];
   return {
     id: node.id,
     name: node.name,
@@ -84,6 +93,10 @@ export function mapNode(node: Node): AppNode {
     lockOwner: lockOwner?.id ?? null,
     lockOwnerName: lockOwner?.displayName || lockOwner?.id || null,
     lockType: text(props['cm:lockType']) || null,
+    checkedOut: aspects.includes('cm:checkedOut'),
+    workingCopy: aspects.includes('cm:workingcopy'),
+    workingCopyOwner: wcOwner?.id ?? null,
+    workingCopyOwnerName: wcOwner?.displayName || wcOwner?.id || null,
     allowableOperations: node.allowableOperations ?? [],
     parentId: node.parentId ?? null,
     ...(node.isFavorite === undefined ? {} : { isFavorite: node.isFavorite }),
@@ -91,8 +104,11 @@ export function mapNode(node: Node): AppNode {
   };
 }
 
-/** What every single-node request includes; `allowableOperations` decides which actions are offered. */
-export const NODE_INCLUDE = ['path', 'properties', 'isLocked', 'allowableOperations'];
+/**
+ * What every single-node request includes; `allowableOperations` decides which actions are offered,
+ * `aspectNames` tells a checked-out original and a working copy.
+ */
+export const NODE_INCLUDE = ['path', 'properties', 'isLocked', 'allowableOperations', 'aspectNames'];
 
 export async function getNode(nodeId: string): Promise<AppNode> {
   const res = await apis.nodes.getNode(nodeId, { include: [...NODE_INCLUDE, 'isFavorite'] });
@@ -104,7 +120,7 @@ export async function listChildren(
   { kind, orderBy = ['name ASC'], skipCount = 0, maxItems = PAGE_SIZE }: ListChildrenOptions,
 ): Promise<Page<AppNode>> {
   const res = await apis.nodes.listNodeChildren(folderId, {
-    include: ['properties', 'isLocked', 'allowableOperations'],
+    include: ['properties', 'isLocked', 'allowableOperations', 'aspectNames'],
     where: kind === 'folders' ? '(isFolder=true)' : '(isFile=true)',
     orderBy,
     skipCount,

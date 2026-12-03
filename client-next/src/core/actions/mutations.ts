@@ -43,6 +43,20 @@ export const refreshVersions = (qc: QueryClient, node: AppNode) =>
     markSearchStale(qc),
   ]);
 
+/**
+ * After a lock, unlock, check-out, check-in or cancel: the node, the other half of its check-out
+ * (`otherId`, e.g. a working copy that is gone now) and every list showing them, the folder's documents
+ * (a working copy appears or goes), all check-out links, the versions and previews (a check-in adds a
+ * version); search results are marked stale.
+ */
+export const refreshCheckout = (qc: QueryClient, node: AppNode, otherId?: string) =>
+  Promise.all([
+    refreshVersions(qc, node),
+    otherId && qc.invalidateQueries({ queryKey: queryKeys.node(otherId) }),
+    otherId && refetchListsWith(qc, otherId),
+    qc.invalidateQueries({ queryKey: queryKeys.linked() }),
+  ]);
+
 export function useCreateFolder() {
   const qc = useQueryClient();
   return useMutation({

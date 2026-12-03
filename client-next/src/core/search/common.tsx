@@ -3,6 +3,7 @@ import { parseHighlight, type SearchParams } from '../api/search';
 import { getConfig, type SearchFacetConfig } from '../config/config';
 import { useSite } from '../hooks/queries';
 import { useLanguage, useT, type Language, type Translate } from '../i18n';
+import { useChangeSearch } from '../routerLocation';
 import { parseSearchUrl, searchUrl } from './searchUrl';
 
 export { closeSearchTarget } from './searchUrl';
@@ -54,16 +55,20 @@ export function searchOrigin(location: Location): SearchOrigin | null {
   return { from: `${location.pathname}${location.search}` };
 }
 
+/** A change of the search, applied to the search the browser shows now (see `latestSearchParams`). */
+export type SearchEdit = (current: SearchParams) => SearchParams;
+
 /**
  * The search in the URL and a way to change it. A change is a new history entry (Back returns to
  * the previous results) and drops the selection, which may not be among the new results.
  */
 export function useSearchState() {
   const facets = getConfig().searchFacets;
-  const [url, setUrl] = useSearchParams();
+  const [url] = useSearchParams();
+  const change = useChangeSearch();
   const { state } = useLocation();
   const params = parseSearchUrl(url, facets);
   // The router state (where the search started) goes along with every change of the search.
-  const update = (next: SearchParams) => setUrl(searchUrl(next), { state });
+  const update = (edit: SearchEdit) => change((latest) => searchUrl(edit(parseSearchUrl(latest, facets))), { state });
   return { params, facets, selectedId: url.get('sel'), update };
 }

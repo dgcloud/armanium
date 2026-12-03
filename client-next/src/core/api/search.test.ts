@@ -155,7 +155,8 @@ describe('buildSearchRequest', () => {
     const request = buildSearchRequest(params({}), facets)!;
     expect(request.query).toEqual({ query: field('"report"'), language: 'afts' });
     expect(request.paging).toEqual({ skipCount: 0, maxItems: SEARCH_PAGE_SIZE });
-    expect(request.include).toEqual(['path', 'properties', 'isLocked', 'allowableOperations']);
+    // aspectNames: the badges of checked-out originals and working copies (M3b).
+    expect(request.include).toEqual(['path', 'properties', 'isLocked', 'allowableOperations', 'aspectNames']);
     expect(request.filterQueries).toEqual([{ query: LIBRARIES }, ...BASE_FILTERS.map((query) => ({ query }))]);
     expect(BASE_FILTERS.join(' ')).toMatch(/TYPE:"cm:content" OR TYPE:"cm:folder"/);
     for (const excluded of ['cm:thumbnail', 'fm:post', 'fm:topic', 'dl:dataListItem', 'st:site']) expect(BASE_FILTERS[1]).toContain(`-TYPE:"${excluded}"`);

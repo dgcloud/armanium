@@ -164,6 +164,55 @@ test('a batch whose only file failed is summarised as failed, not as finished', 
   await expect(uploads(page).locator('.uploads-summary')).toHaveText('1 uppladdad, 1 misslyckades');
 });
 
+test('Cancel and Retry while a name conflict is being looked up: the file still gets its choice', async ({ page }) => {
+  let release!: () => void;
+  const lookup = new Promise<void>((r) => (release = r));
+  await login(page, state(), '/browse/lib');
+  // The existing document is read after the 409; hold that read.
+  await page.route(/\/nodes\/lib\?.*relativePath=/, async (route) => {
+    await lookup;
+    await route.fallback();
+  });
+  const reading = page.waitForRequest(/relativePath=/);
+  await pick(page, ['report.pdf']);
+  await reading;
+  await item(page, 'report.pdf').getByRole('button', { name: 'Cancel upload of report.pdf' }).click();
+  await item(page, 'report.pdf').getByRole('button', { name: 'Retry upload of report.pdf' }).click();
+  release();
+  await expect(item(page, 'report.pdf')).toContainText('Already exists: choose what to do');
+  await expect(uploads(page).getByRole('button', { name: 'Choose what to do' })).toBeVisible();
+});
+
+test('a failure beside a name conflict is in the summary while the choice waits', async ({ page }) => {
+  await login(page, state({ uploadFailures: { 'bad.txt': 422 } }), '/browse/lib');
+  await pick(page, ['report.pdf', 'bad.txt']);
+  await expect(uploads(page).getByRole('button', { name: 'Choose what to do' })).toBeVisible();
+  await expect(uploads(page).locator('.uploads-summary')).toHaveText('1 waiting for your choice, 1 failed');
+  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await expect(uploads(page).locator('.uploads-summary')).toHaveText('1 väntar på ditt val, 1 misslyckades');
+});
+
+test('failed, Retry, Cancel: the result says the file was cancelled, not uploaded', async ({ page }) => {
+  const s = state({ uploadFailures: { 'odd.txt': 500 } });
+  await login(page, s, '/browse/alpha');
+  await pick(page, ['odd.txt']);
+  await expect(item(page, 'odd.txt')).toContainText('Failed');
+  delete s.uploadFailures!['odd.txt'];
+  s.uploadHold = new Promise<void>(() => {});
+  await item(page, 'odd.txt').getByRole('button', { name: 'Retry upload of odd.txt' }).click();
+  await item(page, 'odd.txt').getByRole('button', { name: 'Cancel upload of odd.txt' }).click();
+  await expect(item(page, 'odd.txt')).toContainText('Cancelled');
+  await expect(uploads(page).getByRole('status')).toHaveText('Upload to “Alpha”: 0 of 1 uploaded, 1 cancelled.');
+  // Nothing left to do: the popup closes on the next click elsewhere and its result goes to the bell.
+  await main(page).getByRole('heading', { level: 1 }).click();
+  await expect(uploads(page)).toHaveCount(0);
+  const bell = page.getByRole('banner').getByRole('button', { name: /^Messages/ });
+  await expect(bell).toHaveAccessibleName('Messages: 1');
+  await bell.click();
+  await expect(page.getByRole('dialog', { name: 'Messages' })).toContainText('Upload to “Alpha”: 0 of 1 uploaded, 1 cancelled.');
+  await expect(page.getByRole('dialog', { name: 'Messages' })).not.toContainText('was uploaded');
+});
+
 test('a folder no longer writable, or gone, meanwhile: the folder view is refreshed', async ({ page }) => {
   const s = state();
   await login(page, s, '/browse/alpha');

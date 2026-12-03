@@ -23,6 +23,8 @@ interface NotifyApi {
   notify: (notice: Notice, replaceId?: number) => number;
   /** Puts a notice straight into the message centre, silently: something that left the screen on its own. */
   remember: (notice: Notice) => void;
+  /** Takes a notice away, from the screen or the message centre: what it offered is done. */
+  forget: (id: number) => void;
 }
 
 interface NoticesState {
@@ -39,7 +41,7 @@ interface NoticesState {
 const MAX_SHOWN = 3;
 /** A notice or a finished upload popup leaves the screen after this long (paused while hovered or focused). */
 export const AUTO_CLOSE_MS = 30_000;
-const NotifyContext = createContext<NotifyApi>({ notify: () => 0, remember: () => {} });
+const NotifyContext = createContext<NotifyApi>({ notify: () => 0, remember: () => {}, forget: () => {} });
 const NoticesContext = createContext<NoticesState>({
   notices: [],
   messages: [],
@@ -52,6 +54,7 @@ const NoticesContext = createContext<NoticesState>({
 
 export const useNotify = () => useContext(NotifyContext).notify;
 export const useRemember = () => useContext(NotifyContext).remember;
+export const useForget = () => useContext(NotifyContext).forget;
 
 /**
  * Notices on screen: only the last three; a new notice never takes focus. When the focused button of
@@ -81,13 +84,14 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...s, messages: keepMessages(s.messages, [message]) }));
   }, []);
   const dismiss = useCallback((id: number) => setState((s) => ({ ...s, shown: s.shown.filter((n) => n.id !== id) })), []);
+  const forget = useCallback((id: number) => setState((s) => ({ shown: s.shown.filter((n) => n.id !== id), messages: s.messages.filter((m) => m.id !== id) })), []);
   const expire = useCallback((id: number) => setState((s) => {
     const gone = s.shown.filter((n) => n.id === id);
     return gone.length ? { shown: s.shown.filter((n) => n.id !== id), messages: keepMessages(s.messages, gone) } : s;
   }), []);
   const removeMessage = useCallback((id: number) => setState((s) => ({ ...s, messages: s.messages.filter((m) => m.id !== id) })), []);
   const clearMessages = useCallback(() => setState((s) => ({ ...s, messages: [] })), []);
-  const api = useMemo(() => ({ notify, remember }), [notify, remember]);
+  const api = useMemo(() => ({ notify, remember, forget }), [notify, remember, forget]);
   const shown = useMemo(
     () => ({ notices: state.shown, messages: state.messages, focusId, dismiss, expire, removeMessage, clearMessages }),
     [state, focusId, dismiss, expire, removeMessage, clearMessages],
@@ -182,9 +186,14 @@ export function useAutoClose(ref: RefObject<HTMLElement | null>, enabled: boolea
 
   const { pathname } = useLocation();
   const path = useRef(pathname);
+  // The address when it appeared. BrowserRouter writes the address at once and renders it in a transition,
+  // so a navigation started just before (e.g. from a working copy to its original after a check-in)
+  // reaches `pathname` only afterwards; that one does not close it.
+  const address = useRef(window.location.pathname);
   useEffect(() => {
     if (path.current === pathname) return;
     path.current = pathname;
+    if (window.location.pathname === address.current) return;
     if (enabled && !lingers) leave();
   }, [pathname, enabled, lingers, leave]);
 }

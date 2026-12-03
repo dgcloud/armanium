@@ -11,11 +11,12 @@ import { formatDateTime, formatSize } from '../format';
 import { useAddFavourite, useNode, useRemoveFavourite } from '../hooks/queries';
 import { useBrowseLocation, useNodeLocation } from '../hooks/useBrowseLocation';
 import { useLanguage, useT } from '../i18n';
-import { FileChip, LockBadge } from './FileChip';
+import { FileChip, NodeBadges } from './FileChip';
 import { StarIcon } from './icons';
 import { VersionList } from '../versions/VersionList';
 import { CommentList, CommentsTabLabel } from '../comments/Comments';
 import { isSiteLibrary } from '../api/location';
+import { CheckoutLink } from '../checkout/CheckoutLink';
 
 export function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -114,10 +115,11 @@ export function DocumentDetails({ node, omit, lead, children }: DetailsProps & {
         <div className="details-title">
           <h3>{node.name}</h3>
           <span className="muted">{summary}</span>
-          {node.isLocked && <LockBadge node={node} full />}
+          <NodeBadges node={node} full />
         </div>
         <FavouriteToggle node={node} />
       </div>
+      <CheckoutLink node={node} />
       {lead}
       <Actions node={node} omit={omit} label="documentActions" />
       <Tabs className="tabs">
@@ -226,8 +228,9 @@ export function BrowseDetails({ folderId }: { folderId: string }) {
 /** Right panel on the document page. */
 export function DocumentPanel({ id }: { id: string }) {
   const t = useT();
-  const { data, isPending } = useNode(id);
+  const { data, isPending, error } = useNode(id);
   if (isPending) return <p className="muted" role="status">{t('loading')}</p>;
+  if (isNotFoundOrForbidden(error)) return <p className="muted" role="status">{t('selectionNotFound')}</p>;
   if (!data || data.isFolder) return <p className="muted">{t('panelEmpty')}</p>;
   return <DocumentDetails node={data} omit="view" />;
 }

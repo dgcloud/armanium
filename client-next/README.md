@@ -80,7 +80,9 @@ Actions on documents and folders are entries of one registry, `coreDocumentActio
 Each declares where it is offered (`placements`: the toolbar's Create menu, a row's ⋯ menu, the details
 panel, the Versions tab, the `selection` bar) and the repository permission it `requires`; it is either a link
 (`href`), a function (`run`) or a `dialog` component (it gets `node`, all `nodes` acted on, `onClose`, `onDone`).
-Core actions: New folder, View, Download, Download as zip, Rename, Upload new version, Copy to…, Move to…, Delete.
+Core actions: New folder, View, Download, Download as zip, Rename, Upload new version, Check out, Check in,
+Cancel check-out, Unlock, Copy to…, Move to…, Delete. `isAvailable(node, user)` gets the user too (id, `isAdmin`, and
+the other half of a check-out when it has been read), for actions that depend on who it is.
 `needsDestination` (Copy, Move) offers an action only to users with a site role above consumer
 (`GET /people/-me-/sites`), since they would have nowhere to put the items.
 
@@ -93,9 +95,12 @@ Checked on ACS 26.1:
   none; a collaborator gets `update` (+ `create` on folders) on others' nodes and everything on their own.
 - `allowableOperations` ignore locks. A locked node offers no change unless it is the user's own write
   lock; a read-only lock (checked-out original) refuses even its owner. The server answers a lock with 409.
-- A locked document says by whom wherever it shows the lock badge ("Locked by Carl Creator", "Locked by you"):
-  visibly in the details panel and on the document page, to assistive technology beside the short badge in
-  list and grid. The name is `cm:lockOwner.displayName`, sent with lists and search hits too.
+  A working copy is changed only by checking it in (see Check out, locks and working copies).
+- A locked document says by whom wherever it shows the lock badge ("Locked by Carl Creator", "Locked by you";
+  "Checked out by …" for the original of a working copy): visibly in the details panel and on the document page,
+  to assistive technology beside the short badge in list and grid, search hits included. The name is
+  `cm:lockOwner.displayName`, sent with lists and search hits too. Unlock, Check in and Cancel check-out are
+  offered to the lock owner, a site manager or an administrator (see below).
 - A site's `documentLibrary` is never renamed or deleted from the client.
 - Names: `" * \ < > ? / :` and `|`, or a dot or space at the end, are refused (422); duplicates in any
   letter case are refused (409). No length limit was found.
@@ -153,17 +158,130 @@ Documents and folders (not a site's document library) have a **Comments** tab wi
 (`src/core/comments/`). Comments are listed newest first, ten at a time, with author and date. Comment content is
 untrusted and only ever shown as text; HTML written by other clients (`<p>…</p>`) is reduced to its text.
 Adding needs `update` on the node (`mayComment`); edit and delete follow each comment's `canEdit` and `canDelete`.
-Checked on ACS 26.1:
+Under a lock none of the three is offered, except to the holder of a write lock (lock only); never on a read-only
+lock, a checked-out original or a working copy. That is stricter than the repository on purpose (see below): the
+client keeps one rule, "a locked document is changed only under its holder's write lock". Checked on ACS 26.1:
 
 - `GET/POST /nodes/{id}/comments`, `PUT/DELETE /nodes/{id}/comments/{commentId}`: 201, 200 (`edited: true`),
   204; empty content is 400; a deleted comment is 404. The content is stored as sent.
 - A consumer reads comments but gets 403 for add, edit and delete (`canEdit`/`canDelete` false); a collaborator
   comments on documents and folders and may edit and delete their own comments.
+- A comment on a document locked by another user is 409, also on another user's checked-out original; comments on a
+  working copy are 409 for everyone. The holder of a write lock may comment (201). The holder of a read-only
+  (`FULL`) lock or of their own checked-out original gets 201 only when the node already has comments, and 409
+  when it has none.
 
 Results of every action are shown by the notification region (see Notices and the message centre). Caches are
 updated only after the repository accepted a change (`src/core/actions/mutations.ts`); a refusal reloads the node
 and the lists that show it. A refused change to a locked document says "… is locked"; "… or something in it is
 locked" is for folders.
+
+## Check out, locks and working copies
+
+**Check out** (documents the user may change that are not locked, checked out or a working copy) asks how, with
+a required choice (the working copy preselected): **Lock only** (nobody else can change the document; its owner
+goes on uploading new versions on the document itself) or **Lock and create a working copy** (the owner edits the
+working copy and checks it in). The lock is REST v1 (`src/core/api/checkout.ts`), the working copy CMIS: v1 has no
+check-out. The rules are in `src/core/checkout/checkoutRules.ts`, the dialogs in `src/core/checkout/`.
+
+- **Lock only**: badge "Locked by …"; Unlock (no confirmation). Under the own write lock everything stays as
+  before, including Upload new version; a read-only lock set by another client allows only Unlock.
+- **Checked-out original**: badge "Checked out by …", a link "Working copy: <name>", Cancel check-out; no new
+  version, rename, move, lock or unlock (the repository refuses them, 409), no comment (the repository refuses
+  others, 409, and lets the one who checked out comment only on a node that already has comments; the client offers it to nobody, see Comments), and no
+  delete: the repository allows it, but it leaves the working copy without an original (see below).
+- **Working copy**: badge "Working copy" (told by the aspect `cm:workingcopy`, never by the name), a link
+  "Original: <name>", Check in and Cancel check-out; only View and Download besides. In the selection bar it makes
+  copy, move and delete "not possible".
+- **Check in** (the version dialog): an optional file (without one the working copy's content is checked in),
+  minor or major, a comment, and "Release the document" or "Keep it checked out". Keeping it is a check-in and a new
+  check-out (the repository has no flag for it); if the second step fails the notice says the version was saved but
+  the document is no longer checked out. The page or selection follows the original, or the new working copy.
+- **Cancel check-out** warns that the working copy and all changes made in it will be lost.
+- **No longer checked out**: when the check-out ended meanwhile (checked in or cancelled by someone else, or by the
+  user's own earlier request whose answer was lost), Check in or Cancel check-out says so ("… is no longer checked
+  out: it has been checked in, or the check-out was cancelled") and the node, the
+  lists and the links load again; from a working copy the page or selection moves to its original when it was read.
+  A node that answers 404 (or 403) shows the not-found state, without its last data or actions.
+- **A lost answer** (5xx or a dropped connection) to Check in or Cancel check-out: the client reads the working copy
+  once (`settleRelease`). **404, done**: reported and followed as a success, to the original when its id is known,
+  else to the working copy's folder (a check-in then names no version number); a check-in with "keep" checks out
+  again. **Anything else**, the working copy still there included (the repository may still be finishing, e.g.
+  behind a proxy's 504): "The repository did not answer. The change may not have been made, or it may still
+  complete. …"; the node, lists, versions and links load again, and neither success nor failure is claimed. From a
+  working copy whose original is known the notice offers **Open the original**; when the refresh shows the working
+  copy gone, a selection of it moves to the original. After a lost answer the client never says "failed"; a
+  refusal (4xx) is reported as a failure as before. The action stays busy (no Cancel, no Escape, no second
+  request; the pressed button keeps focus, `aria-disabled`) until the outcome is known.
+- **Keep it checked out**, when the answer to the second check-out is lost: the original is read once. Checked out
+  with a working copy owned by the user: success, the view follows the new working copy. Not checked out: the
+  version was saved but the document is no longer checked out. Anything else (not readable, someone else's working
+  copy, none found): the version was saved (its number when known), but it is not known whether the document is
+  still checked out: check the document. A refusal (4xx) of the second step says the version was saved and
+  the document is no longer checked out.
+- **A working copy without an original** (the original was deleted): Check in and Cancel check-out answer 5xx, the
+  working copy is still there and the link lookup finds no original. The lookup finds none also when the user may
+  not read the original, so the client never says the original was deleted: for users with `delete` on the working
+  copy the "did not answer" notice adds "If the original of “<working copy>” has been deleted, you can delete this
+  working copy." and offers **Delete working copy** (with a confirmation; the notice goes once it is deleted). A
+  lost answer to that delete is settled the same way: the working copy read once, gone is a success, anything else
+  the "did not answer" notice. It is never offered from the lookup alone (an unreadable original makes Check in
+  403, with the usual "not allowed" text).
+- **Check out** reads the working copy from the answer; when the answer is not a private working copy (ACS 26.1
+  once answered with the original's properties, `<id>;1.0`) it is looked up by `cm:workingcopylink`, and if none is
+  found the notice says the document is checked out, without "Open working copy".
+- **Who**: Unlock, Check in and Cancel check-out are offered to the lock (working-copy) owner, a repository
+  administrator (`capabilities.isAdmin` of people/-me-), or whoever has `updatePermissions` on the locked node or on
+  the working copy (a site manager; also the node's owner). On a checked-out original that operation on the original
+  says nothing: the working copy's, read with the link, decides. So the owner of a file who did not check it out
+  cannot check in or cancel someone else's check-out (the repository refuses it, 403), but may unlock a lock-only
+  file. A refusal (403, 409, 422) is reported and the view updated.
+- Badges and links are in the list, grid, details panel, document page, search hits and search details. Lists, nodes and
+  search ask for `aspectNames`. The links are TanStack queries (`queryKeys.linked`), loaded only for nodes with the
+  aspects, and in a list only once the row's menu opens (a disabled "Loading…" item meanwhile); every write here refreshes the node, the other half, the folder list, versions and links, and marks search
+  results stale (`refreshCheckout`).
+
+Checked on ACS 26.1:
+
+- `POST /nodes/{id}/lock {"type":"ALLOW_OWNER_CHANGES"}` is a WRITE_LOCK: the owner can still upload versions, rename,
+  move, comment and delete; `FULL` (READ_ONLY_LOCK) refuses its owner too (a comment only when the node has
+  none yet, see Comments). `POST /nodes/{id}/unlock` is 200, 422 when not
+  locked or checked out, 403 for someone else. An expired lock keeps `cm:lockable` and its properties with `isLocked`
+  false, so the client decides by `isLocked`.
+- Check-out, check-in and cancel go to the CMIS 1.1 browser binding, `POST /alfresco/api/-default-/public/cmis/versions/1.1/browser/root`
+  as a form (JSON is 400; no CSRF token), the ticket in the Authorization header. `cmisaction=checkOut&objectId=<id>`
+  is 201 with the working copy in `alfcmis:nodeRef`; it is named "<name> (Working Copy).<ext>" in the request's
+  Accept-Language ("(Arbetskopia)" in Swedish), so the client sends the UI language. A locked or checked-out document
+  is 409, a working copy 400, no permission 403. `checkIn` (`objectId` = the working copy, `major`, `checkinComment`,
+  optional `content`) is 201 with the original (`cmis:versionSeriesId`, `cmis:versionLabel`); a working copy renamed
+  to a name taken in the folder is 409 and stays checked out. `cancelCheckOut` is 200. Both are 404 when the
+  document is not checked out (any more): `<originalId>;pwc` of a released document, or a working copy that was
+  checked in or cancelled (its GET is 404 too).
+- A checked-out original has `cm:checkedOut` and a READ_ONLY_LOCK of whoever checked out; changes to it are 409, also
+  for that user (a comment on a node that already has comments excepted, see Comments), and v1 unlock is 422
+  (`POST /lock` wrongly succeeds there, so Lock is never offered). DELETE without `?permanent=true` is the
+  exception: 204 for whoever has `delete` (site manager, file owner, holder), except that a site manager gets 409
+  when a comment was added while the document was checked out (the holder still gets 204). With
+  `?permanent=true` it is 403 for a site manager who is not the owner and 409 for the owner or the holder. After a
+  successful delete the working copy stays behind without an original: the `cm:original` lookup is empty, CMIS checkIn and cancelCheckOut answer 500, and only DELETE of the
+  working copy helps (204; it does not go to the trashcan).
+- Deleting a folder that contains a checked-out document is 204: the document and its working copy go to the
+  trashcan with it, without the "changes will be lost" warning (the client makes no extra request to find them);
+  Undo restores both, still checked out.
+- A zip download of a checked-out original, or of a folder or selection containing one, holds the working copy's
+  file instead of the original's (repository behaviour). The working copy
+  (`cm:workingcopy`, `cm:workingCopyOwner`, `isLocked` false, `cm:lockable` without a lock) takes content and property
+  changes; comments are 409; DELETE cancels the check-out; renaming it renames the original at check-in.
+- Links: `GET /nodes/{id}/targets?where=(assocType='cm:workingcopylink')` (original → working copy) and
+  `(assocType='cm:original')` (working copy → original); consumers can read them. A target the user may not read is
+  left out (200 with an empty list), so an empty answer does not mean the other half was deleted.
+- Who may (probed in a site): the lock owner unlocks also without `updatePermissions`; a site manager and the node's
+  owner (both with `updatePermissions` on the node) unlock another user's lock; a contributor or collaborator who is
+  neither gets 403. On a working copy check-in, cancel and DELETE succeed exactly for those with `updatePermissions` on
+  the working copy (its owner, a site manager; CMIS `canCheckIn`/`canCancelCheckOut` agree); the original's node owner has
+  `updatePermissions` on the original but gets 403. A contributor cannot lock or check out another user's document (403).
+- The "Checked out" quick filter (`ASPECT:"cm:lockable" OR ASPECT:"cm:checkedOut"`) also lists working copies and
+  documents whose lock expired.
 
 ## Notices and the message centre
 
@@ -230,6 +348,7 @@ date, modifier, size and comment, the current version marked. Each version has a
 is enough) and, with `can(node, 'update')`, Revert (not on the current one). **Upload new version** is a registry
 action (row menu, quick actions, Versions tab), so a lock removes it everywhere (someone else's lock, and also the
 user's own read-only lock of a checked-out original), as it removes Revert and the conflict dialog's "Upload as new version".
+A working copy gets Check in instead.
 
 Upload new version asks for a file, minor (default) or major with the label each would get, and a comment; it
 shows progress, and Cancel stops it. Revert asks for minor or major and a comment. Afterwards the node, the lists

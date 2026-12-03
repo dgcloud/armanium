@@ -5,14 +5,14 @@ import type { SearchFacetConfig } from '../config/config';
 import { formatNumber } from '../format';
 import { useSearch } from '../hooks/queries';
 import { useLanguage, useT } from '../i18n';
-import { SiteTitle, useFacetLabel, useSearchState } from './common';
+import { SiteTitle, useFacetLabel, useSearchState, type SearchEdit } from './common';
 import { isoDay, toggleValue } from './searchUrl';
 
 function ValueFacet({ facet, buckets, params, update }: {
   facet: SearchFacetConfig;
   buckets: FacetBucket[];
   params: SearchParams;
-  update: (p: SearchParams) => void;
+  update: (edit: SearchEdit) => void;
 }) {
   const t = useT();
   const { language } = useLanguage();
@@ -33,7 +33,7 @@ function ValueFacet({ facet, buckets, params, update }: {
               <input
                 type="checkbox"
                 checked={selected.includes(b.value)}
-                onChange={(e) => update(toggleValue(params, facet.id, b.value, e.target.checked))}
+                onChange={(e) => update((p) => toggleValue(p, facet.id, b.value, e.target.checked))}
               />
               <span className="facet-label">{facet.kind === 'site' ? <SiteTitle siteId={b.value} /> : b.label}</span>
               <span className="facet-count">{formatNumber(b.count, language)}</span>
@@ -58,11 +58,11 @@ const RANGES: { value: DateRange | null; label: 'dateAny' | 'dateWeek' | 'dateMo
   { value: 'custom', label: 'dateCustom' },
 ];
 
-function ModifiedFacet({ facet, params, update }: { facet: SearchFacetConfig; params: SearchParams; update: (p: SearchParams) => void }) {
+function ModifiedFacet({ facet, params, update }: { facet: SearchFacetConfig; params: SearchParams; update: (edit: SearchEdit) => void }) {
   const t = useT();
   const name = useId();
   const label = useFacetLabel()(facet);
-  const setDay = (key: 'from' | 'to', raw: string) => update({ ...params, [key]: isoDay(raw) });
+  const setDay = (key: 'from' | 'to', raw: string) => update((p) => ({ ...p, [key]: isoDay(raw) }));
   return (
     <fieldset className="facet">
       <legend>{label}</legend>
@@ -74,7 +74,7 @@ function ModifiedFacet({ facet, params, update }: { facet: SearchFacetConfig; pa
                 type="radio"
                 name={name}
                 checked={params.modified === r.value}
-                onChange={() => update({ ...params, modified: r.value, from: null, to: null })}
+                onChange={() => update((p) => ({ ...p, modified: r.value, from: null, to: null }))}
               />
               <span className="facet-label">{t(r.label)}</span>
             </label>
@@ -98,7 +98,7 @@ function ModifiedFacet({ facet, params, update }: { facet: SearchFacetConfig; pa
 }
 
 /** The browse Filter section's quick filters, as toggles of the current search. */
-function QuickFilters({ facets, params, update }: { facets: SearchFacetConfig[]; params: SearchParams; update: (p: SearchParams) => void }) {
+function QuickFilters({ facets, params, update }: { facets: SearchFacetConfig[]; params: SearchParams; update: (edit: SearchEdit) => void }) {
   const t = useT();
   const options = [
     { label: t('quickMine'), on: params.mine, set: (on: boolean) => ({ mine: on }) },
@@ -115,7 +115,7 @@ function QuickFilters({ facets, params, update }: { facets: SearchFacetConfig[];
         {options.map((o) => (
           <li key={o.label}>
             <label className="facet-option">
-              <input type="checkbox" checked={o.on} onChange={(e) => update({ ...params, ...o.set(e.target.checked) })} />
+              <input type="checkbox" checked={o.on} onChange={(e) => update((p) => ({ ...p, ...o.set(e.target.checked) }))} />
               <span className="facet-label">{o.label}</span>
             </label>
           </li>

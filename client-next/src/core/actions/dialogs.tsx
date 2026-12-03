@@ -13,7 +13,7 @@ import {
   TextArea,
   TextField,
 } from 'react-aria-components';
-import { useMatch, useNavigate, useSearchParams } from 'react-router-dom';
+import { useMatch, useNavigate } from 'react-router-dom';
 import type { AppNode } from '../api/nodes';
 import { useNodeLocation } from '../hooks/useBrowseLocation';
 import { useT } from '../i18n';
@@ -23,6 +23,7 @@ import { batchText, runBatch, summarise } from './batch';
 import { writeError, type WriteError } from './errors';
 import { refreshNode, restoreAndRefresh, useCreateFolder, useDeleteNode, useRenameNode } from './mutations';
 import { nameProblem, stemEnd, type NameProblem } from './names';
+import { latestSearchParams, useChangeSearch } from '../routerLocation';
 
 export interface ActionDialogProps {
   /** The node acted on; for New folder, the folder to create in. */
@@ -143,7 +144,7 @@ export function NewFolderDialog({ node, onClose }: ActionDialogProps) {
   const t = useT();
   const notify = useNotify();
   const refused = useRefused();
-  const [, setParams] = useSearchParams();
+  const change = useChangeSearch();
   const create = useCreateFolder();
   const where = useNodeLocation(node).crumbs.at(-1)?.name ?? node.name;
   const [name, setName] = useState('');
@@ -157,10 +158,9 @@ export function NewFolderDialog({ node, onClose }: ActionDialogProps) {
     try {
       const folder = await create.mutateAsync({ parent: node, fields: { name, title, description } });
       notify({ kind: 'success', text: t('folderCreated', { name: folder.name }) });
-      setParams((prev) => {
-        const next = new URLSearchParams(prev);
-        next.set('sel', folder.id);
-        return next;
+      change((latest) => {
+        latest.set('sel', folder.id);
+        return latest;
       }, { replace: true });
       onClose(() => document.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(folder.id)}"]`));
     } catch (error) {
@@ -241,7 +241,7 @@ export function DeleteDialog({ node, nodes, onClose, onDone }: ActionDialogProps
   const documentId = useMatch('/document/:id')?.params.id;
   const folderId = useMatch('/browse/:folderId')?.params.folderId;
   const shownId = documentId ?? folderId;
-  const [params, setParams] = useSearchParams();
+  const change = useChangeSearch();
   const remove = useDeleteNode();
   const [busy, setBusy] = useState(false);
   const many = nodes.length > 1;
@@ -261,11 +261,10 @@ export function DeleteDialog({ node, nodes, onClose, onDone }: ActionDialogProps
     const gone = new Set(done.map((n) => n.id));
     const shown = done.find((n) => n.id === shownId);
     if (shown?.parentId) navigate(`/browse/${shown.parentId}`);
-    else if (gone.has(params.get('sel') ?? '')) {
-      setParams((prev) => {
-        const next = new URLSearchParams(prev);
-        next.delete('sel');
-        return next;
+    else if (gone.has(latestSearchParams().get('sel') ?? '')) {
+      change((latest) => {
+        latest.delete('sel');
+        return latest;
       }, { replace: true });
     }
     let noticeId = 0;

@@ -1,6 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 
+/** The selected row of the main list. Browse marks it with data-current (aria-selected there means checked); search with aria-selected. */
+export const selectedRow = () =>
+  document.querySelector<HTMLElement>('main [role="row"][data-current]') ?? document.querySelector<HTMLElement>('main [role="row"][aria-selected="true"]');
+
 /**
  * Scrolls the selected row of the main list into view once per history entry, as soon as that item is
  * loaded: a deep link, a reload, sign-in, Back/Forward. Focus is left alone. A row the user selects on
@@ -14,8 +18,7 @@ export function useRevealSelected(selectedId: string | null, loaded: boolean) {
     // react-aria renders the rows of a collection a moment after the data: look for a few frames.
     let frames = 0;
     let id = requestAnimationFrame(function look() {
-      // Browse marks the current row with data-current (aria-selected there means checked); search with aria-selected.
-      const row = document.querySelector('main [role="row"][data-current]') ?? document.querySelector('main [role="row"][aria-selected="true"]');
+      const row = selectedRow();
       if (row) {
         done.current = key;
         row.scrollIntoView({ block: 'nearest' });

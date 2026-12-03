@@ -369,13 +369,13 @@ test.describe('locked by another user', () => {
     await expect(badge).toHaveText('LockedLocked by Carl Creator');
     await expect(badge.locator('.visually-hidden')).toHaveText('Locked by Carl Creator');
     await expect(details(page).locator('.lock-badge')).toHaveText('Locked by Carl Creator');
-    // Copying leaves the locked document as it is.
-    await expect(details(page).getByRole('list', { name: 'Document actions' }).getByRole('button')).toHaveText(['Copy to…']);
+    // Copying leaves the locked document as it is; the site manager may unlock it (M3b), nothing else.
+    await expect(details(page).getByRole('list', { name: 'Document actions' }).getByRole('button')).toHaveText(['Unlock', 'Copy to…']);
     await openVersions(page);
     await expect(labels(page)).toHaveText(['2.0', '1.2', '1.1', '1.0']);
     await expect(details(page).getByRole('tabpanel').getByRole('button')).toHaveCount(0);
     await page.getByRole('button', { name: 'More actions for minutes.docx' }).click();
-    await expect(menuItems(page)).toHaveText(['View', 'Download', 'Copy to…']);
+    await expect(menuItems(page)).toHaveText(['View', 'Download', 'Unlock', 'Copy to…']);
     await page.keyboard.press('Escape');
 
     await page.getByRole('button', { name: 'Grid view' }).click();
@@ -406,13 +406,13 @@ test.describe('locked by another user', () => {
     await signIn(page, 'admin');
     await expect(row(page, 'minutes.docx').locator('.visually-hidden')).toHaveText('Locked by you');
     await expect(details(page).locator('.lock-badge')).toHaveText('Locked by you');
-    await expect(details(page).getByRole('list', { name: 'Document actions' }).getByRole('button')).toHaveText(['Rename', 'Upload new version', 'Copy to…', 'Move to…', 'Delete']);
+    await expect(details(page).getByRole('list', { name: 'Document actions' }).getByRole('button')).toHaveText(['Rename', 'Upload new version', 'Unlock', 'Copy to…', 'Move to…', 'Delete']);
     await openVersions(page);
     await expect(history(page).getByRole('button')).toHaveText(['Revert', 'Revert', 'Revert']);
   });
 });
 
-test('Swedish: Versioner, Ladda upp ny version, Återställ, utcheckad av', async ({ page }) => {
+test('Swedish: Versioner, Ladda upp ny version, Återställ, låst av', async ({ page }) => {
   const s = state();
   await login(page, s, '/browse/lib?sel=report');
   await page.getByRole('radio', { name: 'Svenska' }).click();
@@ -435,8 +435,9 @@ test('Swedish: Versioner, Ladda upp ny version, Återställ, utcheckad av', asyn
   await dialog(page).getByRole('button', { name: 'Återställ' }).click();
   await expect(notices(page).getByRole('status').locator('.notice').last()).toHaveText('”report.pdf” har återställts till version 1.1 och är nu version 1.4.');
   await page.goto('/browse/lib?sel=minutes');
-  await expect(details(page).locator('.lock-badge')).toHaveText('Utcheckad av Carl Creator');
-  await expect(row(page, 'minutes.docx').locator('.visually-hidden')).toHaveText('Utcheckad av Carl Creator');
+  // A lock only is "Låst av"; "Utcheckad av" is for a checked-out original (M3b).
+  await expect(details(page).locator('.lock-badge')).toHaveText('Låst av Carl Creator');
+  await expect(row(page, 'minutes.docx').locator('.visually-hidden')).toHaveText('Låst av Carl Creator');
 });
 
 test('keyboard only: open the Versions tab, upload a major version, revert, download link reachable', async ({ page }) => {
@@ -479,6 +480,78 @@ test('keyboard only: open the Versions tab, upload a major version, revert, down
   // Escape closes the dialog and focus goes back to the Revert button.
   await page.keyboard.press('Enter');
   await page.keyboard.press('Escape');
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(revert).toBeFocused();
+});
+
+test('the Revert dialog gives focus back to its button while an earlier dialog still waits for the list', async ({ page }) => {
+  await login(page, state(), '/browse/lib?sel=report');
+  // The list's refetch after the new version is held, so the view has not settled after that dialog.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    (url) => url.pathname.endsWith('/nodes/lib/children'),
+    async (route) => {
+      if (route.request().method() === 'GET') await held;
+      await route.fallback();
+    },
+  );
+  await details(page).getByRole('button', { name: 'Upload new version' }).click();
+  await fileField(page).setInputFiles({ name: 'report.pdf', mimeType: 'application/pdf', buffer: pdf(3) });
+  await dialog(page).getByRole('button', { name: 'Upload' }).click();
+  await expect(notices(page).getByRole('status')).toHaveText('Version 1.3 of “report.pdf” was uploaded.');
+  await openVersions(page);
+  await expect(labels(page).first()).toHaveText('1.3');
+  const revert = history(page).getByRole('button', { name: 'Revert to version 1.1' });
+  // Each close puts focus on the page body for a moment before it goes back: the earlier dialog must not take it.
+  for (let i = 0; i < 15; i++) {
+    await revert.click();
+    await expect(dialog(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(revert).toBeFocused();
+  }
+  release();
+});
+
+test('Revert pressed the moment the new version dialog closes: focus goes back to Revert, not to Upload new version', async ({ page }) => {
+  await login(page, state(), '/browse/lib?sel=report');
+  await openVersions(page);
+  const panel = details(page).getByRole('tabpanel');
+  const revert = history(page).getByRole('button', { name: 'Revert to version 1.1' });
+  await panel.getByRole('button', { name: 'Upload new version' }).click();
+  await fileField(page).setInputFiles({ name: 'report.pdf', mimeType: 'application/pdf', buffer: pdf(3) });
+  // As the dialog goes, the user presses Revert: sooner than Playwright could, before the closed dialog placed focus.
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      if (document.querySelector('.modal-overlay')) return;
+      observer.disconnect();
+      const button = document.querySelector<HTMLElement>('[aria-label="Revert to version 1.1"]')!;
+      const { x, y, width, height } = button.getBoundingClientRect();
+      const at = { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, detail: 1, clientX: x + width / 2, clientY: y + height / 2 };
+      button.dispatchEvent(new PointerEvent('pointerdown', { ...at, buttons: 1 }));
+      button.focus(); // as the browser does on a real mouse down
+      button.dispatchEvent(new PointerEvent('pointerup', at));
+      button.dispatchEvent(new MouseEvent('click', at));
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  await dialog(page).getByRole('button', { name: 'Upload' }).click();
+  await expect(dialog(page).getByRole('heading')).toHaveText('Revert “report.pdf” to version 1.1?');
+  await expect(labels(page).first()).toHaveText('1.3');
+  // Escape just before a pending focus check of the closed dialog runs (if one is pending: its 50 ms timer).
+  // The check then comes after the Revert dialog has gone but before react-aria gives focus back.
+  await page.evaluate(async () => {
+    const timeout = window.setTimeout;
+    const pending = await new Promise<TimerHandler | null>((resolve) => {
+      window.setTimeout = ((handler: TimerHandler, ms?: number, ...args: unknown[]) =>
+        ms === 50 ? (resolve(handler), 0) : timeout(handler, ms, ...args)) as typeof window.setTimeout;
+      timeout(() => resolve(null), 200);
+    });
+    window.setTimeout = timeout;
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    if (typeof pending === 'function') pending();
+  });
   await expect(dialog(page)).toHaveCount(0);
   await expect(revert).toBeFocused();
 });

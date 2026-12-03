@@ -8,6 +8,7 @@ import { useBrowseLocation } from '../hooks/useBrowseLocation';
 import { LANGUAGE_NAMES, useLanguage, useT, type Language } from '../i18n';
 import { DEFAULT_SEARCH, MAX_TEXT, searchQuery } from '../api/search';
 import { MessageCentre } from '../notifications';
+import { latestSearchParams } from '../routerLocation';
 import { parseSearchUrl, searchUrl } from '../search/searchUrl';
 import { searchOrigin } from '../search/common';
 
@@ -57,7 +58,7 @@ export function Header() {
   const search = (e: FormEvent) => {
     e.preventDefault();
     // On the results page the filters stay, so the scope can be widened (or the words changed) without losing them.
-    const current = onSearch ? parseSearchUrl(url, config.searchFacets) : DEFAULT_SEARCH;
+    const current = onSearch ? parseSearchUrl(latestSearchParams(), config.searchFacets) : DEFAULT_SEARCH;
     const filters = { ...current.filters };
     // A site scope makes Site facet selections meaningless (that facet is hidden then).
     if (scopeValue) for (const f of config.searchFacets) if (f.kind === 'site') delete filters[f.id];

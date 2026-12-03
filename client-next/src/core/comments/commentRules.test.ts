@@ -9,22 +9,36 @@ const node = (extra: Partial<PermissionNode> = {}): PermissionNode => ({
 
 describe('comment permissions', () => {
   it('adding needs update on the node; a reader may only read', () => {
-    expect(mayComment(node())).toBe(true);
-    expect(mayComment(node({ isFolder: true, allowableOperations: ['update', 'create'] }))).toBe(true);
-    expect(mayComment(node({ allowableOperations: [] }))).toBe(false);
-    expect(mayComment(node({ allowableOperations: ['delete'] }))).toBe(false);
+    expect(mayComment(node(), 'ann')).toBe(true);
+    expect(mayComment(node({ isFolder: true, allowableOperations: ['update', 'create'] }), 'ann')).toBe(true);
+    expect(mayComment(node({ allowableOperations: [] }), 'ann')).toBe(false);
+    expect(mayComment(node({ allowableOperations: ['delete'] }), 'ann')).toBe(false);
   });
-  it('a lock does not stop comments', () => {
-    expect(mayComment(node({ isLocked: true, lockOwner: 'bob', lockType: 'WRITE_LOCK' }))).toBe(true);
+  it('under a lock only the holder of a write lock may comment (ACS 26.1: 409 for everyone else)', () => {
+    const writeLock = node({ isLocked: true, lockOwner: 'bob', lockType: 'WRITE_LOCK' });
+    expect(mayComment(writeLock, 'bob')).toBe(true);
+    expect(mayComment(writeLock, 'ann')).toBe(false);
+    expect(mayComment(writeLock, null)).toBe(false);
+    expect(mayComment(node({ isLocked: true, lockOwner: 'bob', lockType: 'READ_ONLY_LOCK' }), 'bob')).toBe(false);
+    expect(mayComment(node({ isLocked: true, lockOwner: 'bob', lockType: 'READ_ONLY_LOCK', checkedOut: true }), 'bob')).toBe(false);
+    expect(mayComment(node({ workingCopy: true }), 'bob')).toBe(false);
+    // An expired lock (isLocked false) refuses nothing.
+    expect(mayComment(node({ isLocked: false, lockOwner: 'bob', lockType: 'WRITE_LOCK' }), 'ann')).toBe(true);
   });
   it('never on a site\'s document library', () => {
-    expect(mayComment(node({ name: 'documentLibrary', isFolder: true, pathElements: [{ id: 's', name: 'Sites' }, { id: 'x', name: 'demo' }] }))).toBe(false);
+    expect(mayComment(node({ name: 'documentLibrary', isFolder: true, pathElements: [{ id: 's', name: 'Sites' }, { id: 'x', name: 'demo' }] }), 'ann')).toBe(false);
   });
   it('edit and delete per comment, as the repository says', () => {
-    expect(commentActions({ canEdit: true, canDelete: true })).toEqual(['edit', 'delete']);
-    expect(commentActions({ canEdit: false, canDelete: true })).toEqual(['delete']);
-    expect(commentActions({ canEdit: true, canDelete: false })).toEqual(['edit']);
-    expect(commentActions({ canEdit: false, canDelete: false })).toEqual([]);
+    expect(commentActions({ canEdit: true, canDelete: true }, node(), 'ann')).toEqual(['edit', 'delete']);
+    expect(commentActions({ canEdit: false, canDelete: true }, node(), 'ann')).toEqual(['delete']);
+    expect(commentActions({ canEdit: true, canDelete: false }, node(), 'ann')).toEqual(['edit']);
+    expect(commentActions({ canEdit: false, canDelete: false }, node(), 'ann')).toEqual([]);
+  });
+  it('no edit or delete while a lock refuses comments', () => {
+    const writeLock = node({ isLocked: true, lockOwner: 'bob', lockType: 'WRITE_LOCK' });
+    expect(commentActions({ canEdit: true, canDelete: true }, writeLock, 'ann')).toEqual([]);
+    expect(commentActions({ canEdit: true, canDelete: true }, writeLock, 'bob')).toEqual(['edit', 'delete']);
+    expect(commentActions({ canEdit: true, canDelete: true }, node({ isLocked: true, lockOwner: 'bob', lockType: 'READ_ONLY_LOCK' }), 'bob')).toEqual([]);
   });
 });
 

@@ -194,7 +194,7 @@ export function UploadPanel() {
           {active > 0
             ? t('uploadsActive', { count: String(active), total: String(items.length) })
             : undecided > 0
-              ? t('uploadsDeciding', { count: String(undecided) })
+              ? [t('uploadsDeciding', { count: String(undecided) }), ...(failed > 0 ? [t('uploadsIdleFailed', { count: String(failed) })] : [])].join(', ')
               : countsText(t, batchCounts(items), true)}
         </span>
         <button

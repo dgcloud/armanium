@@ -3,20 +3,36 @@ import type { AppComment } from '../api/comments';
 import type { PermissionNode } from '../actions/permissions';
 
 /**
+ * Whether a lock lets `userId` add, edit or delete comments on the node: only under the user's own write
+ * lock, never on a read-only lock, a checked-out original or a working copy. Checked on ACS 26.1: another
+ * user's lock (also a checked-out original) answers 409 and a working copy 409 for everyone; the holder of a
+ * write lock may comment (201), the holder of a read-only lock or of their own checked-out original only
+ * when the node already has comments (201; 409 when it has none). The client is stricter on purpose:
+ * one rule for all changes to a locked document (see `can`).
+ */
+const lockAllowsComments = (node: PermissionNode, userId: string | null): boolean =>
+  !node.workingCopy && !node.checkedOut &&
+  (!node.isLocked || (node.lockType === 'WRITE_LOCK' && userId !== null && node.lockOwner === userId));
+
+/**
  * Whether the user may add a comment to the node. Checked on ACS 26.1: a consumer (no `update` in
  * allowableOperations) gets 403, a collaborator or manager may comment on documents and folders.
- * The repository has no operation for commenting, so `update` stands for it; a lock is not taken
- * into account (comments are not changes to the node), so a refusal there is reported when it comes.
+ * The repository has no operation for commenting, so `update` stands for it; see `lockAllowsComments`.
  */
-export const mayComment = (node: PermissionNode): boolean => !isSiteLibrary(node) && node.allowableOperations.includes('update');
+export const mayComment = (node: PermissionNode, userId: string | null): boolean =>
+  !isSiteLibrary(node) && node.allowableOperations.includes('update') && lockAllowsComments(node, userId);
 
 export type CommentAction = 'edit' | 'delete';
 
-/** What the user may do with one comment: exactly what the repository says for it (`canEdit`, `canDelete`). */
-export const commentActions = (comment: Pick<AppComment, 'canEdit' | 'canDelete'>): CommentAction[] => [
-  ...(comment.canEdit ? (['edit'] as const) : []),
-  ...(comment.canDelete ? (['delete'] as const) : []),
-];
+/**
+ * What the user may do with one comment: what the repository says for it (`canEdit`, `canDelete`), and
+ * nothing while a lock refuses comments (see `lockAllowsComments`).
+ */
+export const commentActions = (comment: Pick<AppComment, 'canEdit' | 'canDelete'>, node: PermissionNode, userId: string | null): CommentAction[] =>
+  !lockAllowsComments(node, userId) ? [] : [
+    ...(comment.canEdit ? (['edit'] as const) : []),
+    ...(comment.canDelete ? (['delete'] as const) : []),
+  ];
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 

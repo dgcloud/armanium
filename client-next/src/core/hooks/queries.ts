@@ -15,6 +15,7 @@ import { useAuth } from '../auth/AuthContext';
 import { getConfig } from '../config/config';
 import { getNode, listChildren, PAGE_SIZE, type AppNode, type ChildKind, type Page } from '../api/nodes';
 import { listVersions, VERSIONS_PAGE_SIZE } from '../api/versions';
+import { getLinkedNode } from '../api/checkout';
 import { COMMENTS_PAGE_SIZE, listComments } from '../api/comments';
 import { findSites, getDocumentLibraryId, getSite, listMySites, listSites, MY_SITES_PAGE_SIZE, SITES_PAGE_SIZE, WRITER_ROLES, type AppSite } from '../api/sites';
 import { waitForRendition } from '../preview/previewPlan';
@@ -41,6 +42,8 @@ export const queryKeys = {
   rendition: (nodeId: string, renditionId: string) => ['rendition', nodeId, renditionId] as const,
   versions: (nodeId: string) => ['versions', nodeId] as const,
   comments: (nodeId: string) => ['comments', nodeId] as const,
+  /** The working copy of a checked-out original, or the original of a working copy; all of them with no id. */
+  linked: (nodeId?: string) => (nodeId ? ['linked', nodeId] : ['linked']) as readonly string[],
   /** Everything about searches. */
   search: () => ['search'] as const,
   allSearchResults: () => ['search', 'results'] as const,
@@ -160,12 +163,14 @@ export function useDocumentLibrary(siteId: string | undefined) {
 }
 
 export function useNode(nodeId: string | undefined) {
-  return useQuery({
+  const query = useQuery({
     queryKey: queryKeys.node(nodeId ?? ''),
     queryFn: () => getNode(nodeId!),
     enabled: !!nodeId,
     retry: retryUnlessClientError,
   });
+  // A node that answers 404 or 403 is gone for this user: never show its last data (or actions on it).
+  return isNotFoundOrForbidden(query.error) ? { ...query, data: undefined } : query;
 }
 
 /** Pages of 50; call `fetchNextPage` while `hasNextPage`. Use `flatItems(data)` for the rows. */
@@ -190,6 +195,20 @@ export function useVersions(nodeId: string) {
     queryFn: ({ pageParam }) => listVersions(nodeId, pageParam),
     initialPageParam: 0,
     getNextPageParam: (last) => (last.hasMoreItems ? last.skipCount + VERSIONS_PAGE_SIZE : undefined),
+    retry: retryUnlessClientError,
+  });
+}
+
+/**
+ * The other half of a check-out (see `getLinkedNode`); requested only for those nodes, and only while
+ * `enabled` (a list row asks when its menu opens). When the node itself is gone the request fails and the
+ * last answer stays, so a vanished working copy still knows its original.
+ */
+export function useLinkedNode(node: AppNode, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.linked(node.id),
+    queryFn: () => getLinkedNode(node),
+    enabled: enabled && (node.checkedOut || node.workingCopy),
     retry: retryUnlessClientError,
   });
 }

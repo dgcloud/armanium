@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button, Input, ListBox, ListBoxItem, SearchField } from 'react-aria-components';
-import { useSearchParams } from 'react-router-dom';
 import { isSiteLibrary, locateNode } from '../api/location';
 import { copyNode, moveNode, type AppNode } from '../api/nodes';
 import { WRITER_ROLES, type AppSite } from '../api/sites';
@@ -15,6 +14,7 @@ import { batchText, runBatch, summarise } from './batch';
 import { destinationProblem, type DestinationProblem, type FilingMode } from './destinations';
 import { ActionDialog, type ActionDialogProps } from './dialogs';
 import { refreshAfterFiling, refreshNode } from './mutations';
+import { latestSearchParams, useChangeSearch } from '../routerLocation';
 
 const SITES_SHOWN = 10;
 
@@ -103,7 +103,7 @@ function FilingDialog({ mode, node, nodes, onClose, onDone }: ActionDialogProps 
   const notify = useNotify();
   const qc = useQueryClient();
   const userId = useAuth().user?.id ?? null;
-  const [, setParams] = useSearchParams();
+  const change = useChangeSearch();
   const [site, setSite] = useState<AppSite | null>(null);
   const [target, setTarget] = useState<{ node: AppNode; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -135,12 +135,11 @@ function FilingDialog({ mode, node, nodes, onClose, onDone }: ActionDialogProps 
     const { done } = summary;
     if (mode === 'move') {
       // A moved item is no longer in the folder shown: it stops being the current item.
-      setParams((prev) => {
-        if (!done.some((n) => n.id === prev.get('sel'))) return prev;
-        const next = new URLSearchParams(prev);
-        next.delete('sel');
-        return next;
-      }, { replace: true });
+      if (done.some((n) => n.id === latestSearchParams().get('sel')))
+        change((latest) => {
+          latest.delete('sel');
+          return latest;
+        }, { replace: true });
     }
     let noticeId = 0;
     let undone = false;

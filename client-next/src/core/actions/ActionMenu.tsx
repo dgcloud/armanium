@@ -1,17 +1,23 @@
-import { useRef, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Button, Menu, MenuItem, MenuTrigger, Popover } from 'react-aria-components';
 import type { AppNode } from '../api/nodes';
 import { useAuth } from '../auth/AuthContext';
 import { actionLabel, getDocumentActions, type ActionPlacement } from '../documentActions';
-import { useMayFile } from '../hooks/queries';
+import { useLinkedNode, useMayFile } from '../hooks/queries';
 import { useT } from '../i18n';
 import { useRunAction } from './ActionHost';
 
-/** The actions for `node` at `placement` for the signed-in user. */
-export function useActions(node: AppNode, placement: ActionPlacement) {
-  const id = useAuth().user?.id ?? null;
+/**
+ * The actions for `node` at `placement` for the signed-in user. The other half of a check-out (read only
+ * for a checked-out original or a working copy) is requested while `withLinked`; until it is read the
+ * actions that depend on it are left out.
+ */
+export function useActions(node: AppNode, placement: ActionPlacement, withLinked = true) {
+  const user = useAuth().user;
   const mayFile = useMayFile();
-  return getDocumentActions(node, placement, { id, mayFile });
+  const linked = useLinkedNode(node, withLinked);
+  const actions = getDocumentActions(node, placement, { id: user?.id ?? null, isAdmin: user?.isAdmin, mayFile, linked: linked.data });
+  return Object.assign(actions, { loading: linked.isLoading });
 }
 
 const isExternal = (href: string) => !href.startsWith('/');
@@ -31,10 +37,12 @@ export function ActionMenu({ node, placement, label, className, children }: {
   const t = useT();
   const run = useRunAction();
   const trigger = useRef<HTMLButtonElement>(null);
-  const actions = useActions(node, placement);
+  // A list has a menu per row: the other half of a check-out is read once the menu opens.
+  const [open, setOpen] = useState(false);
+  const actions = useActions(node, placement, open);
   if (actions.length === 0) return null;
   return (
-    <MenuTrigger>
+    <MenuTrigger onOpenChange={setOpen}>
       <Button ref={trigger} className={className} aria-label={label}>{children}</Button>
       <Popover className="menu-popover" placement="bottom end">
         <Menu
@@ -55,6 +63,7 @@ export function ActionMenu({ node, placement, label, className, children }: {
               {actionLabel(a, t, node)}
             </MenuItem>
           ))}
+          {actions.loading && <MenuItem id="loading" className="menu-item muted" isDisabled>{t('loading')}</MenuItem>}
         </Menu>
       </Popover>
     </MenuTrigger>

@@ -5,7 +5,7 @@ import type { AppNode } from '../api/nodes';
 import { useLanguage, useT } from '../i18n';
 import { CheckBox, checkedOf, useCurrentFollowsFocus, type DocumentListProps } from './DocumentTable';
 import { RowActions } from '../actions/ActionMenu';
-import { FileChip, LockBadge } from './FileChip';
+import { FileChip, NodeBadges } from './FileChip';
 
 function Thumbnail({ node }: { node: AppNode }) {
   const [failed, setFailed] = useState(false);
@@ -55,7 +55,7 @@ export function DocumentGrid({ docs, currentId, onCurrent, checked, onCheck, onO
                 <span className="doc-name-text">{d.name}</span>
               </span>
               {d.title && <span className="doc-sub">{d.title}</span>}
-              {d.isLocked && <LockBadge node={d} />}
+              <NodeBadges node={d} />
             </div>
             <RowActions node={d} />
           </GridListItem>

@@ -4,7 +4,7 @@ import type { AppNode } from '../api/nodes';
 import { formatDateTime, formatSize } from '../format';
 import { useLanguage, useT } from '../i18n';
 import { RowActions } from '../actions/ActionMenu';
-import { FileChip, LockBadge } from './FileChip';
+import { FileChip, NodeBadges } from './FileChip';
 
 export interface DocumentListProps {
   docs: AppNode[];
@@ -102,7 +102,7 @@ export function DocumentTable({ docs, currentId, onCurrent, checked, onCheck, on
               <Cell>
                 <span className="doc-name">
                   <span className="doc-name-text">{d.name}</span>
-                  {d.isLocked && <LockBadge node={d} />}
+                  <NodeBadges node={d} />
                 </span>
                 {d.title && <span className="doc-sub">{d.title}</span>}
               </Cell>
