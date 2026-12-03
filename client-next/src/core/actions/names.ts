@@ -12,9 +12,3 @@ export function nameProblem(name: string): NameProblem | null {
   if (/[. ]$/.test(name)) return 'ending';
   return null;
 }
-
-/** The end of the file name stem: before the last dot of a file, the whole name otherwise. */
-export function stemEnd(name: string, isFile: boolean): number {
-  const dot = name.lastIndexOf('.');
-  return isFile && dot > 0 ? dot : name.length;
-}

@@ -8,6 +8,14 @@ beforeEach(() => {
 afterEach(() => warn.mockRestore());
 
 describe('parseConfig', () => {
+  it('takes a forms config path next to the app and refuses others', () => {
+    expect(parseConfig({ formsConfig: 'forms/customer.forms.json' }).formsConfig).toBe('forms/customer.forms.json');
+    for (const bad of ['https://evil.example/f.json', '/abs.json', '../up.json', 'forms.txt', 7]) {
+      expect(parseConfig({ formsConfig: bad }).formsConfig).toBe('forms.config.json');
+    }
+    expect(warn).toHaveBeenCalledTimes(5);
+  });
+
   it('accepts a valid config unchanged', () => {
     const json = {
       appName: 'Archive',
@@ -17,8 +25,8 @@ describe('parseConfig', () => {
       defaultLanguage: 'sv',
       theme: { '--header-bg': '#003300', '--primary': '#005500' },
     };
-    // searchFacets was added later; leaving it out keeps the default facets.
-    expect(parseConfig(json)).toEqual({ ...json, searchFacets: DEFAULT_CONFIG.searchFacets });
+    // searchFacets and formsConfig were added later; leaving them out keeps the defaults.
+    expect(parseConfig(json)).toEqual({ ...json, searchFacets: DEFAULT_CONFIG.searchFacets, formsConfig: 'forms.config.json' });
     expect(warn).not.toHaveBeenCalled();
   });
 

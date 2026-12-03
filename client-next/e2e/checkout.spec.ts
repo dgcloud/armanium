@@ -81,7 +81,7 @@ test.describe('lock only', () => {
     await expect(details(page).locator('.lock-badge')).toHaveText('Locked by you');
     await expect(details(page).locator('.working-copy-badge')).toHaveCount(0);
     // The write lock lets its owner go on: a new version on the document itself.
-    await expect(panelActions(page)).toHaveText(['Rename', 'Upload new version', 'Unlock', 'Copy to…', 'Move to…', 'Delete']);
+    await expect(panelActions(page)).toHaveText(['Upload new version', 'Unlock', 'Copy to…', 'Move to…', 'Delete']);
     await panelActions(page).filter({ hasText: 'Upload new version' }).click();
     await dialog(page).getByLabel('File').setInputFiles(txt('report.pdf'));
     await dialog(page).getByRole('button', { name: 'Upload' }).click();
@@ -92,7 +92,7 @@ test.describe('lock only', () => {
     await expect(notices(page).getByRole('status').locator('.notice').last()).toHaveText('“report.pdf” is unlocked.');
     await expect(details(page).locator('.lock-badge')).toHaveCount(0);
     await expect(row(page, 'report.pdf').locator('.lock-badge')).toHaveCount(0);
-    await expect(panelActions(page)).toHaveText(['Rename', 'Upload new version', 'Check out', 'Copy to…', 'Move to…', 'Delete']);
+    await expect(panelActions(page)).toHaveText(['Upload new version', 'Check out', 'Copy to…', 'Move to…', 'Delete']);
   });
 
   test('another user sees the badge and no change; a site manager and an administrator may unlock', async ({ page }) => {
@@ -148,7 +148,7 @@ test.describe('working copy', () => {
     await page.keyboard.press('Escape');
     await details(page).getByRole('tab', { name: 'Versions' }).click();
     await expect(details(page).getByRole('tabpanel').getByRole('button', { name: 'Upload new version' })).toHaveCount(0);
-    await details(page).getByRole('tab', { name: 'Details' }).click();
+    await details(page).getByRole('tab', { name: 'Properties' }).click();
     await expect(details(page).locator('.checkout-link')).toHaveText('Working copy: report (Working Copy).pdf');
     await details(page).getByRole('link', { name: 'report (Working Copy).pdf' }).click();
 
@@ -414,7 +414,7 @@ test.describe('gone meanwhile', () => {
     expect(cmisWrites(s).at(-1)).toEqual({ cmisaction: 'cancelCheckOut', objectId: 'plan;pwc', succinct: 'true' });
     await expect(details(page).locator('.lock-badge')).toHaveCount(0);
     await expect(details(page).locator('.checkout-link')).toHaveCount(0);
-    await expect(panelActions(page)).toHaveText(['Rename', 'Upload new version', 'Check out', 'Copy to…', 'Move to…', 'Delete']);
+    await expect(panelActions(page)).toHaveText(['Upload new version', 'Check out', 'Copy to…', 'Move to…', 'Delete']);
     await expect(row(page, 'plan (Working Copy).docx')).toHaveCount(0);
     // In Swedish.
     const t = state({ extraNodes: CHECKED_OUT });

@@ -3,9 +3,11 @@ import {
   keepPreviousData,
   useInfiniteQuery,
   useMutation,
+  useQueries,
   useQuery,
   useQueryClient,
   type InfiniteData,
+  type QueryClient,
 } from '@tanstack/react-query';
 import { isNotFoundOrForbidden } from '../api/client';
 import { getRenditionStatus, requestRendition } from '../api/content';
@@ -19,6 +21,8 @@ import { getLinkedNode } from '../api/checkout';
 import { COMMENTS_PAGE_SIZE, listComments } from '../api/comments';
 import { findSites, getDocumentLibraryId, getSite, listMySites, listSites, MY_SITES_PAGE_SIZE, SITES_PAGE_SIZE, WRITER_ROLES, type AppSite } from '../api/sites';
 import { waitForRendition } from '../preview/previewPlan';
+import { getClassDefinition, type ClassDefinition } from '../api/model';
+import type { FormModel } from '../forms/resolve';
 
 /** Query keys, exported so other code can invalidate. A shorter key matches all longer ones. */
 export const queryKeys = {
@@ -44,6 +48,10 @@ export const queryKeys = {
   comments: (nodeId: string) => ['comments', nodeId] as const,
   /** The working copy of a checked-out original, or the original of a working copy; all of them with no id. */
   linked: (nodeId?: string) => (nodeId ? ['linked', nodeId] : ['linked']) as readonly string[],
+  /** A type or aspect of the content model. */
+  modelClass: (kind: 'type' | 'aspect', id: string) => ['model', kind, id] as const,
+  /** What the properties form needs for a node of this type with these aspects. */
+  formModel: (nodeType: string, aspectNames: string[]) => ['model', 'form', nodeType, ...aspectNames] as const,
   /** Everything about searches. */
   search: () => ['search'] as const,
   allSearchResults: () => ['search', 'results'] as const,
@@ -171,6 +179,45 @@ export function useNode(nodeId: string | undefined) {
   });
   // A node that answers 404 or 403 is gone for this user: never show its last data (or actions on it).
   return isNotFoundOrForbidden(query.error) ? { ...query, data: undefined } : query;
+}
+
+// The model changes only when an administrator deploys one; every language is read again on a switch (resetQueries).
+const classDefinition = (qc: QueryClient, kind: 'type' | 'aspect', id: string) =>
+  qc.fetchQuery({ queryKey: queryKeys.modelClass(kind, id), queryFn: () => getClassDefinition(kind, id), staleTime: Infinity });
+
+async function loadFormModel(qc: QueryClient, nodeType: string, aspectNames: string[]): Promise<FormModel> {
+  // cm:titled holds the standard title and description: writing them applies it, so they are editable on any node.
+  const aspects = Promise.all([...new Set([...aspectNames, 'cm:titled'])].map((id) => classDefinition(qc, 'aspect', id)));
+  const classes: Record<string, ClassDefinition> = {};
+  const typeChain: string[] = [];
+  for (let id: string | null = nodeType; id && !typeChain.includes(id);) {
+    typeChain.push(id);
+    const def = await classDefinition(qc, 'type', id);
+    if (!def) break;
+    classes[id] = def;
+    id = def.parentId;
+  }
+  for (const def of await aspects) if (def) classes[def.id] = def;
+  return { typeChain, classes };
+}
+
+/** The node's type with its parent types and its aspects, each read once per UI language. */
+export function useFormModel(node: AppNode) {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: queryKeys.formModel(node.nodeType, node.aspectNames),
+    queryFn: () => loadFormModel(qc, node.nodeType, node.aspectNames),
+    staleTime: Infinity,
+    // A refetched node with other aspects (e.g. locked meanwhile) keeps an open form on the model it had.
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The aspects by id, each read once per UI language; an entry's data is null when the repository does not know it. */
+export function useAspectDefinitions(ids: string[]) {
+  return useQueries({
+    queries: ids.map((id) => ({ queryKey: queryKeys.modelClass('aspect', id), queryFn: () => getClassDefinition('aspect', id), staleTime: Infinity })),
+  });
 }
 
 /** Pages of 50; call `fetchNextPage` while `hasNextPage`. Use `flatItems(data)` for the rows. */

@@ -17,6 +17,8 @@ import { VersionList } from '../versions/VersionList';
 import { CommentList, CommentsTabLabel } from '../comments/Comments';
 import { isSiteLibrary } from '../api/location';
 import { CheckoutLink } from '../checkout/CheckoutLink';
+import { PropertiesTab } from '../forms/PropertiesTab';
+import { Markdown } from '../markdown/Markdown';
 
 export function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -124,19 +126,24 @@ export function DocumentDetails({ node, omit, lead, children }: DetailsProps & {
       <Actions node={node} omit={omit} label="documentActions" />
       <Tabs className="tabs">
         <TabList className="tab-list" aria-label={t('documentTabs')}>
-          <Tab id="details" className="tab">{t('tabDetails')}</Tab>
+          <Tab id="details" className="tab">{t('tabProperties')}</Tab>
           <Tab id="versions" className="tab">{t('tabVersions')}</Tab>
           <Tab id="comments" className="tab"><CommentsTabLabel node={node} /></Tab>
         </TabList>
-        <TabPanel id="details" className="tab-panel">
-          <dl className="detail-list">
-            <Row label={t('detailTitle')}>{node.title}</Row>
-            <Row label={t('detailDescription')}>{node.description}</Row>
-            <Dates node={node} />
-            <Row label={t('detailMimeType')}><span className="mono">{node.mimeType}</span></Row>
-            <Row label={t('detailSize')}>{size}</Row>
-            <Row label={t('detailLocation')}>{location}</Row>
-          </dl>
+        {/* Kept while another tab shows (hidden and inert), so an open form keeps its values and its leave guard. */}
+        <TabPanel id="details" className="tab-panel" shouldForceMount>
+          <PropertiesTab
+            key={node.id}
+            node={node}
+            facts={
+              <dl className="detail-list">
+                <Dates node={node} />
+                <Row label={t('detailMimeType')}><span className="mono">{node.mimeType}</span></Row>
+                <Row label={t('detailSize')}>{size}</Row>
+                <Row label={t('detailLocation')}>{location}</Row>
+              </dl>
+            }
+          />
           {children}
         </TabPanel>
         <TabPanel id="versions" className="tab-panel">
@@ -151,13 +158,14 @@ export function DocumentDetails({ node, omit, lead, children }: DetailsProps & {
   );
 }
 
+/** A site's document library (no properties form: its name and title belong to the site). */
 function FolderInfo({ node, children }: { node: AppNode; children?: ReactNode }) {
   const t = useT();
   return (
     <>
       <dl className="detail-list">
         <Row label={t('detailTitle')}>{node.title}</Row>
-        <Row label={t('detailDescription')}>{node.description}</Row>
+        <Row label={t('detailDescription')}>{node.description && <Markdown text={node.description} />}</Row>
         <Dates node={node} />
       </dl>
       {children}
@@ -181,11 +189,12 @@ export function FolderDetails({ node, name, lead, children }: DetailsProps & { n
       ) : (
         <Tabs className="tabs">
           <TabList className="tab-list" aria-label={t('folderTabs')}>
-            <Tab id="details" className="tab">{t('tabDetails')}</Tab>
+            <Tab id="details" className="tab">{t('tabProperties')}</Tab>
             <Tab id="comments" className="tab"><CommentsTabLabel node={node} /></Tab>
           </TabList>
-          <TabPanel id="details" className="tab-panel">
-            <FolderInfo node={node}>{children}</FolderInfo>
+          <TabPanel id="details" className="tab-panel" shouldForceMount>
+            <PropertiesTab key={node.id} node={node} facts={<dl className="detail-list"><Dates node={node} /></dl>} />
+            {children}
           </TabPanel>
           <TabPanel id="comments" className="tab-panel">
             <CommentList node={node} />

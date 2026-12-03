@@ -124,6 +124,8 @@ main:focus { outline: none; }
 .header-search input {
   flex: 1; min-width: 0; border: 0; background: transparent; color: var(--header-text); font-size: 13px; outline: none;
 }
+/* The input has no outline of its own: the whole search box shows the focus ring. */
+.header-search:has(input:focus-visible) { outline: 2px solid var(--header-text); outline-offset: 2px; }
 .header-search input::placeholder { color: var(--header-text); opacity: 0.85; }
 .header-scope {
   height: 30px; max-width: 160px; padding: 0 6px; border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 6px;
@@ -654,6 +656,8 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
 
 /* ---- Details panel tabs and version history ---- */
 .tabs { display: flex; flex-direction: column; gap: 14px; }
+/* react-aria marks Tabs focus-visible while focus is anywhere inside (focus-within): the focused tab, panel or field draws its own ring. */
+.tabs[data-focus-visible] { outline: none; }
 .tab-list { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
 .tab {
   padding: 7px 12px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--muted);
@@ -663,6 +667,7 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
 .tab[data-selected] { color: var(--primary-text); border-bottom-color: var(--primary); }
 .tab[data-focus-visible] { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: 4px 4px 0 0; }
 .tab-panel { display: flex; flex-direction: column; gap: 14px; outline: none; }
+.tab-panel[data-inert] { display: none; }
 .tab-panel[data-focus-visible] { outline: 2px solid var(--primary); outline-offset: 2px; }
 .tab-panel .quick-actions { padding: 0; border: 0; }
 .version-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
@@ -755,3 +760,50 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
 .tree-item[aria-selected='true'] { background: var(--primary-soft); color: var(--primary-text); font-weight: 600; }
 .tree-item[aria-disabled='true']:not(.tree-status) { color: var(--muted); cursor: default; }
 .tree-problem { flex: none; font-size: 11px; color: var(--muted); }
+
+/* ---- Properties tab: groups and the edit form ---- */
+.prop-group { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.prop-group > h4, .prop-group > legend {
+  margin: 0 0 2px; padding: 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
+}
+.prop-form { display: flex; flex-direction: column; gap: 16px; }
+.prop-form .field select {
+  padding: 7px 9px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit;
+}
+.prop-form .field [aria-invalid='true'] { border-color: #b71c1c; }
+.field-set { margin: 0; padding: 0; border: 0; min-width: 0; }
+.field-set > legend { margin-bottom: 4px; padding: 0; font-size: 12px; font-weight: 600; }
+.field-label { font-size: 12px; font-weight: 600; }
+.field-lang { font-weight: 400; color: var(--muted); }
+.field-check { display: flex; align-items: center; gap: 8px; }
+.field-check input { width: 15px; height: 15px; margin: 0; flex: none; accent-color: var(--primary); }
+.field-set .field-check { font-size: 13px; font-weight: 400; }
+.field-item { display: flex; gap: 6px; }
+.field-item input { flex: 1; min-width: 0; }
+.field-add { align-self: flex-start; }
+
+/* ---- Descriptions (markdown) and the page heading ---- */
+.page-heading { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+.page-heading h1 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.page-description { margin: 0 0 12px; max-width: 80ch; }
+.page-description .link-btn { padding: 0; }
+.collapsible.collapsed { max-height: 7.5em; overflow: hidden; }
+.markdown { line-height: 1.5; overflow-wrap: anywhere; }
+.markdown > :first-child { margin-top: 0; }
+.markdown > :last-child { margin-bottom: 0; }
+.markdown p, .markdown ul, .markdown ol, .markdown blockquote, .markdown pre { margin: 0 0 6px; }
+.markdown ul, .markdown ol { padding-left: 20px; }
+.markdown blockquote { padding-left: 10px; border-left: 3px solid var(--border-strong); color: var(--muted); }
+.markdown code { font-family: var(--font-mono); font-size: 12px; background: var(--surface-2); border-radius: 4px; padding: 0 3px; }
+.markdown pre { overflow: auto; }
+.markdown a { color: var(--primary-text); }
+.md-heading { font-weight: 600; }
+
+/* A description on hover or focus of a list row or card. */
+.tooltip {
+  max-width: 360px; padding: 6px 10px; border-radius: 6px; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere;
+  background: var(--text); color: #fff; box-shadow: 0 8px 24px rgba(24, 34, 47, 0.25);
+}
+
+/* Manage aspects */
+.aspect-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }

@@ -44,7 +44,7 @@ test.describe('version history', () => {
   test('newest first with label, kind, date, modifier, size and comment; the current one marked; ten at a time', async ({ page }) => {
     const s = state({ extraNodes: [LONG] });
     await login(page, s, '/browse/lib?sel=long');
-    await expect(details(page).getByRole('tab')).toHaveText(['Details', 'Versions', 'Comments (0)']);
+    await expect(details(page).getByRole('tab')).toHaveText(['Properties', 'Versions', 'Comments (0)']);
     await expect(details(page).getByRole('tabpanel')).toContainText('Mimetype');
     await openVersions(page);
     await expect(labels(page)).toHaveText(['5.0', '4.2', '4.1', '4.0', '3.2', '3.1', '3.0', '2.2', '2.1', '2.0']);
@@ -384,7 +384,7 @@ test.describe('locked by another user', () => {
     await page.getByRole('button', { name: 'List view' }).click();
     await page.goto('/document/minutes');
     await expect(main(page).locator('.lock-badge')).toHaveText('Locked by Carl Creator');
-    await expect(details(page).getByRole('button')).not.toHaveText([/Upload new version|Rename|Delete/]);
+    await expect(details(page).getByRole('button')).not.toHaveText([/Upload new version|Edit properties|Delete/]);
     await openVersions(page);
     await expect(details(page).getByRole('tabpanel').getByRole('button')).toHaveCount(0);
 
@@ -406,7 +406,7 @@ test.describe('locked by another user', () => {
     await signIn(page, 'admin');
     await expect(row(page, 'minutes.docx').locator('.visually-hidden')).toHaveText('Locked by you');
     await expect(details(page).locator('.lock-badge')).toHaveText('Locked by you');
-    await expect(details(page).getByRole('list', { name: 'Document actions' }).getByRole('button')).toHaveText(['Rename', 'Upload new version', 'Unlock', 'Copy to…', 'Move to…', 'Delete']);
+    await expect(details(page).getByRole('list', { name: 'Document actions' }).getByRole('button')).toHaveText(['Upload new version', 'Unlock', 'Copy to…', 'Move to…', 'Delete']);
     await openVersions(page);
     await expect(history(page).getByRole('button')).toHaveText(['Revert', 'Revert', 'Revert']);
   });
@@ -416,7 +416,7 @@ test('Swedish: Versioner, Ladda upp ny version, Återställ, låst av', async ({
   const s = state();
   await login(page, s, '/browse/lib?sel=report');
   await page.getByRole('radio', { name: 'Svenska' }).click();
-  await expect(details(page).getByRole('tab')).toHaveText(['Detaljer', 'Versioner', 'Kommentarer (2)']);
+  await expect(details(page).getByRole('tab')).toHaveText(['Egenskaper', 'Versioner', 'Kommentarer (2)']);
   await openVersions(page);
   await expect(versions(page).first()).toContainText('Delversion');
   await expect(versions(page).first()).toContainText('Aktuell');
@@ -444,7 +444,7 @@ test('keyboard only: open the Versions tab, upload a major version, revert, down
   const s = state();
   await login(page, s, '/document/report');
   const tab = versionsTab(page);
-  await tabTo(page, details(page).getByRole('tab', { name: 'Details' }));
+  await tabTo(page, details(page).getByRole('tab', { name: 'Properties' }));
   await page.keyboard.press('ArrowRight');
   await expect(tab).toBeFocused();
   await expect(tab).toHaveAttribute('aria-selected', 'true');

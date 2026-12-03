@@ -1,4 +1,4 @@
-import type { Node } from '@alfresco/js-api';
+import type { Node, NodeBodyUpdate } from '@alfresco/js-api';
 import { apis } from './client';
 
 export const PAGE_SIZE = 50;
@@ -48,6 +48,15 @@ export interface AppNode {
   isFavorite?: boolean;
   /** Ancestors from the repository root down to the parent; the node itself is not included. */
   pathElements: PathElement[];
+  /** The content model type, e.g. `cm:content`, `cm:folder` or a custom subtype. */
+  nodeType: string;
+  /** Applied aspects as the repository lists them (it leaves out the `sys:` ones); empty when not asked for. */
+  aspectNames: string[];
+  /**
+   * The raw properties as the repository sends them (values of the request's language for d:mltext,
+   * ISO strings for dates); unset properties are absent. The properties form reads them.
+   */
+  properties: Record<string, unknown>;
 }
 
 export interface Page<T> {
@@ -101,6 +110,9 @@ export function mapNode(node: Node): AppNode {
     parentId: node.parentId ?? null,
     ...(node.isFavorite === undefined ? {} : { isFavorite: node.isFavorite }),
     pathElements: (node.path?.elements ?? []).map((e) => ({ id: e.id ?? '', name: e.name ?? '' })),
+    nodeType: node.nodeType ?? '',
+    aspectNames: aspects,
+    properties: props,
   };
 }
 
@@ -153,8 +165,32 @@ export async function createFolder(parentId: string, { name, title, description 
   return mapNode(res.entry);
 }
 
-export async function renameNode(nodeId: string, name: string): Promise<void> {
-  await apis.nodes.updateNode(nodeId, { name });
+/**
+ * Changes the name and properties in one request (Accept-Language decides which language version of a
+ * d:mltext property is written). `null` clears a property.
+ */
+export async function updateProperties(nodeId: string, change: { name?: string; properties?: Record<string, unknown> }): Promise<AppNode> {
+  // js-api types properties as strings; the REST API takes numbers, booleans, lists and null too.
+  const res = await apis.nodes.updateNode(nodeId, change as NodeBodyUpdate, { include: NODE_INCLUDE });
+  return mapNode(res.entry);
+}
+
+/**
+ * The aspect list to send: `current` without `remove`, plus `add`. The list is complete (set semantics,
+ * ACS 26.1): an aspect left out is removed with its values, so it is always built from a fresh read.
+ */
+export const nextAspects = (current: string[], add: string[], remove: string[]): string[] =>
+  [...current.filter((a) => !remove.includes(a)), ...add.filter((a) => !current.includes(a))];
+
+/**
+ * Adds and removes aspects in one request, on the aspect list read just before: an aspect someone
+ * else added since the node was shown stays. Removing an aspect deletes its values; adding one fills
+ * its defaults; the repository keeps the type's mandatory aspects (and the `sys:` ones it never lists).
+ */
+export async function changeAspects(nodeId: string, add: string[], remove: string[]): Promise<AppNode> {
+  const current = (await apis.nodes.getNode(nodeId, { include: ['aspectNames'] })).entry.aspectNames ?? [];
+  const res = await apis.nodes.updateNode(nodeId, { aspectNames: nextAspects(current, add, remove) }, { include: NODE_INCLUDE });
+  return mapNode(res.entry);
 }
 
 /** Moves the node (a folder with its content) to the trashcan; never deletes permanently. */

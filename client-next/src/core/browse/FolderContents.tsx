@@ -11,6 +11,7 @@ import { flatItems, useChildren, useNode } from '../hooks/queries';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useT } from '../i18n';
 import type { Messages } from '../i18n/en';
+import { DescriptionTooltip } from './DescriptionTooltip';
 import { DocumentGrid } from './DocumentGrid';
 import { CheckBox, DocumentTable } from './DocumentTable';
 import { ChevronDownIcon, FolderIcon, GridIcon, ListIcon, PlusIcon } from './icons';
@@ -153,18 +154,20 @@ export function FolderContents({ folderId }: { folderId: string }) {
                       >
                         <CheckBox />
                       </Checkbox>
-                      <Link
-                        className={f.id === selectedId ? 'folder-card selected' : 'folder-card'}
-                        to={`/browse/${f.id}`}
-                        data-node-id={f.id}
-                        aria-current={f.id === selectedId || undefined}
-                      >
-                        <span className="folder-icon"><FolderIcon /></span>
-                        <span className="card-text">
-                          <span className="doc-name-text">{f.name}</span>
-                          {f.title && <span className="doc-sub">{f.title}</span>}
-                        </span>
-                      </Link>
+                      <DescriptionTooltip description={f.description}>
+                        <Link
+                          className={f.id === selectedId ? 'folder-card selected' : 'folder-card'}
+                          to={`/browse/${f.id}`}
+                          data-node-id={f.id}
+                          aria-current={f.id === selectedId || undefined}
+                        >
+                          <span className="folder-icon"><FolderIcon /></span>
+                          <span className="card-text">
+                            <span className="doc-name-text">{f.name}</span>
+                            {f.title && <span className="doc-sub">{f.title}</span>}
+                          </span>
+                        </Link>
+                      </DescriptionTooltip>
                       <RowActions node={f} />
                     </li>
                   ))}

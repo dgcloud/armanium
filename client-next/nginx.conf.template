@@ -41,6 +41,10 @@ server {
         add_header Cache-Control "no-cache";
     }
 
+    location = /forms.config.json {
+        add_header Cache-Control "no-cache";
+    }
+
     location = /theme.css {
         add_header Cache-Control "no-cache";
     }

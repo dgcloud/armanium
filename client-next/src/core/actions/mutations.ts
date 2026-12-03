@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query';
 import type { FavouriteItem } from '../api/favorites';
-import { createFolder, deleteNode, renameNode, restoreNode, type AppNode, type FolderFields, type Page } from '../api/nodes';
+import { changeAspects, createFolder, deleteNode, restoreNode, updateProperties, type AppNode, type FolderFields, type Page } from '../api/nodes';
 import { queryKeys } from '../hooks/queries';
 import { isAtOrBelow, mapPages, pagesContain, removeFromPages, renamed } from './cache';
 
@@ -70,20 +70,43 @@ export function useCreateFolder() {
   });
 }
 
-export function useRenameNode() {
+/** The node's new name, and the paths (breadcrumbs) of everything below it, wherever they are cached. */
+function cacheRename(qc: QueryClient, id: string, name: string) {
+  qc.setQueriesData<AppNode>({ queryKey: queryKeys.nodes() }, (old) => old && renamed(old, id, name));
+  qc.setQueriesData<Pages>({ queryKey: queryKeys.allChildren() }, (old) => old && mapPages(old, (n) => renamed(n, id, name)));
+  qc.setQueriesData<Pages>({ queryKey: queryKeys.allSearchResults() }, (old) => old && mapPages(old, (n) => renamed(n, id, name)));
+  qc.setQueryData<FavouriteItem[]>(queryKeys.favourites(), (old) => old?.map((f) => (f.id === id ? { ...f, name } : f)));
+}
+
+/**
+ * Saves the name and properties in one request; then the node shows the saved values everywhere: the
+ * panel, the document page and every list showing it (refetched), the paths below a renamed folder.
+ */
+export function useSaveProperties() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ node, name }: { node: AppNode; name: string }) => renameNode(node.id, name),
-    onSuccess: async (_data, { node, name }) => {
-      // The node, and the paths (breadcrumbs) of everything below it, wherever they are cached.
-      qc.setQueriesData<AppNode>({ queryKey: queryKeys.nodes() }, (old) => old && renamed(old, node.id, name));
-      qc.setQueriesData<Pages>({ queryKey: queryKeys.allChildren() }, (old) => old && mapPages(old, (n) => renamed(n, node.id, name)));
-      qc.setQueriesData<Pages>({ queryKey: queryKeys.allSearchResults() }, (old) => old && mapPages(old, (n) => renamed(n, node.id, name)));
-      qc.setQueryData<FavouriteItem[]>(queryKeys.favourites(), (old) => old?.map((f) => (f.id === node.id ? { ...f, name } : f)));
-      void markSearchStale(qc);
-      // The name may move it within its sorted list.
-      await refetchListsWith(qc, node.id);
+    mutationFn: ({ node, change }: { node: AppNode; change: { name?: string; properties?: Record<string, unknown> } }) => updateProperties(node.id, change),
+    onSuccess: async (saved, { node, change }) => {
+      if (change.name !== undefined) cacheRename(qc, node.id, change.name);
+      await cacheSaved(qc, saved);
     },
+  });
+}
+
+/** The node as the repository answered a change, everywhere it shows. */
+async function cacheSaved(qc: QueryClient, saved: AppNode) {
+  // The answer has no isFavorite (it was not asked for).
+  qc.setQueryData<AppNode>(queryKeys.node(saved.id), (old) => ({ ...saved, ...(old?.isFavorite !== undefined && { isFavorite: old.isFavorite }) }));
+  void markSearchStale(qc);
+  await refreshNode(qc, saved);
+}
+
+/** Adds and removes aspects (see `changeAspects`); the Properties tab then shows or hides their groups. */
+export function useChangeAspects() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ node, add, remove }: { node: AppNode; add: string[]; remove: string[] }) => changeAspects(node.id, add, remove),
+    onSuccess: (saved) => cacheSaved(qc, saved),
   });
 }
 

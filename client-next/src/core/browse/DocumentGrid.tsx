@@ -5,6 +5,7 @@ import type { AppNode } from '../api/nodes';
 import { useLanguage, useT } from '../i18n';
 import { CheckBox, checkedOf, useCurrentFollowsFocus, type DocumentListProps } from './DocumentTable';
 import { RowActions } from '../actions/ActionMenu';
+import { DescriptionTooltip } from './DescriptionTooltip';
 import { FileChip, NodeBadges } from './FileChip';
 
 function Thumbnail({ node }: { node: AppNode }) {
@@ -46,7 +47,11 @@ export function DocumentGrid({ docs, currentId, onCurrent, checked, onCheck, onO
               className="doc-card"
               data-current={d.id === currentId || undefined}
               // react-aria drops aria-current from its props; aria-selected means checked.
-              render={(props) => <div {...props} aria-current={d.id === currentId || undefined} />}
+              render={(props) => (
+                <DescriptionTooltip description={d.description}>
+                  <div {...props} aria-current={d.id === currentId || undefined} />
+                </DescriptionTooltip>
+              )}
             >
             <Checkbox slot="selection" className="check card-check"><CheckBox /></Checkbox>
             <Thumbnail node={d} />

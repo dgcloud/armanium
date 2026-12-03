@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   Sample Loftux content model.
-  Defines a `loftux:classified` aspect with two properties. Once deployed the
-  aspect can be applied to nodes and (via the Share AMP) edited in the UI.
+  `loftux:classified` is the original sample aspect. The rest (types loftux:document and
+  loftux:caseFolder, aspects loftux:identification, loftux:measures, loftux:dates and
+  loftux:retention) are mock-ups covering every property data type and constraint kind,
+  for testing configurable forms in a client.
 -->
 <model name="loftux:contentModel" xmlns="http://www.alfresco.org/model/dictionary/1.0">
 
     <description>Loftux sample content model</description>
     <author>Loftux AB</author>
-    <version>1.0</version>
+    <version>1.1</version>
 
     <imports>
         <import uri="http://www.alfresco.org/model/dictionary/1.0" prefix="d"/>
@@ -18,6 +20,82 @@
     <namespaces>
         <namespace uri="http://www.loftux.se/model/content/1.0" prefix="loftux"/>
     </namespaces>
+
+    <types>
+        <!-- Document type with a few own properties. -->
+        <type name="loftux:document">
+            <title>Loftux Document</title>
+            <parent>cm:content</parent>
+            <properties>
+                <property name="loftux:documentNumber">
+                    <title>Document number</title>
+                    <type>d:text</type>
+                </property>
+                <property name="loftux:documentType">
+                    <title>Document type</title>
+                    <type>d:text</type>
+                    <constraints>
+                        <constraint name="loftux:documentTypeValues" type="LIST">
+                            <parameter name="allowedValues">
+                                <list>
+                                    <value>Contract</value>
+                                    <value>Invoice</value>
+                                    <value>Report</value>
+                                    <value>Memo</value>
+                                </list>
+                            </parameter>
+                        </constraint>
+                    </constraints>
+                </property>
+                <property name="loftux:summary">
+                    <title>Summary</title>
+                    <type>d:mltext</type>
+                </property>
+            </properties>
+        </type>
+
+        <!-- Folder type: proves folders can carry custom metadata. Retention is applied automatically. -->
+        <type name="loftux:caseFolder">
+            <title>Loftux Case Folder</title>
+            <parent>cm:folder</parent>
+            <properties>
+                <property name="loftux:caseNumber">
+                    <title>Case number</title>
+                    <type>d:text</type>
+                    <mandatory>true</mandatory>
+                    <constraints>
+                        <constraint name="loftux:caseNumberFormat" type="REGEX">
+                            <parameter name="expression"><value>^[0-9]{4}-[0-9]{4}$</value></parameter>
+                            <parameter name="requiresMatch"><value>true</value></parameter>
+                        </constraint>
+                    </constraints>
+                </property>
+                <property name="loftux:caseStatus">
+                    <title>Case status</title>
+                    <type>d:text</type>
+                    <default>Open</default>
+                    <constraints>
+                        <constraint name="loftux:caseStatusValues" type="LIST">
+                            <parameter name="allowedValues">
+                                <list>
+                                    <value>Open</value>
+                                    <value>OnHold</value>
+                                    <value>Closed</value>
+                                </list>
+                            </parameter>
+                        </constraint>
+                    </constraints>
+                </property>
+                <property name="loftux:responsibleUnit">
+                    <title>Responsible unit</title>
+                    <type>d:text</type>
+                </property>
+            </properties>
+            <mandatory-aspects>
+                <aspect>loftux:retention</aspect>
+            </mandatory-aspects>
+        </type>
+    </types>
 
     <aspects>
         <aspect name="loftux:classified">
@@ -43,6 +121,145 @@
                     <title>Review date</title>
                     <type>d:date</type>
                     <mandatory>false</mandatory>
+                </property>
+            </properties>
+        </aspect>
+        <!-- Text fields: plain, LIST, REGEX, LENGTH, multi-valued, mandatory, default, protected, e-mail. -->
+        <aspect name="loftux:identification">
+            <title>Identification</title>
+            <properties>
+                <property name="loftux:refNumber">
+                    <title>Reference number</title>
+                    <type>d:text</type>
+                    <!-- Not enforced by the repository, so existing content stays valid. -->
+                    <mandatory>true</mandatory>
+                    <constraints>
+                        <constraint name="loftux:refNumberFormat" type="REGEX">
+                            <parameter name="expression"><value>^[A-Z]{3}-[0-9]{4}-[0-9]{3}$</value></parameter>
+                            <parameter name="requiresMatch"><value>true</value></parameter>
+                        </constraint>
+                    </constraints>
+                </property>
+                <property name="loftux:docStatus">
+                    <title>Status</title>
+                    <type>d:text</type>
+                    <default>Draft</default>
+                    <constraints>
+                        <constraint name="loftux:docStatusValues" type="LIST">
+                            <parameter name="allowedValues">
+                                <list>
+                                    <value>Draft</value>
+                                    <value>InReview</value>
+                                    <value>Approved</value>
+                                    <value>Archived</value>
+                                </list>
+                            </parameter>
+                        </constraint>
+                    </constraints>
+                </property>
+                <property name="loftux:shortCode">
+                    <title>Short code</title>
+                    <type>d:text</type>
+                    <constraints>
+                        <constraint name="loftux:shortCodeLength" type="LENGTH">
+                            <parameter name="minLength"><value>3</value></parameter>
+                            <parameter name="maxLength"><value>8</value></parameter>
+                        </constraint>
+                    </constraints>
+                </property>
+                <property name="loftux:contactEmail">
+                    <title>Contact e-mail</title>
+                    <type>d:text</type>
+                </property>
+                <property name="loftux:keywords">
+                    <title>Keywords</title>
+                    <type>d:text</type>
+                    <multiple>true</multiple>
+                </property>
+                <property name="loftux:systemId">
+                    <title>System id</title>
+                    <type>d:text</type>
+                    <protected>true</protected>
+                </property>
+            </properties>
+        </aspect>
+
+        <!-- Numbers: d:int, d:long, d:double and d:float with MINMAX. -->
+        <aspect name="loftux:measures">
+            <title>Measures</title>
+            <properties>
+                <property name="loftux:pageCount">
+                    <title>Page count</title>
+                    <type>d:int</type>
+                </property>
+                <property name="loftux:fileSizeBytes">
+                    <title>Size in bytes</title>
+                    <type>d:long</type>
+                </property>
+                <property name="loftux:budget">
+                    <title>Budget</title>
+                    <type>d:double</type>
+                    <constraints>
+                        <constraint name="loftux:budgetRange" type="MINMAX">
+                            <parameter name="minValue"><value>0</value></parameter>
+                            <parameter name="maxValue"><value>1000000</value></parameter>
+                        </constraint>
+                    </constraints>
+                </property>
+                <property name="loftux:rating">
+                    <title>Rating</title>
+                    <type>d:float</type>
+                    <constraints>
+                        <constraint name="loftux:ratingRange" type="MINMAX">
+                            <parameter name="minValue"><value>1</value></parameter>
+                            <parameter name="maxValue"><value>5</value></parameter>
+                        </constraint>
+                    </constraints>
+                </property>
+            </properties>
+        </aspect>
+
+        <!-- Dates, boolean and multilingual text. -->
+        <aspect name="loftux:dates">
+            <title>Dates and flags</title>
+            <properties>
+                <property name="loftux:effectiveDate">
+                    <title>Effective date</title>
+                    <type>d:date</type>
+                </property>
+                <property name="loftux:approvedAt">
+                    <title>Approved at</title>
+                    <type>d:datetime</type>
+                </property>
+                <property name="loftux:internalOnly">
+                    <title>Internal only</title>
+                    <type>d:boolean</type>
+                    <default>false</default>
+                </property>
+                <property name="loftux:remarks">
+                    <title>Remarks</title>
+                    <type>d:mltext</type>
+                </property>
+            </properties>
+        </aspect>
+
+        <!-- Intended for folders (applied automatically on loftux:caseFolder), but Alfresco aspects are not type-restricted. -->
+        <aspect name="loftux:retention">
+            <title>Retention</title>
+            <properties>
+                <property name="loftux:retentionYears">
+                    <title>Retention period (years)</title>
+                    <type>d:int</type>
+                    <constraints>
+                        <constraint name="loftux:retentionYearsRange" type="MINMAX">
+                            <parameter name="minValue"><value>0</value></parameter>
+                            <parameter name="maxValue"><value>100</value></parameter>
+                        </constraint>
+                    </constraints>
+                </property>
+                <property name="loftux:disposalDate">
+                    <title>Disposal date</title>
+                    <type>d:date</type>
                 </property>
             </properties>
         </aspect>

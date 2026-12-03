@@ -11,5 +11,6 @@
     { "type": "modified" },
     { "type": "creator" },
     { "type": "tags" }
-  ]
+  ],
+  "formsConfig": "forms.config.json"
 }

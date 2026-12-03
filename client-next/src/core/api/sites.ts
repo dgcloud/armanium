@@ -88,6 +88,19 @@ export async function getSite(siteId: string): Promise<AppSite> {
   return mapSite((await apis.sites.getSite(siteId)).entry);
 }
 
+/** What `PUT /sites/{id}` accepts (ACS 26.1 `SitesImpl`: SITE_MAXLEN_TITLE, SITE_MAXLEN_DESCRIPTION). */
+export const SITE_TITLE_MAX = 256;
+export const SITE_DESCRIPTION_MAX = 512;
+
+/**
+ * Changes the site's title and description, in the request's language (both are multilingual).
+ * Visibility is not sent: the repository changes only the fields in the body (ACS 26.1), so it
+ * stays as it is, also when someone else changed it meanwhile. An empty description removes it.
+ */
+export async function updateSite(siteId: string, { title, description }: { title: string; description: string }): Promise<AppSite> {
+  return mapSite((await apis.sites.updateSite(siteId, { title, description })).entry);
+}
+
 /** Node id of the site's documentLibrary container (rejects with 404 if the site has none). */
 export async function getDocumentLibraryId(siteId: string): Promise<string> {
   const res = await apis.nodes.getNode('-root-', { relativePath: `/Sites/${siteId}/documentLibrary` });

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { Button } from 'react-aria-components';
+import { confirmLeave } from '../forms/leaveGuard';
 import { useT } from '../i18n';
 import { readStored, writeStored } from '../storage';
 import { nextWidth, parsePanelState, type PanelSpec, type PanelState, type ResizeInput } from './panelSize';
@@ -46,6 +47,9 @@ export function SidePanel({ spec, title, children }: Props) {
     setState((s) => ({ ...s, open: next }));
   };
 
+  // Hiding the details panel drops a properties form being edited: ask first.
+  const hide = () => void (spec.side === 'right' ? confirmLeave() : Promise.resolve(true)).then((ok) => ok && setOpen(false));
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
@@ -85,7 +89,7 @@ export function SidePanel({ spec, title, children }: Props) {
     <Landmark className={`panel panel-${spec.side}`} aria-label={title} style={{ width }}>
       <div className="panel-header">
         <h2>{title}</h2>
-        <Button ref={toggleRef} className="icon-btn" aria-label={t('hidePanel', { name: title })} onPress={() => setOpen(false)}>
+        <Button ref={toggleRef} className="icon-btn" aria-label={t('hidePanel', { name: title })} onPress={hide}>
           {hideIcon}
         </Button>
       </div>

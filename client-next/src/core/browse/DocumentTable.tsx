@@ -4,6 +4,7 @@ import type { AppNode } from '../api/nodes';
 import { formatDateTime, formatSize } from '../format';
 import { useLanguage, useT } from '../i18n';
 import { RowActions } from '../actions/ActionMenu';
+import { DescriptionTooltip } from './DescriptionTooltip';
 import { FileChip, NodeBadges } from './FileChip';
 
 export interface DocumentListProps {
@@ -95,7 +96,11 @@ export function DocumentTable({ docs, currentId, onCurrent, checked, onCheck, on
               className="doc-row"
               data-current={d.id === currentId || undefined}
               // react-aria drops aria-current from its props (the table is not virtualized, so a <tr>); aria-selected means checked.
-              render={(props) => <tr {...(props as ComponentProps<'tr'>)} aria-current={d.id === currentId || undefined} />}
+              render={(props) => (
+                <DescriptionTooltip description={d.description}>
+                  <tr {...(props as ComponentProps<'tr'>)} aria-current={d.id === currentId || undefined} />
+                </DescriptionTooltip>
+              )}
             >
               <Cell><Checkbox slot="selection" className="check"><CheckBox /></Checkbox></Cell>
               <Cell><FileChip node={d} /></Cell>

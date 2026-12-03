@@ -3,6 +3,7 @@ import { Button, Form, Input, TextField, ToggleButton, ToggleButtonGroup } from 
 import { useLocation, useMatch, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { getConfig } from '../config/config';
+import { confirmLeave } from '../forms/leaveGuard';
 import { useSite } from '../hooks/queries';
 import { useBrowseLocation } from '../hooks/useBrowseLocation';
 import { LANGUAGE_NAMES, useLanguage, useT, type Language } from '../i18n';
@@ -11,6 +12,7 @@ import { MessageCentre } from '../notifications';
 import { latestSearchParams } from '../routerLocation';
 import { parseSearchUrl, searchUrl } from '../search/searchUrl';
 import { searchOrigin } from '../search/common';
+import { plainText } from '../markdown/plainText';
 
 export function Header() {
   const t = useT();
@@ -80,7 +82,7 @@ export function Header() {
         {site && (
           <div className="site-info">
             <span className="site-title">{site.title}</span>
-            {site.description && <span className="site-description">{site.description}</span>}
+            {site.description && <span className="site-description">{plainText(site.description)}</span>}
           </div>
         )}
       </div>
@@ -105,7 +107,8 @@ export function Header() {
           selectedKeys={[language]}
           onSelectionChange={(keys) => {
             const next = [...keys][0] as Language | undefined;
-            if (next) setLanguage(next);
+            // Unsaved form values are in the old language's version (mltext): ask, rather than carry them over.
+            if (next) void confirmLeave().then((ok) => ok && setLanguage(next));
           }}
         >
           {languages.map((code) => (
@@ -120,7 +123,7 @@ export function Header() {
 
       <span className="user-name">{user?.displayName}</span>
       <MessageCentre />
-      <Button className="header-icon-btn" aria-label={t('logout')} onPress={() => void logout()}>
+      <Button className="header-icon-btn" aria-label={t('logout')} onPress={() => void confirmLeave().then((ok) => (ok ? logout() : undefined))}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M12 3v9" />
           <path d="M6.5 7.5a8 8 0 1 0 11 0" />

@@ -1,0 +1,16 @@
+{
+  "appName": "Alfresco Client",
+  "logoText": "AC",
+  "logoUrl": null,
+  "languages": ["en", "sv"],
+  "defaultLanguage": "en",
+  "theme": {},
+  "searchFacets": [
+    { "type": "site" },
+    { "type": "fileType" },
+    { "type": "modified" },
+    { "type": "creator" },
+    { "type": "tags" }
+  ],
+  "formsConfig": "forms.config.sample.json"
+}

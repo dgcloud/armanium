@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   Button,
   Dialog,
@@ -10,6 +10,7 @@ import {
   Label,
   Modal,
   ModalOverlay,
+  Text,
   TextArea,
   TextField,
 } from 'react-aria-components';
@@ -21,8 +22,8 @@ import type { Messages } from '../i18n/en';
 import { useNotify } from '../notifications';
 import { batchText, runBatch, summarise } from './batch';
 import { writeError, type WriteError } from './errors';
-import { refreshNode, restoreAndRefresh, useCreateFolder, useDeleteNode, useRenameNode } from './mutations';
-import { nameProblem, stemEnd, type NameProblem } from './names';
+import { refreshNode, restoreAndRefresh, useCreateFolder, useDeleteNode } from './mutations';
+import { nameProblem, type NameProblem } from './names';
 import { latestSearchParams, useChangeSearch } from '../routerLocation';
 
 export interface ActionDialogProps {
@@ -176,57 +177,17 @@ export function NewFolderDialog({ node, onClose }: ActionDialogProps) {
       <p className="muted dialog-sub">{t('newFolderIn', { folder: where })}</p>
       <Form className="dialog-form" onSubmit={submit} validationErrors={server.errors}>
         <NameField value={name} onChange={(v) => (setName(v), server.clear())} inputRef={server.input} />
+        {/* Title and description are multilingual: the UI language's version is written. */}
         <TextField name="title" className="field" value={title} onChange={setTitle}>
-          <Label>{t('fieldTitle')}</Label>
+          <Label>{t('fieldTitle')}<span className="field-lang"> ({t('formLanguageVersion')})</span></Label>
           <Input />
         </TextField>
         <TextField name="description" className="field" value={description} onChange={setDescription}>
-          <Label>{t('fieldDescription')}</Label>
+          <Label>{t('fieldDescription')}<span className="field-lang"> ({t('formLanguageVersion')})</span></Label>
           <TextArea rows={3} />
+          <Text slot="description" className="muted field-help">{t('markdownHint')}</Text>
         </TextField>
         <DialogButtons submit={t('create')} onCancel={() => onClose()} />
-      </Form>
-    </ActionDialog>
-  );
-}
-
-export function RenameDialog({ node, onClose }: ActionDialogProps) {
-  const t = useT();
-  const notify = useNotify();
-  const refused = useRefused();
-  const rename = useRenameNode();
-  const [name, setName] = useState(node.name);
-  const server = useServerNameError();
-  const { input } = server;
-
-  // The stem is selected, so typing replaces it and keeps the extension. Before the first paint, so
-  // no keystroke comes first.
-  useLayoutEffect(() => {
-    input.current?.focus();
-    input.current?.setSelectionRange(0, stemEnd(node.name, node.isFile));
-  }, [input, node]);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (rename.isPending) return;
-    if (name === node.name) return onClose();
-    try {
-      await rename.mutateAsync({ node, name });
-      notify({ kind: 'success', text: t('renamed', { old: node.name, name }) });
-      onClose();
-    } catch (error) {
-      const kind = writeError(error);
-      if (kind === 'duplicate' || kind === 'invalidName') return server.show(kind, name);
-      onClose();
-      refused(error, node);
-    }
-  };
-
-  return (
-    <ActionDialog title={t('renameTitle', { name: node.name })} busy={rename.isPending} onClose={onClose}>
-      <Form className="dialog-form" onSubmit={submit} validationErrors={server.errors}>
-        <NameField value={name} onChange={(v) => (setName(v), server.clear())} inputRef={input} />
-        <DialogButtons submit={t('save')} onCancel={() => onClose()} />
       </Form>
     </ActionDialog>
   );

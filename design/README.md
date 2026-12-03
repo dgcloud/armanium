@@ -46,8 +46,9 @@ invented sample data.
   When ≥1 row is checked the toolbar becomes a dark selection bar (download, copy, move, delete, clear).
 - **Right panel** (document functions):
   - One document: header (type, name, size, version, favourite), quick actions
-    (Visa, Ladda ner, Redigera, Dela, Mer), tabs **Detaljer / Egenskaper / Versioner / Kommentarer**.
-    Properties tab has view mode (grouped: Allmänt, Klassificering, System) and edit mode (form, Spara/Avbryt).
+    (Visa, Ladda ner, Redigera, Dela, Mer), tabs **Egenskaper / Versioner / Kommentarer** (Properties / Versions / Comments; Egenskaper replaces Detaljer).
+    Properties tab starts with a read-only summary, then the groups from the forms config; view mode and edit mode
+    (form, Spara/Avbryt).
   - Several checked: bulk panel (shared tag/status update, zip download, start workflow).
 - Not everything shown at once: extra metadata, version history and comments live in tabs.
 
@@ -73,7 +74,7 @@ Focus on browsing and viewing; editing is secondary.
   list (≥60px rows) or grid with thumbnails; **Ladda upp** FAB → sheet (Ta foto, Bilder och
   videor, Välj fil, Ny mapp) showing the target folder; upload progress toast.
 - Document: dark full-screen preview, page pager, action bar (Ladda ner, Dela, Favorit, Info);
-  Info opens bottom sheet (Detaljer, Versioner – download only, Kommentarer).
+  Info opens bottom sheet (Egenskaper, Versioner – download only, Kommentarer).
   Edit actions in ⋯ menu: Redigera egenskaper, Ladda upp ny version, Visa i mapp, Flytta/kopiera, Ta bort.
 - Touch targets ≥ 44px.
 

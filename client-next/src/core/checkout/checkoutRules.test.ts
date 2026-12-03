@@ -7,7 +7,7 @@ import { checkoutState, mayCancelCheckOut, mayCheckIn, mayCheckOut, mayDeleteWor
 const doc = (over: Partial<AppNode> = {}): AppNode => ({
   id: 'd', name: 'a.txt', title: '', description: '', isFolder: false, isFile: true, mimeType: 'text/plain', sizeInBytes: 1,
   createdAt: null, createdBy: '', modifiedAt: null, modifiedBy: '', versionLabel: '1.0', isLocked: false, lockOwner: null,
-  lockOwnerName: null, lockType: null, checkedOut: false, workingCopy: false, workingCopyOwner: null, workingCopyOwnerName: null,
+  lockOwnerName: null, lockType: null, checkedOut: false, workingCopy: false, workingCopyOwner: null, workingCopyOwnerName: null, nodeType: 'cm:content', aspectNames: [], properties: {},
   allowableOperations: ['update', 'delete'], parentId: 'f', pathElements: [{ id: 'f', name: 'Folder' }], ...over,
 });
 
@@ -48,11 +48,11 @@ describe('checkout rules', () => {
 
   // state × user → the row menu (copy and move: the user has somewhere to put them).
   const TABLE: [keyof typeof STATES, keyof typeof USERS, string[]][] = [
-    ['none', 'owner', ['view', 'download', 'rename', 'newVersion', 'checkOut', 'copy', 'move', 'delete']],
-    ['none', 'other', ['view', 'download', 'rename', 'newVersion', 'checkOut', 'copy', 'move', 'delete']],
-    ['expiredLock', 'other', ['view', 'download', 'rename', 'newVersion', 'checkOut', 'copy', 'move', 'delete']],
+    ['none', 'owner', ['view', 'download', 'newVersion', 'checkOut', 'copy', 'move', 'delete']],
+    ['none', 'other', ['view', 'download', 'newVersion', 'checkOut', 'copy', 'move', 'delete']],
+    ['expiredLock', 'other', ['view', 'download', 'newVersion', 'checkOut', 'copy', 'move', 'delete']],
     // Lock only: the owner keeps what the write lock allows and gets Unlock; an administrator only Unlock.
-    ['writeLock', 'owner', ['view', 'download', 'rename', 'newVersion', 'unlock', 'copy', 'move', 'delete']],
+    ['writeLock', 'owner', ['view', 'download', 'newVersion', 'unlock', 'copy', 'move', 'delete']],
     ['writeLock', 'other', ['view', 'download', 'copy']],
     ['writeLock', 'manager', ['view', 'download', 'unlock', 'copy']],
     ['writeLock', 'admin', ['view', 'download', 'unlock', 'copy']],

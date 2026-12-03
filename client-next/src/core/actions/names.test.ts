@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nameProblem, stemEnd } from './names';
+import { nameProblem } from './names';
 
 describe('nameProblem', () => {
   it('accepts what the repository accepts', () => {
@@ -16,17 +16,5 @@ describe('nameProblem', () => {
   });
   it('refuses a dot or space at the end', () => {
     for (const bad of ['trail.', 'trail ', '.', '..', 'ok name.']) expect(nameProblem(bad), bad).toBe('ending');
-  });
-});
-
-describe('stemEnd', () => {
-  it('stops before the extension of a file', () => {
-    expect(stemEnd('report.pdf', true)).toBe(6);
-    expect(stemEnd('archive.tar.gz', true)).toBe(11);
-  });
-  it('takes the whole name of a folder, a dotfile or a name without extension', () => {
-    expect(stemEnd('v1.2', false)).toBe(4);
-    expect(stemEnd('.hidden', true)).toBe(7);
-    expect(stemEnd('README', true)).toBe(6);
   });
 });

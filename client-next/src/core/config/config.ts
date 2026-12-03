@@ -1,3 +1,4 @@
+import { loadFormsConfig } from '../forms/formsConfig';
 import { SUPPORTED_LANGUAGES, type Language } from '../i18n/languages';
 
 export interface AppConfig {
@@ -10,6 +11,8 @@ export interface AppConfig {
   theme: Record<string, string>;
   /** Facets in the Refine panel of the search page, in this order. */
   searchFacets: SearchFacetConfig[];
+  /** The forms config file (property groups of the Properties tab), relative to the app base. */
+  formsConfig: string;
 }
 
 /** `site`, `fileType`, `creator`, `tags` and `modified` are built in; `field` facets on any indexed property. */
@@ -52,6 +55,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   defaultLanguage: 'en',
   theme: {},
   searchFacets: (['site', 'fileType', 'modified', 'creator', 'tags'] as const).map(builtInFacet),
+  formsConfig: 'forms.config.json',
 };
 
 const isLanguage = (v: unknown): v is Language =>
@@ -119,9 +123,16 @@ export function parseConfig(json: unknown): AppConfig {
     }
   }
 
+  let formsConfig = DEFAULT_CONFIG.formsConfig;
+  if (raw.formsConfig !== undefined) {
+    // A file next to the app: no other origin, no absolute or parent path.
+    if (typeof raw.formsConfig === 'string' && /^[\w-]+(?:[./][\w-]+)*\.json$/.test(raw.formsConfig)) formsConfig = raw.formsConfig;
+    else warn('formsConfig', 'expected a .json file path relative to the app base, like "forms.config.json"');
+  }
+
   return {
     appName: str('appName'), logoText: str('logoText'), logoUrl, languages, defaultLanguage, theme,
-    searchFacets: parseSearchFacets(raw.searchFacets, warn),
+    searchFacets: parseSearchFacets(raw.searchFacets, warn), formsConfig,
   };
 }
 
@@ -160,7 +171,7 @@ function parseSearchFacets(raw: unknown, warn: (field: string, why: string) => v
 
 let loaded: AppConfig = DEFAULT_CONFIG;
 
-/** Loaded before the first render from app.config.json under the app base path. */
+/** Loaded before the first render from app.config.json under the app base path, then the forms config it names. */
 export async function loadConfig(): Promise<AppConfig> {
   try {
     const res = await fetch('app.config.json', { cache: 'no-cache' });
@@ -169,6 +180,7 @@ export async function loadConfig(): Promise<AppConfig> {
   } catch (err) {
     console.warn('app.config.json: could not be loaded, using defaults', err);
   }
+  await loadFormsConfig(loaded.formsConfig);
   return loaded;
 }
 

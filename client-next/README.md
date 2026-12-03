@@ -27,12 +27,205 @@ and are reported with `console.warn`.
 | `defaultLanguage` | Used until the user picks one (stored in localStorage) |
 | `theme` | CSS custom properties (`--name`: value) applied to `<html>` |
 | `searchFacets` | Facets in the Refine panel of the search page, see below |
+| `formsConfig` | The forms config file, relative to the app base (default `forms.config.json`), see "Properties and forms configuration" |
 
 `public/theme.css` is an optional per-customer stylesheet. The core styles are in a CSS cascade layer (`@layer core`), so unlayered rules in `theme.css` override them regardless of load order.
 
 Theme precedence, lowest to highest: core defaults, then `theme.css`, then `theme` in `app.config.json`. The config values are set as inline custom properties on `<html>`, so they override the same token in `theme.css`; `theme.css` overrides the core defaults and can also style elements directly.
 
 `nginx.conf.template` refuses the Solr tracking API (including Tomcat path-parameter tricks); `sh nginx-block-check.sh [base-url]` probes a running client (default `http://localhost:8082`) and exits non-zero on any mismatch.
+
+## Properties and forms configuration
+
+The details panel's **Properties** tab (document and folder, also on the document page) shows a read-only
+**Summary** (modified, created, type, size, location), then the node's properties in groups. **Edit properties**
+is offered when the user may change the node (`update` in `allowableOperations`, same lock rules as the other changes) and
+some shown property is editable; it turns the groups into one form, saved with one `PUT /nodes/{id}`.
+
+Where things come from:
+
+- **Definitions** (data type, title, description, mandatory, multi-valued, protected, constraints) from the
+  repository: `GET /types/{id}` for the node type and its parent types, `GET /aspects/{id}` for each aspect of
+  the node, plus `cm:titled` (title and description are editable on every node; writing them applies the aspect).
+  Each class is read once per UI language (`src/core/hooks/queries.ts`, `useFormModel`). `include=definition`
+  on the node is not used: it names neither the aspect a property belongs to nor the parent types.
+- **Groups** from the forms config file below; the resolution is pure code in `src/core/forms/resolve.ts`.
+- **Values** from the node's `properties` (`AppNode.properties`, `nodeType`, `aspectNames`).
+
+The repository enforces neither `isProtected` nor `isMandatory` nor anything a config marks read-only, so the
+client does: read-only values are never sent, mandatory fields cannot be saved empty, and every constraint is
+checked before saving. A refusal (422/400/409/403) keeps the form and its values; no answer (network, 5xx) says
+the change may or may not have been saved and refreshes the node. A refetched node keeps the open form, its values
+and its message, also when its aspects changed (the form keeps the model it had while the new one loads). If the
+node was locked meanwhile (409), the form says so and offers no Save; the typed values stay to copy until Cancel.
+Save reads the node again first (one `GET`, as Manage aspects does before its `PUT`) and sends only what differs
+from that read. If an aspect is no longer on the node (removed by someone else, or by a revert), its fields leave
+the form, but typed values for them are listed in an alert (label and value, to copy) until Cancel or a save of the
+rest; they are never sent (that would add the aspect back), and the saved notice names them. When that read fails,
+gone (404) and forbidden (403) are said as for a save; no answer says nothing was sent and keeps the form. A
+d:float/d:double value beyond a double (`1e400`) is refused at the field.
+
+Multilingual values (d:mltext, also a site's name and description) are read and written in the UI language; the
+label names the version ("Title (English version)"). The repository answers the request language's text, else the
+`en` one, else another language's (checked on ACS 26.1; a text cleared with `null` in a language reads as no value
+there and is no fallback), and does not say which, so a shown value may be another language's text. An unchanged
+value is never sent.
+
+Unsaved changes are never lost without a question (`src/core/forms/leaveGuard.ts`): another selection or page,
+browser Back/Forward (the step is undone at once and taken again only after Discard; staying leaves the URL and
+the history as they were; Back/Forward pressed while the question is open are only undone), hiding the panel, switching the language (asked rather than carried over: a value typed
+for one language version must not be saved into another) and Log out ask first; reloading or closing the tab gets
+the browser's own question. Switching to the Versions or Comments tab asks nothing: the form stays (hidden) with
+its values and its guard. Nothing stays patched once the form is closed; one inert `popstate` listener is added
+at start, because it must run before React Router's.
+
+### The file
+
+`public/forms.config.json` is fetched (no cache) at start, after `app.config.json`, and validated by
+`parseFormsConfig` in `src/core/forms/formsConfig.ts`: a bad entry is dropped with `console.warn`, a missing key
+gets its default, a missing file means the built-in default (the same as the shipped file).
+
+```json
+{
+  "groups": [
+    { "id": "general", "label": { "en": "General", "sv": "Allmänt" }, "appliesTo": ["cm:content", "cm:folder"],
+      "properties": [ { "name": "cm:name" }, { "name": "cm:title" }, { "name": "cm:description", "widget": "textarea" } ] }
+  ],
+  "hidden": [],
+  "autoGroups": { "excludePrefixes": ["sys", "cm", "app", "rn", "exif", "..."] },
+  "aspects": { "addable": [] }
+}
+```
+
+| Key | Meaning |
+|-----|---------|
+| `groups[]` | Groups in this order. A group shows for a node that has any type in `appliesTo` (its subtypes too: a `cm:content` group applies to `loftux:document`) or any aspect in it (exact name). |
+| `groups[].id` | Unique; also the heading when there is no `label` |
+| `groups[].label` | Heading per language, `{ "en": "…", "sv": "…" }` |
+| `groups[].appliesTo` | Types and aspects, prefixed (`cm:content`, `loftux:identification`) |
+| `groups[].properties[]` | The properties in this order, see below. Each property shows once: in the first group that lists it. |
+| `hidden` | Properties never shown |
+| `autoGroups.excludePrefixes` | Each type or aspect of the node that no applying group names in `appliesTo` gets a group of its own properties, headed by its repository title, unless its namespace prefix is listed here. The default lists the repository's own namespaces (`sys`, `cm`, `app`, `rn`, `exif`, `audio`, `webdav`, `usr`, `st`, `smf`, `fm`, `imap`, `ver2`, `bpm`, `rule`, `dl`, `lnk`, `ia`, `blg`, `trx`, `srft`, `qshare`, `emailserver`, `act`, `cmis`, `cmisext`), so stock nodes show no technical groups. |
+| `aspects.addable` | Aspects users may add and remove with **Manage aspects…** (see below); `[]` (the shipped default) hides the action |
+
+A property entry:
+
+| Key | Meaning |
+|-----|---------|
+| `name` | Required, prefixed (`loftux:refNumber`) |
+| `label` | Label per language; else the repository's title in the UI language, else the name |
+| `readOnly` | `true`: shown, never editable or sent (values written by code or workflows). `isProtected` in the model is read-only too. |
+| `widget` | `"textarea"` for a multi-line text field |
+| `options` | Labels of LIST constraint values (the API has none): `{ "Draft": { "en": "Draft", "sv": "Utkast" } }`; without one the raw value shows |
+| `pattern` | A regular expression (JavaScript) the whole value must match, e.g. `"D-[0-9]+"` |
+| `patternMessage` | The message when `pattern` fails, per language; else a general one |
+| `min`, `max` | Number range (numeric data types) |
+| `minLength`, `maxLength` | Text length |
+| `validator` | A built-in check: `email` (name@example.com) or `digits` (digits only) |
+
+A property listed in a group but not defined for the node (no type or aspect of it defines it, e.g. written by
+code) shows read-only as text when the node has a value, else not at all.
+
+Example: case data with value labels, a read-only property, an e-mail and a pattern:
+
+```json
+{
+  "id": "case", "label": { "en": "Case data", "sv": "Ärendedata" }, "appliesTo": ["loftux:identification"],
+  "properties": [
+    { "name": "loftux:refNumber" },
+    { "name": "loftux:docStatus", "options": { "InReview": { "en": "In review", "sv": "Under granskning" } } },
+    { "name": "loftux:contactEmail", "label": { "en": "E-mail", "sv": "E-post" }, "validator": "email" },
+    { "name": "loftux:documentNumber", "pattern": "D-[0-9]+", "maxLength": 8,
+      "patternMessage": { "en": "Use D- and digits, like D-12.", "sv": "Använd D- och siffror, till exempel D-12." } },
+    { "name": "loftux:pageCount", "min": 1, "max": 9999 },
+    { "name": "loftux:systemId", "readOnly": true }
+  ]
+}
+```
+
+### The sample file
+
+`public/forms.config.sample.json` uses every key above: the shipped groups, a Dublin Core group, groups for the
+`loftux` aspects (with value labels, a pattern with its message, lengths, a number range, an e-mail validator,
+read-only and textarea fields), a hidden property, the default `excludePrefixes` and six addable aspects. A unit
+test (`src/core/forms/formsConfig.test.ts`) parses it with `parseFormsConfig` and fails on any warning or
+dropped entry. To use it, point `formsConfig` in `app.config.json` at it:
+
+```json
+{ "formsConfig": "forms.config.sample.json" }
+```
+
+In the image, mount an `app.config.json` with that line over `/usr/share/nginx/html/app.config.json` (the sample
+file is in the image already), or mount your own forms config over `/usr/share/nginx/html/forms.config.json`.
+The local stack (`docker/docker-compose.yml`) does this with `docker/client/app.config.json`, so there the sample
+groups and **Manage aspects…** are on, unlike the shipped default (`public/forms.config.json`, no addable aspects).
+With `npm run dev`, get the same by setting `"formsConfig": "forms.config.sample.json"` in `public/app.config.json`
+locally (do not commit it), or copy `docker/client/app.config.json` over it.
+
+### Manage aspects
+
+**Manage aspects…** (row menu, details panel, document page; documents and folders, one node at a time) is
+offered when `aspects.addable` is not empty, the user has `update` and the node is not locked against them. It
+lists one checkbox per configured aspect, titled from the repository in the UI language; an aspect the repository
+does not know is left out with `console.warn`. An aspect the node's type requires (`mandatoryAspects`) is shown
+checked and disabled. Removing an aspect first asks once more inside the dialog and names the values that will be
+deleted: the repository deletes the values of every property the aspect's definition lists, inherited ones
+included (removing `cm:dublincore` deletes the title and description, although `cm:titled` stays).
+
+Saving re-reads the node's `aspectNames` and sends one `PUT /nodes/{id}` with `{ "aspectNames": [...] }`: that
+fresh list plus the added aspects, minus the removed ones, so an aspect someone else added meanwhile is kept.
+A refusal is reported and the node refreshed; no answer says the change may or may not have been saved.
+
+### Descriptions are markdown
+
+`cm:description` (folders and documents) and a site's description are shown as basic markdown (`react-markdown`,
+CommonMark only: no tables, strikethrough or task lists; `src/core/markdown/`): no raw HTML (it shows as text), links only for `http:`, `https:` and `mailto:` and with
+`rel="noopener noreferrer"`, images as their alt text, headings as bold paragraphs (they do not join the page's
+heading outline). Where a description is edited it is a plain text area with a "Markdown can be used" hint.
+
+- **Folder and site page**: the heading is `name (title)` when the title is set and differs from the name; the
+  description follows it and collapses after about five lines (Show more / Show less). The browser tab title
+  stays the name.
+- **Lists**: a folder card, a document row and a grid card show the description as plain text (`plainText`,
+  truncated) in a tooltip on hover and on keyboard focus (Escape closes it, the pointer may move onto it). It uses
+  the description the list already has: no request per row.
+- **Properties tab**: the description is rendered markdown in view mode.
+- **Search results**: a description snippet is shown as plain text (`plainText`), with its match marks.
+
+### Site information
+
+On a site's page, a site manager (role `SiteManager`) or a repository administrator gets a pen next to the
+heading, **Edit site information**. It edits the site's name (its title, required, up to 256 characters) and
+description (markdown, up to 512), both in the UI language's version, and saves with `PUT /sites/{id}` sending
+only `title` and `description` (the repository changes only the fields sent, so the visibility is never
+touched). A refusal keeps the dialog open with the reason; no answer says the change may or may not have been
+saved and refreshes the site. The site's short name (id) is never shown.
+
+### Fields
+
+| Data type | Field |
+|-----------|-------|
+| `d:text` | Text field; a LIST constraint gives a select (multi-valued: checkboxes); multi-valued: a list with Add value / Remove |
+| `d:mltext` | Text field (or `textarea`); the label says which language version is edited, e.g. "Title (English version)": the UI language's version is read and written (the client sends it as `Accept-Language` on GET and PUT) |
+| `d:int`, `d:long` | Whole numbers only |
+| `d:float`, `d:double` | Numbers (`.` or `,` as decimal separator) |
+| `d:date` | Date field, sent as plain `YYYY-MM-DD`, shown without time and without a time zone shift |
+| `d:datetime` | Date and time in the viewer's time zone, sent as an ISO instant |
+| `d:boolean` | Checkbox |
+| other (`d:noderef`, `d:category`, …) | Read-only text |
+
+Checked before saving, with the message at the field (`aria-invalid`, `aria-describedby`; focus moves to the first
+invalid field): mandatory, for every editable field; and, for the fields the user changed only, the numeric data
+types; the model's LIST, REGEX (whole value; `requiresMatch: false` means the value must not match), LENGTH and
+MINMAX constraints; the config's `pattern`, `min`/`max`, `minLength`/`maxLength` and `validator`; the name as
+New folder checks it (`src/core/actions/names.ts`). So a stored value the rules no longer accept does not block saving another field. Only changed,
+editable values are sent (the name as `name`; an emptied field as `null`).
+
+Numbers: `d:int` takes whole numbers from -2147483648 to 2147483647 (the repository would wrap a larger one),
+`d:long` whole numbers within ±9007199254740991 (beyond that a browser loses digits); neither takes `12,5` or
+`12.5`. `d:float` and `d:double` take a decimal comma or point (`3,5` and `3.5`) and an exponent (`1e-7`, as a
+stored value may show). A config `pattern` is a JavaScript expression with the `u` flag (so `\\p{Lu}` works), both
+when the file is read and when a value is checked; a model REGEX is read without flags.
 
 ## Search
 
@@ -80,8 +273,9 @@ Actions on documents and folders are entries of one registry, `coreDocumentActio
 Each declares where it is offered (`placements`: the toolbar's Create menu, a row's ⋯ menu, the details
 panel, the Versions tab, the `selection` bar) and the repository permission it `requires`; it is either a link
 (`href`), a function (`run`) or a `dialog` component (it gets `node`, all `nodes` acted on, `onClose`, `onDone`).
-Core actions: New folder, View, Download, Download as zip, Rename, Upload new version, Check out, Check in,
-Cancel check-out, Unlock, Copy to…, Move to…, Delete. `isAvailable(node, user)` gets the user too (id, `isAdmin`, and
+Core actions: New folder, View, Download, Download as zip, Upload new version, Check out, Check in,
+Cancel check-out, Unlock, Copy to…, Move to…, Delete. There is no Rename action: the name is changed with the other
+properties (Properties tab, Edit properties). `isAvailable(node, user)` gets the user too (id, `isAdmin`, and
 the other half of a check-out when it has been read), for actions that depend on who it is.
 `needsDestination` (Copy, Move) offers an action only to users with a site role above consumer
 (`GET /people/-me-/sites`), since they would have nowhere to put the items.
@@ -91,7 +285,7 @@ the `allowableOperations` the repository sends with every node, list and search 
 An action the user may not perform is not shown; a menu with nothing in it is not shown either.
 Checked on ACS 26.1:
 
-- `create` (folders only) adds children, `update` renames, `delete` moves to the trashcan. A consumer gets
+- `create` (folders only) adds children, `update` renames and edits properties, `delete` moves to the trashcan. A consumer gets
   none; a collaborator gets `update` (+ `create` on folders) on others' nodes and everything on their own.
 - `allowableOperations` ignore locks. A locked node offers no change unless it is the user's own write
   lock; a read-only lock (checked-out original) refuses even its owner. The server answers a lock with 409.

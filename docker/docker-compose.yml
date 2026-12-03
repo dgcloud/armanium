@@ -4,6 +4,8 @@
 #  The `alfresco` and `share` services use the CUSTOM images built by this SDK
 #  (with your AMPs baked in), and `client` is the nginx image of the client-next
 #  web app; everything else is the stock Alfresco support set.
+#  The client gets client/app.config.json, which selects the sample forms
+#  config (the shipped default has no addable aspects).
 #
 #  All image tags / versions come from .env, which is generated from
 #  gradle.properties by `./gradlew generateComposeEnv` (single source of truth).
@@ -163,6 +165,9 @@ services:
       ALFRESCO_UPSTREAM: "alfresco:8080"
     ports:
       - "${CLIENT_PORT}:80"
+    volumes:
+      # Selects the sample forms config (Manage aspects, loftux groups) for the mock content model.
+      - ./client/app.config.json:/usr/share/nginx/html/app.config.json:ro
 
 volumes:
   postgres-data:

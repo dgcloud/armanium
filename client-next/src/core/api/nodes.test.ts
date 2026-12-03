@@ -1,6 +1,6 @@
 import type { Node } from '@alfresco/js-api';
 import { describe, expect, it } from 'vitest';
-import { mapNode } from './nodes';
+import { mapNode, nextAspects } from './nodes';
 
 const file = {
   id: 'n1',
@@ -53,6 +53,9 @@ describe('mapNode', () => {
       parentId: 'b',
       isFavorite: true,
       pathElements: [{ id: 'a', name: 'Company Home' }, { id: 'b', name: 'Sites' }],
+      nodeType: 'cm:content',
+      aspectNames: ['cm:versionable'],
+      properties: file.properties,
     });
   });
 
@@ -85,5 +88,14 @@ describe('mapNode', () => {
   it('falls back to the user id when there is no display name', () => {
     const n = mapNode({ ...file, createdByUser: { id: 'ann' } } as unknown as Node);
     expect(n.createdBy).toBe('ann');
+  });
+});
+
+describe('nextAspects', () => {
+  it('keeps every aspect it was not asked to change, removes and adds once', () => {
+    const current = ['cm:auditable', 'cm:titled', 'loftux:dates', 'other:fromSomeoneElse'];
+    expect(nextAspects(current, ['cm:dublincore', 'cm:titled'], ['loftux:dates', 'loftux:notThere'])).toEqual([
+      'cm:auditable', 'cm:titled', 'other:fromSomeoneElse', 'cm:dublincore',
+    ]);
   });
 });

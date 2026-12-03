@@ -56,7 +56,7 @@ axe-core check (Playwright, mocked backend) of the views it touched.
 | M1 | Browse and view | Sites, folder tree, breadcrumb, list/grid, sort, favourites, right panel Details, document view with preview (PDF rendition via pdf.js, images), download |
 | M2 | Search | Global search, results view, facets, left-panel filters and quick filters |
 | M3 | Write operations | Upload (drop zone, multi-file queue), new folder, rename, copy/move/delete, selection bar, zip download, versions (new major/minor version, revert, download), comments, locked indication, check-out (lock only, or a working copy with check-in and cancel), working-copy badge and links |
-| M4 | Configurable forms | Model fetch + cache, form config schema, renderer, default widgets, validation, edit properties, bulk property update, create with type |
+| M4 | Configurable forms | Model fetch + cache (types, aspects, parent types), forms config file (`forms.config.json`, sample with every key), Properties tab with groups and auto groups, widgets per data type, validation (model constraints and config checks), edit properties, multilingual (mltext) fields, manage aspects (add/remove from a configured list), markdown descriptions (page heading, list tooltips), edit site name and description |
 | M5 | Permissions | View and edit permissions on a node, inheritance toggle |
 | M6 | Mobile | Layouts below 768px per `design/README.md`: bottom nav, drawer, sheets, FAB upload, mobile document and search |
 | M7 | Hardening | Full WCAG 2.1 AA pass (keyboard, screen reader, contrast), customer-fork guide, config reference |
@@ -80,7 +80,8 @@ are stable.
 
 ## Deferred (not in first release)
 
-OpenID Connect, share links (Dela), workflows and tasks, Edit in Office, more languages.
+OpenID Connect, share links (Dela), workflows and tasks, Edit in Office, more languages,
+bulk property update (selection bar), create with type.
 
 Todo:
 

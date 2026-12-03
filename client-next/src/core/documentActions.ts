@@ -1,11 +1,13 @@
 import type { ComponentType } from 'react';
 import { custom } from '../custom';
-import { DeleteDialog, NewFolderDialog, RenameDialog, type ActionDialogProps } from './actions/dialogs';
+import { DeleteDialog, NewFolderDialog, type ActionDialogProps } from './actions/dialogs';
 import { CopyDialog, MoveDialog } from './actions/DestinationDialog';
 import { DownloadDialog } from './actions/DownloadDialog';
 import { can, type Operation } from './actions/permissions';
 import { isSiteLibrary } from './api/location';
 import { NewVersionDialog } from './versions/NewVersionDialog';
+import { AspectsDialog } from './forms/AspectsDialog';
+import { getFormsConfig } from './forms/formsConfig';
 import { CancelCheckOutDialog, CheckInDialog, CheckOutDialog, UnlockAction } from './checkout/CheckoutDialogs';
 import { mayCancelCheckOut, mayCheckIn, mayCheckOut, mayUnlock } from './checkout/checkoutRules';
 import { contentUrl } from './api/content';
@@ -52,7 +54,8 @@ export const coreDocumentActions: DocumentAction[] = [
   { id: 'downloadZip', label: 'actionDownloadZip', placements: ['row', 'panel'], isAvailable: (n) => n.isFolder && !isSiteLibrary(n), dialog: DownloadDialog },
   // One checked document downloads directly, anything else as a zip.
   { id: 'downloadSelection', label: 'actionDownload', placements: ['selection'], isAvailable: always, dialog: DownloadDialog },
-  { id: 'rename', label: 'actionRename', placements: ['row', 'panel'], requires: 'update', isAvailable: always, dialog: RenameDialog },
+  // Offered when the forms config lists aspects users may add (`aspects.addable`).
+  { id: 'manageAspects', label: 'actionManageAspects', placements: ['row', 'panel'], requires: 'update', isAvailable: () => getFormsConfig().aspects.addable.length > 0, dialog: AspectsDialog },
   { id: 'newVersion', label: 'actionNewVersion', placements: ['row', 'panel', 'versions'], requires: 'update', isAvailable: isFile, dialog: NewVersionDialog },
   // Check out, check in and the rest: see README "Check out, locks and working copies".
   { id: 'checkOut', label: 'actionCheckOut', placements: ['row', 'panel'], isAvailable: mayCheckOut, dialog: CheckOutDialog },

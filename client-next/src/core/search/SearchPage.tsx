@@ -12,6 +12,7 @@ import { useSearch, useSearchTypeCounts } from '../hooks/queries';
 import { useRevealSelected } from '../hooks/useRevealSelected';
 import { useLanguage, useT } from '../i18n';
 import type { Messages } from '../i18n/en';
+import { plainText } from '../markdown/plainText';
 import { PageHeading, useDocumentTitle } from '../pages/PageHeading';
 import { useChangeSearch } from '../routerLocation';
 import { StateMessage } from '../pages/StateMessage';
@@ -116,7 +117,9 @@ function HitRow({ hit }: { hit: SearchHit }) {
   const h = hit.highlights;
   // The name's own highlight is used only when it is the name, so a snippet never stands in for it.
   const name = h.name?.find((s) => stripMarks(s) === hit.name);
-  const snippet = h.content?.[0] ?? h.description?.[0] ?? h.title?.[0];
+  // A description is markdown: its snippet without the markup (the match marks are kept).
+  const description = h.description?.[0];
+  const snippet = h.content?.[0] ?? (description !== undefined ? plainText(description) : undefined) ?? h.title?.[0];
   const matched = (Object.keys(MATCH_LABEL) as HighlightField[]).filter((f) => h[f]).map((f) => t(MATCH_LABEL[f]));
   return (
     <>

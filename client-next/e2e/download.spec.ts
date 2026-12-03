@@ -57,7 +57,7 @@ test.describe('download', () => {
     await login(page, s);
     const trigger = page.getByRole('button', { name: 'More actions for Alpha', exact: true });
     await trigger.click();
-    await expect(page.getByRole('menuitem')).toHaveText(['Download as zip', 'Rename', 'Copy to…', 'Move to…', 'Delete']);
+    await expect(page.getByRole('menuitem')).toHaveText(['Download as zip', 'Copy to…', 'Move to…', 'Delete']);
     await page.getByRole('menuitem', { name: 'Download as zip' }).click();
     await expect(dialog(page).getByRole('heading', { level: 2 })).toHaveText('Download “Alpha” as zip');
     await expect(dialog(page)).toContainText(/\d+ of 61 files added/);

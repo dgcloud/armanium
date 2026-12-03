@@ -1,10 +1,13 @@
 import { useEffect } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
+import { isSiteLibrary } from '../api/location';
 import { useAuth } from '../auth/AuthContext';
 import { FolderContents } from '../browse/FolderContents';
 import { useBrowseLocation } from '../hooks/useBrowseLocation';
 import { useT } from '../i18n';
 import { Breadcrumb } from '../nav/Breadcrumb';
+import { PageDescription } from '../markdown/Description';
+import { EditSiteButton, useMayEditSite } from '../sites/SiteInfo';
 import { setLastSite } from '../storage';
 import { PageHeading, useDocumentTitle } from './PageHeading';
 import { LoadFailed } from './StateMessage';
@@ -13,10 +16,14 @@ export function BrowsePage() {
   const t = useT();
   const { user } = useAuth();
   const { folderId } = useParams();
-  const { node, isPending, error, siteId, crumbs } = useBrowseLocation(folderId);
+  const { node, isPending, error, siteId, site, crumbs } = useBrowseLocation(folderId);
   // The documentLibrary is shown under the site's title, not its technical name.
   const name = crumbs[crumbs.length - 1]?.name ?? node?.name ?? '';
   useDocumentTitle(!isPending && node?.isFolder ? name : null);
+  const library = !!node && isSiteLibrary(node);
+  const mayEditSite = useMayEditSite(library ? site : null);
+  // A site's library shows the site's description; the folder's own title and description belong to the library node.
+  const description = library ? site?.description : node?.description;
 
   useEffect(() => {
     if (user && siteId) setLastSite(user.id, siteId);
@@ -29,7 +36,11 @@ export function BrowsePage() {
   return (
     <>
       <Breadcrumb crumbs={crumbs} />
-      <PageHeading>{name}</PageHeading>
+      <div className="page-heading">
+        <PageHeading>{!library && node.title && node.title !== name ? `${name} (${node.title})` : name}</PageHeading>
+        {mayEditSite && site && <EditSiteButton site={site} />}
+      </div>
+      {description && <PageDescription key={node.id} text={description} />}
       <FolderContents folderId={node.id} />
     </>
   );

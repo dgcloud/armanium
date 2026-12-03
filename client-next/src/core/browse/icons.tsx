@@ -26,3 +26,4 @@ export const PinIcon = ({ filled }: { filled: boolean }) => (
 export const PlusIcon = () => <Icon size={15}><path d="M12 5v14M5 12h14" /></Icon>;
 export const ChevronDownIcon = () => <Icon size={12}><path d="M6 9l6 6 6-6" /></Icon>;
 export const UploadIcon = () => <Icon size={15}><path d="M12 16V4M7 9l5-5 5 5M4 20h16" /></Icon>;
+export const PenIcon = () => <Icon><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></Icon>;
