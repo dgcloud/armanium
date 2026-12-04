@@ -437,6 +437,32 @@ test.describe('a node changed meanwhile', () => {
     await expect(editButton(page)).toHaveCount(0);
   });
 
+  test('the form model failing to load drops the typed values: the item selected again shows no form', async ({ page }) => {
+    const s = await open(page, '/browse/beta?sel=ldoc');
+    await startEditing(page);
+    await field(page, 'Short code').fill('typed');
+    // Another user locks it (cm:lockable joins the aspects) and its definition cannot be read.
+    Object.assign(node(s, 'ldoc'), { locked: true, lockOwner: 'carl' });
+    const lockable = /\/aspects\/cm(%3A|:)lockable/;
+    await page.route(lockable, (route) => route.fulfill({ status: 500, json: { error: { statusCode: 500 } } }));
+    await save(page).click();
+    await expect(tabPanel(page).getByText('The property definitions could not be loaded. Try again later.')).toBeVisible();
+    await expect(form(page)).toHaveCount(0);
+    await page.unroute(lockable);
+    // Away and back (the model is read again): no form, no typed value, no question.
+    for (const to of ['/browse/beta', '/browse/beta?sel=ldoc']) {
+      await page.evaluate((url) => {
+        history.pushState(history.state, '', url);
+        dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
+      }, to);
+    }
+    // The facts, then the model's groups (shown or as a form).
+    await expect(tabPanel(page).locator('.prop-group').nth(1)).toBeVisible();
+    await expect(form(page)).toHaveCount(0);
+    await expect(tabPanel(page)).not.toContainText('typed');
+    await expect(dialog(page)).toHaveCount(0);
+  });
+
   test('a lost answer that adds an aspect (cm:titled) keeps the form, the values and the message', async ({ page }) => {
     const bare = nodes().map((n) => (n.id === 'ldoc' ? { ...n, title: undefined, description: undefined, ml: {} } : n));
     const s = await open(page, '/browse/beta?sel=ldoc', { extraNodes: bare, propertyAnswers: [{ status: 504, applied: true }] });

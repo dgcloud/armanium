@@ -270,3 +270,27 @@ test('browser Back and Forward between folders and a document focus the h1', asy
   await expect(h1).toHaveText('report.pdf');
   await expect(h1).toBeFocused();
 });
+
+test('deleting a favourite on a page not loaded yet: the count drops without a request; unknown ones load again', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', (r) => r.url().includes('/people/-me-/favorites') && r.method() === 'GET' && requests.push(new URL(r.url()).search));
+  await login(page, { expired: false, favourites: Array.from({ length: 30 }, (_, i) => `many-${i}`) }, '/browse/alpha-deep?sel=many-27');
+  const nav = page.getByRole('navigation', { name: 'Browse' });
+  const toggle = nav.getByRole('button', { name: /Favourites/ });
+  await expect(toggle).toContainText('30');
+  const panel = page.getByRole('complementary');
+  // The document's own isFavorite says it is one; it is not in the first page of 25.
+  await expect(panel.getByRole('button', { name: 'Remove from favourites' })).toBeVisible();
+  const before = requests.length;
+  await panel.getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(toggle).toContainText('29');
+  await page.waitForTimeout(500);
+  expect(requests.length).toBe(before);
+
+  // From a list row it is not known whether it was one: the favourites load again.
+  await page.getByRole('row', { name: /doc-28\.txt/ }).getByRole('button', { name: 'More actions for doc-28.txt' }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(toggle).toContainText('28');
+});

@@ -7,13 +7,18 @@ import { can } from '../actions/permissions';
 import { useAuth } from '../auth/AuthContext';
 import { useNodeLocation } from '../hooks/useBrowseLocation';
 import { DropZone, UploadButton, type UploadTarget } from '../upload/UploadControls';
+import { UploadFab } from '../upload/UploadSheet';
+import { useIsMobile } from '../hooks/useIsMobile';
+import { useOpenForDraft } from '../forms/PropertiesTab';
+import { closeAsking, Sheet } from '../shell/Sheet';
+import { BrowseDetails } from './DetailsPanel';
 import { flatItems, useChildren, useNode } from '../hooks/queries';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useT } from '../i18n';
 import type { Messages } from '../i18n/en';
 import { DescriptionTooltip } from './DescriptionTooltip';
 import { DocumentGrid } from './DocumentGrid';
-import { CheckBox, DocumentTable } from './DocumentTable';
+import { CheckBox, DocumentTable, InfoButton } from './DocumentTable';
 import { ChevronDownIcon, FolderIcon, GridIcon, ListIcon, PlusIcon } from './icons';
 import { ShowMore } from './ShowMore';
 import { useRevealSelected } from '../hooks/useRevealSelected';
@@ -53,6 +58,11 @@ export function FolderContents({ folderId }: { folderId: string }) {
   const userId = useAuth().user?.id ?? null;
   const folderName = useNodeLocation(folder).crumbs.at(-1)?.name ?? folder?.name ?? '';
   const target: UploadTarget | null = folder ? { id: folder.id, name: folderName, allowed: can(folder, 'create', userId) } : null;
+  // On a phone the details of an item (`?sel=`, else this folder) open in a sheet instead of the side panel.
+  const mobile = useIsMobile();
+  // Open for one folder, as the checked items are.
+  const [infoIn, setInfoIn] = useState<string | null>(null);
+  const infoOpen = infoIn === folderId;
 
   // Checked ids belong to one folder: opening another starts with none.
   const [checkedIn, setCheckedIn] = useState<{ folderId: string; ids: Set<string> }>({ folderId, ids: NONE });
@@ -69,6 +79,13 @@ export function FolderContents({ folderId }: { folderId: string }) {
       },
       { replace: true },
     );
+
+  const openInfo = (id: string | null) => {
+    select(id);
+    setInfoIn(folderId);
+  };
+  const closeInfo = () => closeAsking(() => setInfoIn(null));
+  useOpenForDraft(mobile, [selectedId, folderId], (open) => setInfoIn(open ? folderId : null));
 
   const folderItems = flatItems(folders.data);
   const docs = flatItems(files.data);
@@ -109,7 +126,7 @@ export function FolderContents({ folderId }: { folderId: string }) {
               <ChevronDownIcon />
             </ActionMenu>
           )}
-          {target?.allowed && <UploadButton target={target} />}
+          {target?.allowed && !mobile && <UploadButton target={target} />}
           <span className="toolbar-gap" />
           <label className="sort-field">
             {t('sortBy')}
@@ -127,6 +144,7 @@ export function FolderContents({ folderId }: { folderId: string }) {
               <GridIcon />
             </ToggleButton>
           </div>
+          {mobile && folder && <InfoButton node={{ ...folder, name: folderName }} onInfo={() => openInfo(null)} />}
           </div>
         )}
 
@@ -168,7 +186,7 @@ export function FolderContents({ folderId }: { folderId: string }) {
                           </span>
                         </Link>
                       </DescriptionTooltip>
-                      <RowActions node={f} />
+                      {mobile ? <InfoButton node={f} onInfo={openInfo} /> : <RowActions node={f} />}
                     </li>
                   ))}
                 </ul>
@@ -187,6 +205,7 @@ export function FolderContents({ folderId }: { folderId: string }) {
                   checked={checkedDocs}
                   onCheck={(ids) => setChecked(new Set([...folderItems.filter((f) => checkedIds.has(f.id)).map((f) => f.id), ...ids]))}
                   onOpen={(id) => navigate(`/document/${id}`)}
+                  onInfo={mobile ? openInfo : undefined}
                 />
                 {more(files)}
               </section>
@@ -202,6 +221,12 @@ export function FolderContents({ folderId }: { folderId: string }) {
           />
         )}
         <p className="visually-hidden" role="status">{checkedNodes.length > 0 ? t('selectedCount', { count: String(checkedNodes.length) }) : ''}</p>
+        {mobile && folder && target?.allowed && <UploadFab target={target} folder={folder} />}
+        {mobile && (
+          <Sheet side="bottom" isOpen={infoOpen} onClose={closeInfo} title={t('panelDetails')}>
+            <BrowseDetails folderId={folderId} />
+          </Sheet>
+        )}
       </div>
     </DropZone>
   );

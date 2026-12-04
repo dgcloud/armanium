@@ -34,42 +34,49 @@ function FoldersSection({ siteId, currentId, ancestorIds }: { siteId: string | n
   );
 }
 
-function FavouritesSection() {
+/** The user's favourites, a page at a time: in the navigation panel and on the Favourites page. */
+export function FavouritesList() {
   const t = useT();
   const favourites = useFavourites();
   const items = favourites.data?.pages.flatMap((p) => p.items) ?? [];
-  return (
-    <NavSection id="favourites" title={t('navFavourites')} count={favourites.data?.pages[0]?.totalItems} defaultOpen={false}>
-      {favourites.isError ? (
-        <Failed>{t('loadError')}</Failed>
-      ) : !favourites.data ? (
-        <Status>{t('loading')}</Status>
-      ) : items.length === 0 ? (
-        <p className="muted nav-status">{t('navNoFavourites')}</p>
-      ) : (
-        <>
-          <ul className="nav-list">
-            {items.map((f) => (
-              <li key={f.id}>
-                <Link to={`${f.isFolder ? '/browse' : '/document'}/${f.id}`} className="nav-favourite">
-                  {/* Not decoration: it tells folders from documents (the name says "Folder" too). */}
-                  {f.isFolder && <span className="nav-favourite-icon" role="img" aria-label={t('folder')}><FolderIcon /></span>}
-                  <span className="nav-favourite-name">{f.name}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {(favourites.hasNextPage || favourites.data.pages.length > 1) && (
-            <ShowMore
-              shown={items.length}
-              total={favourites.data.pages[0]?.totalItems ?? items.length}
-              hasMore={favourites.hasNextPage}
-              loading={favourites.isFetchingNextPage}
-              onMore={() => void favourites.fetchNextPage()}
-            />
-          )}
-        </>
+  return favourites.isError ? (
+    <Failed>{t('loadError')}</Failed>
+  ) : !favourites.data ? (
+    <Status>{t('loading')}</Status>
+  ) : items.length === 0 ? (
+    <p className="muted nav-status">{t('navNoFavourites')}</p>
+  ) : (
+    <>
+      <ul className="nav-list">
+        {items.map((f) => (
+          <li key={f.id}>
+            <Link to={`${f.isFolder ? '/browse' : '/document'}/${f.id}`} className="nav-favourite">
+              {/* Not decoration: it tells folders from documents (the name says "Folder" too). */}
+              {f.isFolder && <span className="nav-favourite-icon" role="img" aria-label={t('folder')}><FolderIcon /></span>}
+              <span className="nav-favourite-name">{f.name}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {(favourites.hasNextPage || favourites.data.pages.length > 1) && (
+        <ShowMore
+          shown={items.length}
+          total={favourites.data.pages[0]?.totalItems ?? items.length}
+          hasMore={favourites.hasNextPage}
+          loading={favourites.isFetchingNextPage}
+          onMore={() => void favourites.fetchNextPage()}
+        />
       )}
+    </>
+  );
+}
+
+function FavouritesSection() {
+  const t = useT();
+  const total = useFavourites().data?.pages[0]?.totalItems;
+  return (
+    <NavSection id="favourites" title={t('navFavourites')} count={total} defaultOpen={false}>
+      <FavouritesList />
     </NavSection>
   );
 }
@@ -92,7 +99,7 @@ function FilterSection({ siteId }: { siteId: string }) {
   };
   return (
     <NavSection id="filter" title={t('navFilter')}>
-      <div className="nav-filter">
+      <div className="nav-filter-section">
         <Form role="search" aria-label={t('filterSiteSearch')} className="nav-filter-search" onSubmit={submit}>
           <TextField aria-label={t('filterSiteSearch')} value={text} onChange={setText}>
             <Input type="search" maxLength={MAX_TEXT} placeholder={`${t('filterSiteSearch')}…`} />

@@ -1,15 +1,21 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, GridList, GridListItem, ToggleButton, ToggleButtonGroup } from 'react-aria-components';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { effectiveSort, searchQuery, stripMarks, textQuery, type HighlightField, type SearchHit, type SearchParams, type SearchSort, type SearchType } from '../api/search';
 import type { SearchFacetConfig } from '../config/config';
-import { selectedOf } from '../browse/DocumentTable';
+import { InfoButton, selectedOf } from '../browse/DocumentTable';
 import { FileChip, NodeBadges } from '../browse/FileChip';
-import { FolderIcon } from '../browse/icons';
+import { FilterIcon, FolderIcon } from '../browse/icons';
 import { ShowMore } from '../browse/ShowMore';
 import { formatDateTime, formatDay, formatNumber, formatSize } from '../format';
 import { useSearch, useSearchTypeCounts } from '../hooks/queries';
 import { useRevealSelected } from '../hooks/useRevealSelected';
+import { useIsMobile } from '../hooks/useIsMobile';
+import { useOpenForDraft } from '../forms/PropertiesTab';
+import { HeaderSearch } from '../shell/Header';
+import { closeAsking, Sheet } from '../shell/Sheet';
+import { SearchDetails } from './SearchDetails';
+import { SearchFacets } from './SearchFacets';
 import { useLanguage, useT } from '../i18n';
 import type { Messages } from '../i18n/en';
 import { plainText } from '../markdown/plainText';
@@ -150,6 +156,45 @@ function HitRow({ hit }: { hit: SearchHit }) {
   );
 }
 
+/** Mobile: the Refine panel's facets in a sheet, from a button that counts the filters in use. */
+function FilterSheet({ params, total, update }: { params: SearchParams; total: number | null; update: (edit: SearchEdit) => void }) {
+  const t = useT();
+  const { language } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const count = Number(params.mine) + Number(params.locked) + Number(params.modified !== null) + Object.values(params.filters).flat().length;
+  return (
+    <>
+      <Button className="btn filter-btn" onPress={() => setOpen(true)}>
+        <FilterIcon />
+        {t('navFilter')}
+        {count > 0 && (
+          <>
+            <span className="filter-count" aria-hidden="true">{formatNumber(count, language)}</span>
+            <span className="visually-hidden">{t('filterCount', { count: formatNumber(count, language) })}</span>
+          </>
+        )}
+      </Button>
+      <Sheet
+        side="bottom"
+        isOpen={open}
+        onClose={() => setOpen(false)}
+        title={t('navFilter')}
+        footer={
+          <>
+            {hasFilters(params) && <Button className="btn" onPress={() => update(withoutFilters)}>{t('clearFilters')}</Button>}
+            <Button className="btn btn-primary" onPress={() => setOpen(false)}>
+              {t('showResults')}
+              {total !== null && ` (${formatNumber(total, language)})`}
+            </Button>
+          </>
+        }
+      >
+        <SearchFacets />
+      </Sheet>
+    </>
+  );
+}
+
 /** Leaves the search for where it started (see `closeSearchTarget`); first in the page's tab order. */
 function CloseSearch({ siteId }: { siteId: string | null }) {
   const t = useT();
@@ -173,7 +218,22 @@ export function SearchPage() {
   const change = useChangeSearch();
   const { state } = useLocation();
   const { params, facets, selectedId, update } = useSearchState();
-  const close = <CloseSearch siteId={params.siteId} />;
+  // On a phone the header's field is in the drawer: the page has its own, and the panels open in sheets.
+  const mobile = useIsMobile();
+  const [infoOpen, setInfoOpen] = useState(false);
+  useOpenForDraft(mobile, [selectedId], setInfoOpen);
+  const close = (
+    <>
+      <CloseSearch siteId={params.siteId} />
+      {mobile && <HeaderSearch siteId={null} chips />}
+    </>
+  );
+  // In every state of the page: unsaved properties carried over from the side panel need it (useOpenForDraft).
+  const details = mobile && (
+    <Sheet side="bottom" isOpen={infoOpen} onClose={() => closeAsking(() => setInfoOpen(false))} title={t('panelDetails')}>
+      <SearchDetails />
+    </Sheet>
+  );
   const results = useSearch(params);
   const typeCounts = useSearchTypeCounts(params);
   const siteTitle = useSiteTitle(params.siteId);
@@ -202,6 +262,7 @@ export function SearchPage() {
       <div className="search-page">
         {close}
         <StateMessage title={t('searchTitle')} text={t('searchStartText')} />
+        {details}
       </div>
     );
   }
@@ -210,6 +271,7 @@ export function SearchPage() {
       <div className="search-page">
         {close}
         <StateMessage role="alert" title={t('searchErrorTitle')} text={t('searchErrorText')} />
+        {details}
       </div>
     );
   }
@@ -246,6 +308,7 @@ export function SearchPage() {
           <PageHeading>{heading}</PageHeading>{' '}
           <span className="muted">{params.siteId ? t('searchInSite', { site: siteTitle }) : t('searchInAllSites')}</span>
         </div>
+        {mobile && <FilterSheet params={params} total={loading ? null : total} update={update} />}
         <ActiveFilters params={params} facets={facets} buckets={first?.facets ?? {}} update={update} focusAfter={focusAfter} />
         <div className="search-bar">
           <ToggleButtonGroup
@@ -299,12 +362,13 @@ export function SearchPage() {
               if (hit) navigate(openPath(hit));
             }}
             items={hits}
-            // Rows are cached per item object; the language changes their text without changing the items.
-            dependencies={[language]}
+            // Rows are cached per item object; the language changes their text, the layout their Details button.
+            dependencies={[language, mobile]}
           >
             {(hit) => (
               <GridListItem id={hit.id} textValue={hit.name} className="hit">
                 <HitRow hit={hit} />
+                {mobile && <InfoButton node={hit} onInfo={(id) => (select(id), setInfoOpen(true))} />}
               </GridListItem>
             )}
           </GridList>
@@ -318,6 +382,7 @@ export function SearchPage() {
           />
         </>
       )}
+      {details}
     </div>
   );
 }

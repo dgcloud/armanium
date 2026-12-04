@@ -77,7 +77,10 @@ the history as they were; Back/Forward pressed while the question is open are on
 for one language version must not be saved into another) and Log out ask first; reloading or closing the tab gets
 the browser's own question. Switching to the Versions or Comments tab asks nothing: the form stays (hidden) with
 its values and its guard. Nothing stays patched once the form is closed; one inert `popstate` listener is added
-at start, because it must run before React Router's.
+at start, because it must run before React Router's. A session that ends (a 401) takes unsaved values with it,
+unasked: the next sign-in, maybe another user's, starts at `/` with no form open. Crossing the mobile breakpoint
+carries them to the form in the new layout (the details sheet or panel opens for it, on the Properties tab); nothing else carries them over. While a save runs it carries nothing: the new layout shows
+the item read-only and the save's outcome comes as a notice (a save that fails with the form still open keeps them).
 
 ### The file
 
@@ -625,6 +628,47 @@ content shows. Checked on ACS 26.1:
   and thumbnail URLs carry the `v=<modifiedAt>` parameter (ignored by the server). Right after the upload its status
   can be NOT_CREATED for a moment, so the preview checks it again; a rendition that still fails to load is tried
   again up to four times, through the same status polling, before the preview says it could not be loaded.
+
+## Mobile layout
+
+One breakpoint: below 768 CSS px wide the mobile layout applies (`useIsMobile` in `src/core/hooks/useIsMobile.ts`
+and the `@media (max-width: 767.98px)` block at the end of `app.css` use the same query); from 768px up nothing
+changes. What moves where:
+
+- **Header**: a hamburger button (Menu), the current place as title (the site's title, else the app name) and the
+  message centre. The search field, the language switch and Log out move into the drawer.
+- **Drawer** (hamburger): the search field, the navigation panel (sites with pin, filter and more; folder tree;
+  favourites; site filter), the language switch and Log out, in a modal from the left. It closes on Escape, the
+  close button, a tap on the scrim and any navigation.
+- **Bottom navigation**: Browse (back to the folder browsed last), Search (the search page) and Favourites (the
+  `/favourites` page: the navigation panel's paged favourites list; it also works on a desktop, unlinked there).
+  Recent and Share are not included.
+- **Browse**: no side panels. The breadcrumb shows the parent and the current folder; documents are a compact list
+  (type, name, modified · size) or a two-column grid. A tap opens a document or folder; each row and card has a
+  details button (and the toolbar one for the folder itself) in place of the ⋯ menu, which opens the details panel's
+  content (actions, Properties with editing, Permissions, Versions, Comments) in a bottom sheet. Closing the sheet
+  with unsaved properties asks first, as hiding the panel does.
+- **Upload**: where the user may create in the folder, a floating Upload button opens a sheet naming the folder:
+  Take photo (camera), Photos and videos, Choose file, New folder. Files go through the upload queue; its panel and
+  the notices stay above the button.
+- **Document page**: the preview takes the full width and the height between the document's name and its bar, on a
+  dark backdrop; a PDF keeps its pager and zoom in one row, an image fits the width, and "Preparing preview" and
+  "No preview available" (with Download) show as on a desktop. Back (to the folder, the document selected) replaces
+  the breadcrumb; the name is cut off with an ellipsis (the heading holds all of it). The bottom navigation gives way
+  to the document's bar, which leaves the preview the most room: Download, Favourite (a toggle), Details (the right
+  panel's content in a bottom sheet: actions, Properties with editing, Permissions, Versions, Comments; the open tab
+  is kept as on a desktop) and More: every other action the panel offers this user for the document, plus Edit
+  properties (opens the sheet in the form) and Show in folder. A document that cannot be shown keeps the bottom
+  navigation.
+- **Search page**: its own search field at the top (the header's is in the drawer), with the scope as chips (All
+  sites, and the site searched, as the desktop scope list offers; a tap searches). Hits are cards (file type, name
+  with the match highlighted, snippet, site and path, modified); a tap opens the hit, Show more loads the next 25.
+  Filter opens the facets and quick filters in a bottom sheet; the button counts the filters in use, the sheet has
+  Clear all filters and Show results. Each hit's details button opens its details (the right panel) in a sheet.
+- Sheets with a properties form ask before unsaved changes are dropped (closing, Escape, the scrim); the page behind
+  a sheet (Back, the drawer, the bars) cannot be reached while it is open.
+- Controls are at least 44 x 44 px; the bars and sheets leave room for the safe-area insets. Sheets slide in only
+  without `prefers-reduced-motion`. There are no swipe gestures.
 
 ## Core and custom
 

@@ -17,7 +17,7 @@ import { VersionList } from '../versions/VersionList';
 import { CommentList, CommentsTabLabel } from '../comments/Comments';
 import { isSiteLibrary } from '../api/location';
 import { CheckoutLink } from '../checkout/CheckoutLink';
-import { PropertiesTab } from '../forms/PropertiesTab';
+import { PropertiesTab, requestPropertiesEdit } from '../forms/PropertiesTab';
 import { Markdown } from '../markdown/Markdown';
 import { PermissionsTab } from '../permissions/PermissionsTab';
 
@@ -30,7 +30,8 @@ export function Row({ label, children }: { label: string; children: ReactNode })
   );
 }
 
-function FavouriteToggle({ node }: { node: AppNode }) {
+/** `text`: a visible label (it is then the name; pressed tells the state), else an icon button. */
+export function FavouriteToggle({ node, text, className = 'icon-btn fav-btn' }: { node: AppNode; text?: string; className?: string }) {
   const t = useT();
   const add = useAddFavourite();
   const remove = useRemoveFavourite();
@@ -43,12 +44,13 @@ function FavouriteToggle({ node }: { node: AppNode }) {
   return (
     <>
       <ToggleButton
-        className="icon-btn fav-btn"
-        aria-label={t(isFavourite ? 'favouriteRemove' : 'favouriteAdd')}
+        className={className}
+        aria-label={text ? undefined : t(isFavourite ? 'favouriteRemove' : 'favouriteAdd')}
         isSelected={isFavourite}
         onChange={toggle}
       >
         <StarIcon filled={isFavourite} />
+        {text}
       </ToggleButton>
       {(add.isError || remove.isError) && <p className="state-error fav-error" role="alert">{t('favouriteError')}</p>}
     </>
@@ -58,6 +60,12 @@ function FavouriteToggle({ node }: { node: AppNode }) {
 // The open tab and its node, kept when the panel is mounted again: a language switch drops all data, so the
 // panel shows "Loading…" for a moment and would come back on its first tab.
 let openTab: { nodeId: string; tab: Key } | null = null;
+
+/** The details shown next for `nodeId` open on the Properties tab, in its form. */
+export function requestEditDetails(nodeId: string) {
+  openTab = { nodeId, tab: 'details' };
+  requestPropertiesEdit(nodeId);
+}
 
 /** Props for `Tabs`: the tab open before for this node, else the first. */
 function useOpenTab(nodeId: string) {

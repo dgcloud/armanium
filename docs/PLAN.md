@@ -58,7 +58,7 @@ axe-core check (Playwright, mocked backend) of the views it touched.
 | M3 | Write operations | Upload (drop zone, multi-file queue), new folder, rename, copy/move/delete, selection bar, zip download, versions (new major/minor version, revert, download), comments, locked indication, check-out (lock only, or a working copy with check-in and cancel), working-copy badge and links |
 | M4 | Configurable forms | Model fetch + cache (types, aspects, parent types), forms config file (`forms.config.json`, sample with every key), Properties tab with groups and auto groups, widgets per data type, validation (model constraints and config checks), edit properties, multilingual (mltext) fields, manage aspects (add/remove from a configured list), markdown descriptions (page heading, list tooltips), edit site name and description |
 | M5 | Permissions | Permissions tab on folders and documents for every reader: inheritance, local and inherited entries with user/group names (site groups and Everyone named without a request), roles en/sv, Denied marked; with `updatePermissions`: change role, remove, inheritance toggle (off asks first), add user or group (people query, group search without site groups, Everyone and the current site's groups offered); each change re-reads and writes at once |
-| M6 | Mobile | Layouts below 768px per `design/README.md`: bottom nav, drawer, sheets, FAB upload, mobile document and search |
+| M6 | Mobile | Done. Layouts below 768px per `design/README.md` (see `client-next/README.md`, Mobile layout): shell (header, drawer, bottom nav Browse/Search/Favourites), browse (compact list, two-column grid, details sheet, selection), upload FAB and sheet, Favourites page; document page (full-width preview on a dark backdrop, Back, a bar with Download, Favourite, Details and More in place of the bottom nav, details sheet); search page (own field with scope chips, hit cards, Filter sheet, details sheet). Recent and Share are not included |
 | M7 | Hardening | Full WCAG 2.1 AA pass (keyboard, screen reader, contrast), customer-fork guide, config reference |
 
 Order rationale: read-only first, forms after write
@@ -76,7 +76,10 @@ are stable.
 
 - M3: dialogs for Skapa, Flytta/Kopiera till, multi-file upload queue.
 - ~~M5: permissions editor~~ closed in M5: the editor follows the drawn read tab (see `client-next/README.md`, Permissions).
-- M6: Favoriter and Senaste views; desktop pages are not responsive in the mockups.
+- ~~M6: Favoriter and Senaste views; desktop pages are not responsive in the mockups~~ closed in M6: Favourites is
+  a page with the navigation panel's paged list; desktop pages keep their layout from 768px up. Senaste (Recent) is
+  not included: the client has no such list. Dela (Share) in the bottom navigation and the document action bar waits
+  for share links (Deferred). No swipe gestures; the mobile Versions tab offers what the desktop one does.
 
 ## Deferred (not in first release)
 

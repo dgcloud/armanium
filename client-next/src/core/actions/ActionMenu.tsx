@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Button, Menu, MenuItem, MenuTrigger, Popover } from 'react-aria-components';
 import type { AppNode } from '../api/nodes';
 import { useAuth } from '../auth/AuthContext';
-import { actionLabel, getDocumentActions, type ActionPlacement } from '../documentActions';
+import { actionLabel, getDocumentActions, type ActionPlacement, type DocumentAction } from '../documentActions';
 import { useLinkedNode, useMayFile } from '../hooks/queries';
 import { useT } from '../i18n';
 import { useRunAction } from './ActionHost';
@@ -26,20 +26,23 @@ const isExternal = (href: string) => !href.startsWith('/');
  * A menu button with the actions at `placement`; nothing at all when none is offered, so no
  * control is shown that could only fail.
  */
-export function ActionMenu({ node, placement, label, className, children }: {
+export function ActionMenu({ node, placement, label, className, children, adjust = (offered) => offered }: {
   node: AppNode;
   placement: ActionPlacement;
   /** Accessible name of the button, when its content is only an icon. */
   label?: string;
   className: string;
   children: ReactNode;
+  /** The offered actions as the menu lists them (e.g. without those beside it, with page-specific ones). */
+  adjust?: (offered: DocumentAction[]) => DocumentAction[];
 }) {
   const t = useT();
   const run = useRunAction();
   const trigger = useRef<HTMLButtonElement>(null);
   // A list has a menu per row: the other half of a check-out is read once the menu opens.
   const [open, setOpen] = useState(false);
-  const actions = useActions(node, placement, open);
+  const offered = useActions(node, placement, open);
+  const actions = adjust(offered);
   if (actions.length === 0) return null;
   return (
     <MenuTrigger onOpenChange={setOpen}>
@@ -63,7 +66,7 @@ export function ActionMenu({ node, placement, label, className, children }: {
               {actionLabel(a, t, node)}
             </MenuItem>
           ))}
-          {actions.loading && <MenuItem id="loading" className="menu-item muted" isDisabled>{t('loading')}</MenuItem>}
+          {offered.loading && <MenuItem id="loading" className="menu-item muted" isDisabled>{t('loading')}</MenuItem>}
         </Menu>
       </Popover>
     </MenuTrigger>

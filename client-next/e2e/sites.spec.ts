@@ -519,3 +519,21 @@ for (const language of ['en', 'sv'] as const) {
     });
   });
 }
+
+test('the site filter has its own size: a row with the clear button, not the Filter section\'s column', async ({ page }) => {
+  await login(page, state(), '/browse/lib-s01');
+  const input = filter(page);
+  await input.fill('Site 1');
+  const field = await input.boundingBox();
+  const region = await nav(page).getByRole('region', { name: 'Sites', exact: true }).boundingBox();
+  expect(field!.height).toBe(32);
+  // The width of the section, less the clear button's room inside the field.
+  expect(field!.width).toBeGreaterThan(region!.width - 20);
+  const clear = await nav(page).getByRole('button', { name: 'Clear filter' }).boundingBox();
+  expect(clear!.y).toBeGreaterThan(field!.y);
+  expect(clear!.y + clear!.height).toBeLessThan(field!.y + field!.height);
+  expect(clear!.x + clear!.width).toBeLessThanOrEqual(field!.x + field!.width);
+  // The Filter section keeps its search field and button in one row above the quick filters.
+  const search = nav(page).getByRole('search', { name: 'Search in the site' });
+  await expect(search.getByRole('searchbox')).toHaveCSS('height', '32px');
+});

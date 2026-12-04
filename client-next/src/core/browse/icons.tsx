@@ -31,3 +31,12 @@ export const UserIcon = () => <Icon><circle cx="12" cy="8" r="4" /><path d="M4 2
 export const GroupIcon = () => (
   <Icon><circle cx="9" cy="8" r="3.5" /><path d="M2 20a7 7 0 0 1 14 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 13.5a7 7 0 0 1 4 6.5" /></Icon>
 );
+export const MenuIcon = () => <Icon size={20}><path d="M4 6h16M4 12h16M4 18h16" /></Icon>;
+export const SearchIcon = () => <Icon size={20}><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></Icon>;
+export const InfoIcon = () => <Icon size={18}><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></Icon>;
+export const CameraIcon = () => <Icon size={20}><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></Icon>;
+export const ImageIcon = () => <Icon size={20}><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-9 9" /></Icon>;
+export const FileIcon = () => <Icon size={20}><path d="M14 3H6v18h12V7z" /><path d="M14 3v4h4" /></Icon>;
+export const DownloadIcon = () => <Icon size={20}><path d="M12 4v12M7 11l5 5 5-5M4 20h16" /></Icon>;
+export const BackIcon = () => <Icon size={22}><path d="M15 6l-6 6 6 6" /></Icon>;
+export const FilterIcon = () => <Icon size={16}><path d="M4 6h16M7 12h10M10 18h4" /></Icon>;

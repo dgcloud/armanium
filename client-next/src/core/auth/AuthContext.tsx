@@ -17,6 +17,8 @@ import {
   type SessionUser,
 } from '../api/auth';
 import { httpStatus, onUnauthorized } from '../api/client';
+import { dropDraft } from '../forms/draft';
+import { setLeaveGuard } from '../forms/leaveGuard';
 
 interface AuthState {
   /** 'restore-failed': the stored session could not be checked (not rejected); it is kept for a retry. */
@@ -29,6 +31,15 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null);
 
+/**
+ * A session ends or another user signs in: nothing of an unsaved form is asked about or kept (on a 401 it goes
+ * unasked), so the next session starts with no question pending and no draft to take over.
+ */
+function forgetForms() {
+  setLeaveGuard(null);
+  dropDraft();
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthState['status']>('restoring');
   const [user, setUser] = useState<SessionUser | null>(null);
@@ -40,7 +51,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // by the normal rule. A link opened while signed out (no session ended) is kept for after login.
   const leave = useRef(() => {});
   leave.current = () => {
-    if (signedIn.current) navigate('/', { replace: true });
+    if (!signedIn.current) return;
+    forgetForms();
+    navigate('/', { replace: true });
   };
 
   const restore = useCallback(() => {
@@ -74,6 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (username: string, password: string) => {
     await apiLogin(username, password);
+    forgetForms();
     setUser(await getCurrentUser());
     setStatus('authenticated');
   }, []);

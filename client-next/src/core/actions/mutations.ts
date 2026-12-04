@@ -3,7 +3,7 @@ import type { FavouriteItem } from '../api/favorites';
 import { changeAspects, createFolder, deleteNode, restoreNode, updateProperties, type AppNode, type FolderFields, type Page } from '../api/nodes';
 import { changePermissions, type PermissionChange } from '../api/permissions';
 import { queryKeys } from '../hooks/queries';
-import { isAtOrBelow, mapPages, pagesContain, removeFromPages, renamed } from './cache';
+import { favouritesAfterDelete, isAtOrBelow, mapPages, pagesContain, removeFromPages, renamed } from './cache';
 
 // Caches are changed only after the repository said yes, so a refusal leaves nothing half-updated.
 // Search results are marked stale but not refetched: the index lags behind, a refetch could bring
@@ -147,9 +147,10 @@ export function useDeleteNode() {
         predicate: (q) => !!q.state.data && isAtOrBelow(q.state.data as AppNode, node.id),
         refetchType: 'none',
       });
-      if (qc.getQueryData<InfiniteData<Page<FavouriteItem>>>(queryKeys.favourites())?.pages.some((p) => p.items.some((f) => f.id === node.id))) {
-        void qc.invalidateQueries({ queryKey: queryKeys.favourites() });
-      }
+      const favourites = qc.getQueryData<InfiniteData<Page<FavouriteItem>>>(queryKeys.favourites());
+      const next = favourites && favouritesAfterDelete(favourites, node.id, node.isFavorite ?? qc.getQueryData<AppNode>(queryKeys.node(node.id))?.isFavorite);
+      if (next === 'reload') void qc.invalidateQueries({ queryKey: queryKeys.favourites() });
+      else if (next !== favourites) qc.setQueryData(queryKeys.favourites(), next);
       // Totals and the paging offsets of the lists it was in.
       await Promise.all(lists.map(([queryKey]) => qc.invalidateQueries({ queryKey, exact: true })));
     },

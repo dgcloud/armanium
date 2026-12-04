@@ -5,6 +5,7 @@ import { LoginPage } from './pages/LoginPage';
 import { BrowsePage } from './pages/BrowsePage';
 import { HomePage, SitePage } from './pages/HomePage';
 import { DocumentPage } from './pages/DocumentPage';
+import { FavouritesPage } from './pages/FavouritesPage';
 import { SearchPage } from './search/SearchPage';
 import { Shell } from './shell/Shell';
 
@@ -34,6 +35,7 @@ export default function App() {
         <Route path="browse/:folderId" element={<BrowsePage />} />
         <Route path="search" element={<SearchPage />} />
         <Route path="document/:id" element={<DocumentPage />} />
+        <Route path="favourites" element={<FavouritesPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

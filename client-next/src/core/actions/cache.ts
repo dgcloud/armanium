@@ -41,3 +41,17 @@ export function removeFromPages<T extends { id: string }>(data: Pages<T>, id: st
     pages: data.pages.map((p) => ({ ...p, items: p.items.filter((n) => n.id !== id), totalItems: Math.max(0, p.totalItems - 1) })),
   };
 }
+
+/**
+ * The favourites after the node `id` was deleted. `'reload'` when it is in a loaded page (the later ones move up),
+ * or when it is not known whether it was one and pages are not loaded yet. Known to be one (`isFavourite`), on a
+ * page not loaded yet: only the total drops, no request. Else unchanged (same object).
+ */
+export function favouritesAfterDelete<T extends { id: string }>(data: Pages<T>, id: string, isFavourite: boolean | undefined): Pages<T> | 'reload' {
+  const more = !!data.pages.at(-1)?.hasMoreItems;
+  if (pagesContain(data, id) || (isFavourite === undefined && more)) return 'reload';
+  if (!isFavourite || !more) return data;
+  const loaded = data.pages.reduce((n, p) => n + p.items.length, 0);
+  const totalItems = Math.max(data.pages[0].totalItems - 1, loaded);
+  return { ...data, pages: data.pages.map((p, i) => ({ ...p, totalItems, hasMoreItems: i < data.pages.length - 1 ? p.hasMoreItems : totalItems > loaded })) };
+}

@@ -1,11 +1,12 @@
 import { useRef, type ComponentProps, type FocusEvent, type MouseEvent } from 'react';
-import { Cell, Checkbox, Column, Row, Table, TableBody, TableHeader, type Key, type Selection } from 'react-aria-components';
+import { Button, Cell, Checkbox, Column, Row, Table, TableBody, TableHeader, type Key, type Selection } from 'react-aria-components';
 import type { AppNode } from '../api/nodes';
 import { formatDateTime, formatSize } from '../format';
 import { useLanguage, useT } from '../i18n';
 import { RowActions } from '../actions/ActionMenu';
 import { DescriptionTooltip } from './DescriptionTooltip';
 import { FileChip, NodeBadges } from './FileChip';
+import { InfoIcon } from './icons';
 
 export interface DocumentListProps {
   docs: AppNode[];
@@ -17,6 +18,11 @@ export interface DocumentListProps {
   onCheck: (ids: Set<string>) => void;
   /** Enter or double-click on a document. */
   onOpen: (id: string) => void;
+  /**
+   * The mobile layout: a press opens the document, the list is compact, and each item has a details
+   * button (calling this) in place of the ⋯ menu.
+   */
+  onInfo?: (id: string) => void;
 }
 
 /** The single selected id of a react-aria Selection. */
@@ -33,7 +39,7 @@ export const checkedOf = (keys: Selection, docs: AppNode[]): Set<string> =>
  * a click) and is `?sel=`. With nothing checked a click makes a row current; once something is checked,
  * a click on a row checks or unchecks it (react-aria's "toggle" behaviour). Enter and double-click open.
  */
-export function useCurrentFollowsFocus({ onCurrent, onOpen }: Pick<DocumentListProps, 'onCurrent' | 'onOpen'>) {
+export function useCurrentFollowsFocus({ onCurrent, onOpen, onInfo }: Pick<DocumentListProps, 'onCurrent' | 'onOpen' | 'onInfo'>) {
   const lastKey = useRef('');
   // Only focus the user moved (a key or pointer in the list) makes a row current; focus put back
   // after a dialog, or tabbing in, does not.
@@ -59,19 +65,21 @@ export function useCurrentFollowsFocus({ onCurrent, onOpen }: Pick<DocumentListP
         if (key) onOpen(key);
       },
     },
-    onAction: (key: Key) => (lastKey.current === 'Enter' ? onOpen(String(key)) : onCurrent(String(key))),
+    // On a phone there is no details panel beside the list to make an item current for.
+    onAction: (key: Key) => (lastKey.current === 'Enter' || onInfo ? onOpen(String(key)) : onCurrent(String(key))),
   };
 }
 
-export function DocumentTable({ docs, currentId, onCurrent, checked, onCheck, onOpen }: DocumentListProps) {
+export function DocumentTable({ docs, currentId, onCurrent, checked, onCheck, onOpen, onInfo }: DocumentListProps) {
   const t = useT();
   const { language } = useLanguage();
-  const { wrapperProps, onAction } = useCurrentFollowsFocus({ onCurrent, onOpen });
+  const { wrapperProps, onAction } = useCurrentFollowsFocus({ onCurrent, onOpen, onInfo });
+  const wide = !onInfo;
   return (
     <div className="table-wrap" {...wrapperProps}>
       <Table
         aria-label={t('documentsHeading')}
-        className="doc-table"
+        className={wide ? 'doc-table' : 'doc-table doc-table-compact'}
         selectionMode="multiple"
         selectionBehavior="toggle"
         selectedKeys={checked}
@@ -82,13 +90,13 @@ export function DocumentTable({ docs, currentId, onCurrent, checked, onCheck, on
           <Column className="check-col"><Checkbox slot="selection" className="check"><CheckBox /></Checkbox></Column>
           <Column>{t('colType')}</Column>
           <Column isRowHeader>{t('colName')}</Column>
-          <Column>{t('colModified')}</Column>
-          <Column>{t('colVersion')}</Column>
-          <Column className="num">{t('colSize')}</Column>
+          {wide && <Column>{t('colModified')}</Column>}
+          {wide && <Column>{t('colVersion')}</Column>}
+          {wide && <Column className="num">{t('colSize')}</Column>}
           <Column className="actions-col"><span className="visually-hidden">{t('colActions')}</span></Column>
         </TableHeader>
         {/* Rows are cached per item object; the language and the current item change them without changing the items. */}
-        <TableBody items={docs} dependencies={[language, currentId]}>
+        <TableBody items={docs} dependencies={[language, currentId, wide]}>
           {(d) => (
             <Row
               id={d.id}
@@ -110,21 +118,34 @@ export function DocumentTable({ docs, currentId, onCurrent, checked, onCheck, on
                   <NodeBadges node={d} />
                 </span>
                 {d.title && <span className="doc-sub">{d.title}</span>}
+                {!wide && <span className="doc-sub">{formatDateTime(d.modifiedAt, language)} · {formatSize(d.sizeInBytes, language)}</span>}
               </Cell>
-              <Cell>
-                <span className="doc-stack">
-                  <span>{formatDateTime(d.modifiedAt, language)}</span>
-                  <span className="doc-sub">{d.modifiedBy}</span>
-                </span>
-              </Cell>
-              <Cell><span className="mono">{d.versionLabel}</span></Cell>
-              <Cell className="num">{formatSize(d.sizeInBytes, language)}</Cell>
-              <Cell><RowActions node={d} /></Cell>
+              {wide && (
+                <Cell>
+                  <span className="doc-stack">
+                    <span>{formatDateTime(d.modifiedAt, language)}</span>
+                    <span className="doc-sub">{d.modifiedBy}</span>
+                  </span>
+                </Cell>
+              )}
+              {wide && <Cell><span className="mono">{d.versionLabel}</span></Cell>}
+              {wide && <Cell className="num">{formatSize(d.sizeInBytes, language)}</Cell>}
+              <Cell>{onInfo ? <InfoButton node={d} onInfo={onInfo} /> : <RowActions node={d} />}</Cell>
             </Row>
           )}
         </TableBody>
       </Table>
     </div>
+  );
+}
+
+/** Mobile: opens the item's details, in place of its ⋯ menu (the details have all its actions). */
+export function InfoButton({ node, onInfo }: { node: AppNode; onInfo: (id: string) => void }) {
+  const t = useT();
+  return (
+    <Button className="icon-btn info-btn" aria-label={t('detailsFor', { name: node.name })} onPress={() => onInfo(node.id)}>
+      <InfoIcon />
+    </Button>
   );
 }
 

@@ -6,6 +6,7 @@ import { getConfig } from '../config/config';
 import { confirmLeave } from '../forms/leaveGuard';
 import { useSite } from '../hooks/queries';
 import { useBrowseLocation } from '../hooks/useBrowseLocation';
+import { useIsMobile } from '../hooks/useIsMobile';
 import { LANGUAGE_NAMES, useLanguage, useT, type Language } from '../i18n';
 import { DEFAULT_SEARCH, MAX_TEXT, searchQuery } from '../api/search';
 import { MessageCentre } from '../notifications';
@@ -13,14 +14,12 @@ import { latestSearchParams } from '../routerLocation';
 import { parseSearchUrl, searchUrl } from '../search/searchUrl';
 import { searchOrigin } from '../search/common';
 import { plainText } from '../markdown/plainText';
+import { MenuDrawer } from './MobileNav';
 
 export function Header() {
-  const t = useT();
   const config = getConfig();
-  const { user, logout } = useAuth();
-  const { language, languages, setLanguage } = useLanguage();
-  const navigate = useNavigate();
-  const [query, setQuery] = useState('');
+  const { user } = useAuth();
+  const mobile = useIsMobile();
   const folderId = useMatch('/browse/:folderId')?.params.folderId;
   const documentId = useMatch('/document/:id')?.params.id;
   const nodeId = folderId ?? documentId;
@@ -29,7 +28,99 @@ export function Header() {
   const shown = useRef(loaded);
   if (loaded || !nodeId) shown.current = loaded;
   const site = shown.current;
+  const search = <HeaderSearch siteId={site?.id ?? null} />;
 
+  return (
+    <header className="app-header">
+      {mobile && (
+        // On a phone the search, the language and Log out are in the drawer, with the navigation.
+        <MenuDrawer
+          top={
+            <>
+              <span className="user-name">{user?.displayName}</span>
+              {search}
+            </>
+          }
+          bottom={
+            <>
+              <LanguageSwitch />
+              <LogoutButton />
+            </>
+          }
+        />
+      )}
+      <div className="brand">
+        <div className="logo" aria-hidden="true">
+          {config.logoUrl ? <img src={config.logoUrl} alt="" /> : config.logoText}
+        </div>
+        <span className="app-name">{config.appName}</span>
+        {site && (
+          <div className="site-info">
+            <span className="site-title">{site.title}</span>
+            {site.description && <span className="site-description">{plainText(site.description)}</span>}
+          </div>
+        )}
+      </div>
+
+      {!mobile && search}
+      {!mobile && <LanguageSwitch />}
+      {!mobile && <span className="user-name">{user?.displayName}</span>}
+      <MessageCentre />
+      {!mobile && <LogoutButton />}
+    </header>
+  );
+}
+
+function LanguageSwitch() {
+  const t = useT();
+  const { language, languages, setLanguage } = useLanguage();
+  if (languages.length < 2) return null;
+  return (
+    <ToggleButtonGroup
+      className="lang-switch"
+      aria-label={t('language')}
+      selectionMode="single"
+      disallowEmptySelection
+      selectedKeys={[language]}
+      onSelectionChange={(keys) => {
+        const next = [...keys][0] as Language | undefined;
+        // Unsaved form values are in the old language's version (mltext): ask, rather than carry them over.
+        if (next) void confirmLeave().then((ok) => ok && setLanguage(next));
+      }}
+    >
+      {languages.map((code) => (
+        <ToggleButton key={code} id={code} lang={code}>
+          {code.toUpperCase()}
+          {/* WCAG 2.5.3: the accessible name must start with the visible text. */}
+          <span className="visually-hidden"> – {LANGUAGE_NAMES[code]}</span>
+        </ToggleButton>
+      ))}
+    </ToggleButtonGroup>
+  );
+}
+
+function LogoutButton() {
+  const t = useT();
+  const { logout } = useAuth();
+  return (
+    <Button className="header-icon-btn" aria-label={t('logout')} onPress={() => void confirmLeave().then((ok) => (ok ? logout() : undefined))}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 3v9" />
+        <path d="M6.5 7.5a8 8 0 1 0 11 0" />
+      </svg>
+    </Button>
+  );
+}
+
+/**
+ * Search all sites or, besides that, the site the user is in (on the search page: the one searched).
+ * `chips`: the mobile search page's own field, with the scope as chips that search at once.
+ */
+export function HeaderSearch({ siteId, chips = false }: { siteId: string | null; chips?: boolean }) {
+  const t = useT();
+  const config = getConfig();
+  const navigate = useNavigate();
+  const [query, setQuery] = useState('');
   // On the search page the field and the scope show the search in the URL.
   const onSearch = useMatch('/search') !== null;
   const location = useLocation();
@@ -52,83 +143,58 @@ export function Header() {
     setScope(urlSite ?? '');
   }, [urlQuery, urlSite]);
   // Besides all sites, the site the user is in (on the search page: the one searched).
-  const scopeSiteId = onSearch ? urlSite : (site?.id ?? null);
+  const scopeSiteId = onSearch ? urlSite : siteId;
   const scopeSite = useSite(scopeSiteId);
   const scopeTitle = scopeSite.data?.title ?? t('loading');
   const scopeValue = scope && scope === scopeSiteId ? scope : '';
 
   const search = (e: FormEvent) => {
     e.preventDefault();
+    go(scopeValue);
+  };
+  const go = (to: string) => {
     // On the results page the filters stay, so the scope can be widened (or the words changed) without losing them.
     const current = onSearch ? parseSearchUrl(latestSearchParams(), config.searchFacets) : DEFAULT_SEARCH;
     const filters = { ...current.filters };
     // A site scope makes Site facet selections meaningless (that facet is hidden then).
-    if (scopeValue) for (const f of config.searchFacets) if (f.kind === 'site') delete filters[f.id];
-    const next = { ...current, text: query.trim(), siteId: scopeValue || null, filters };
+    if (to) for (const f of config.searchFacets) if (f.kind === 'site') delete filters[f.id];
+    const next = { ...current, text: query.trim(), siteId: to || null, filters };
     if (!searchQuery(next)) return;
-    submitted.current = `${next.text}\n${scopeValue}`;
+    submitted.current = `${next.text}\n${to}`;
     // %20 rather than + for spaces, as links to searches have always had (a typed + is %2B).
     navigate(`/search?${searchUrl(next).toString().replace(/\+/g, '%20')}`, { state: searchOrigin(location) });
   };
   const searchLabel = scopeValue ? t('searchInSiteLabel', { site: scopeTitle }) : t('searchLabel');
 
   return (
-    <header className="app-header">
-      <div className="brand">
-        <div className="logo" aria-hidden="true">
-          {config.logoUrl ? <img src={config.logoUrl} alt="" /> : config.logoText}
-        </div>
-        <span className="app-name">{config.appName}</span>
-        {site && (
-          <div className="site-info">
-            <span className="site-title">{site.title}</span>
-            {site.description && <span className="site-description">{plainText(site.description)}</span>}
-          </div>
-        )}
-      </div>
-
-      <Form className="header-search" role="search" onSubmit={search}>
-        <TextField aria-label={searchLabel} value={query} onChange={setQuery}>
-          <Input type="search" maxLength={MAX_TEXT} placeholder={scopeValue ? `${searchLabel}…` : t('searchPlaceholder')} />
-        </TextField>
+    <Form className="header-search" role="search" onSubmit={search}>
+      <TextField aria-label={searchLabel} value={query} onChange={setQuery}>
+        <Input type="search" maxLength={MAX_TEXT} placeholder={scopeValue ? `${searchLabel}…` : t('searchPlaceholder')} />
+      </TextField>
+      {!chips && (
         <select className="header-scope" aria-label={t('searchScope')} value={scopeValue} onChange={(e) => setScope(e.target.value)}>
           <option value="">{t('scopeAllSites')}</option>
           {scopeSiteId && <option value={scopeSiteId}>{scopeTitle}</option>}
         </select>
-        <Button type="submit" className="header-search-btn">{t('searchButton')}</Button>
-      </Form>
-
-      {languages.length > 1 && (
+      )}
+      <Button type="submit" className="header-search-btn">{t('searchButton')}</Button>
+      {chips && (
         <ToggleButtonGroup
-          className="lang-switch"
-          aria-label={t('language')}
+          className="scope-chips"
+          aria-label={t('searchScope')}
           selectionMode="single"
           disallowEmptySelection
-          selectedKeys={[language]}
+          selectedKeys={[`scope:${scopeValue}`]}
           onSelectionChange={(keys) => {
-            const next = [...keys][0] as Language | undefined;
-            // Unsaved form values are in the old language's version (mltext): ask, rather than carry them over.
-            if (next) void confirmLeave().then((ok) => ok && setLanguage(next));
+            const next = String([...keys][0] ?? '').slice('scope:'.length);
+            setScope(next);
+            go(next);
           }}
         >
-          {languages.map((code) => (
-            <ToggleButton key={code} id={code} lang={code}>
-              {code.toUpperCase()}
-              {/* WCAG 2.5.3: the accessible name must start with the visible text. */}
-              <span className="visually-hidden"> – {LANGUAGE_NAMES[code]}</span>
-            </ToggleButton>
-          ))}
+          <ToggleButton id="scope:">{t('scopeAllSites')}</ToggleButton>
+          {scopeSiteId && <ToggleButton id={`scope:${scopeSiteId}`}>{scopeTitle}</ToggleButton>}
         </ToggleButtonGroup>
       )}
-
-      <span className="user-name">{user?.displayName}</span>
-      <MessageCentre />
-      <Button className="header-icon-btn" aria-label={t('logout')} onPress={() => void confirmLeave().then((ok) => (ok ? logout() : undefined))}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M12 3v9" />
-          <path d="M6.5 7.5a8 8 0 1 0 11 0" />
-        </svg>
-      </Button>
-    </header>
+    </Form>
   );
 }

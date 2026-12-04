@@ -54,8 +54,16 @@ function Trigger({ triggerRef, children }: { triggerRef: { current: Element | nu
       if (!behindDialog()) e.stopPropagation();
       state.close(true);
     };
+    // A sheet, dialog or menu that opens takes focus: the tooltip would otherwise stay over it.
+    const onFocusIn = (e: FocusEvent) => {
+      if ((e.target as Element).closest?.('[role=dialog], [role=alertdialog], [role=menu]')) state.close(true);
+    };
     document.addEventListener('keydown', onKeyDown, true);
-    return () => document.removeEventListener('keydown', onKeyDown, true);
+    document.addEventListener('focusin', onFocusIn, true);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('focusin', onFocusIn, true);
+    };
   }, [isOpen, state, triggerRef]);
 
   const own = children.props;

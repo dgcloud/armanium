@@ -142,19 +142,21 @@ test.describe('panels stay in view while the list scrolls', () => {
     expect(await refine(page).locator('.panel-body').evaluate((b) => b.scrollTop)).toBeGreaterThan(0);
   });
 
-  test('at 200% zoom (640 × 360) the page scrolls as a whole and everything is reachable', async ({ page }) => {
+  test('at 200% zoom (640 × 360) the mobile layout applies and everything is reachable', async ({ page }) => {
+    // 640px is below the 768px breakpoint: the facets and the details are in sheets, not side panels.
     await page.setViewportSize({ width: 640, height: 360 });
     await login(page, undefined, '/search?q=annual');
     await expect(heading(page)).toHaveText(/results? for “annual”/);
-    const tags = refine(page).getByRole('group', { name: 'Tags' });
+    await expect(refine(page)).toHaveCount(0);
+    await page.getByRole('main').getByRole('button', { name: /^Filter/ }).click();
+    const tags = page.getByRole('dialog', { name: 'Filter' }).getByRole('group', { name: 'Tags' });
     await tags.scrollIntoViewIfNeeded();
     await expect(tags).toBeInViewport();
-    // Main is narrow beside both panels at this width, so the row is chosen by keyboard.
-    await hitRows(page).last().focus();
-    await page.keyboard.press('Space');
-    await details(page).getByRole('heading', { level: 3 }).scrollIntoViewIfNeeded();
-    await expect(details(page).getByRole('heading', { level: 3 })).toBeInViewport();
-    expect(await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight)).toBe(true);
+    await page.keyboard.press('Escape');
+    await hitRows(page).last().getByRole('button', { name: /^Details for / }).click();
+    const name = page.getByRole('dialog', { name: 'Details' }).getByRole('heading', { level: 3 });
+    await name.scrollIntoViewIfNeeded();
+    await expect(name).toBeInViewport();
   });
 });
 

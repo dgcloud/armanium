@@ -15,8 +15,8 @@ let guard: Confirm | null = null;
 let uninstall: (() => void) | null = null;
 let onPopState: ((e: PopStateEvent) => void) | null = null;
 
-// Added when the module loads, before the router adds its own.
-window.addEventListener('popstate', (e) => onPopState?.(e));
+// Added when the module loads, before the router adds its own (not in unit tests, which run without a window).
+if (typeof window !== 'undefined') window.addEventListener('popstate', (e) => onPopState?.(e));
 
 /** Whether the navigation to `url` leaves what the panel shows: another page or another selected item. */
 function leaves(url: string | URL): boolean {
@@ -112,6 +112,11 @@ export function setLeaveGuard(confirm: Confirm | null) {
     uninstall();
     uninstall = null;
   }
+}
+
+/** Clears `confirm` if it is still the guard (not one a form mounted since has set, e.g. after a layout switch). */
+export function clearLeaveGuard(confirm: Confirm) {
+  if (guard === confirm) setLeaveGuard(null);
 }
 
 /** Asks the guard, if one is set; true when there is nothing to lose. After a yes the guard is cleared. */

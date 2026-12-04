@@ -4,7 +4,7 @@ import { thumbnailUrl } from '../api/content';
 import type { AppNode } from '../api/nodes';
 import { useThumbnail } from '../hooks/queries';
 import { useLanguage, useT } from '../i18n';
-import { CheckBox, checkedOf, useCurrentFollowsFocus, type DocumentListProps } from './DocumentTable';
+import { CheckBox, checkedOf, InfoButton, useCurrentFollowsFocus, type DocumentListProps } from './DocumentTable';
 import { RowActions } from '../actions/ActionMenu';
 import { DescriptionTooltip } from './DescriptionTooltip';
 import { FileChip, NodeBadges } from './FileChip';
@@ -36,10 +36,10 @@ function Thumbnail({ node }: { node: AppNode }) {
   );
 }
 
-export function DocumentGrid({ docs, currentId, onCurrent, checked, onCheck, onOpen }: DocumentListProps) {
+export function DocumentGrid({ docs, currentId, onCurrent, checked, onCheck, onOpen, onInfo }: DocumentListProps) {
   const t = useT();
   const { language } = useLanguage();
-  const { wrapperProps, onAction } = useCurrentFollowsFocus({ onCurrent, onOpen });
+  const { wrapperProps, onAction } = useCurrentFollowsFocus({ onCurrent, onOpen, onInfo });
   return (
     <div {...wrapperProps}>
       <GridList
@@ -53,7 +53,7 @@ export function DocumentGrid({ docs, currentId, onCurrent, checked, onCheck, onO
         onAction={onAction}
         items={docs}
         // Cards are cached per item object; the language and the current item change them without changing the items.
-        dependencies={[language, currentId]}
+        dependencies={[language, currentId, !onInfo]}
       >
         {(d) => (
           <GridListItem
@@ -77,7 +77,7 @@ export function DocumentGrid({ docs, currentId, onCurrent, checked, onCheck, onO
               {d.title && <span className="doc-sub">{d.title}</span>}
               <NodeBadges node={d} />
             </div>
-            <RowActions node={d} />
+            {onInfo ? <InfoButton node={d} onInfo={onInfo} /> : <RowActions node={d} />}
           </GridListItem>
         )}
       </GridList>

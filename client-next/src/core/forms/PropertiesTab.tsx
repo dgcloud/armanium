@@ -1,21 +1,23 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from 'react-aria-components';
-import { ActionDialog } from '../actions/dialogs';
+import { ActionDialog, useRefused } from '../actions/dialogs';
 import { writeError } from '../actions/errors';
 import { refreshNode, useSaveProperties } from '../actions/mutations';
 import { can } from '../actions/permissions';
 import { errorSummary, httpStatus } from '../api/client';
 import { getNode, type AppNode } from '../api/nodes';
 import { useAuth } from '../auth/AuthContext';
+import { MOBILE_QUERY } from '../hooks/useIsMobile';
 import { formatDateTime, formatDay, formatNumber } from '../format';
 import { queryKeys, useFormModel } from '../hooks/queries';
 import { useLanguage, useT, type Translate } from '../i18n';
 import type { Language } from '../i18n/languages';
 import { Markdown } from '../markdown/Markdown';
 import { useNotify } from '../notifications';
+import { adoptable, clearEditRequest, dropDraft, editRequested, leaveDraft, writeDraft, type Draft } from './draft';
 import { getFormsConfig } from './formsConfig';
-import { setLeaveGuard } from './leaveGuard';
+import { clearLeaveGuard, setLeaveGuard } from './leaveGuard';
 import {
   changedValues, isChanged, rawValue, refusedField, resolveForm, toDay, toFormValue, validateValue,
   type FieldProblem, type FormField, type FormGroup, type FormValue,
@@ -45,22 +47,56 @@ const problemText = (p: FieldProblem, t: Translate) => ('text' in p ? p.text : t
 const typed = (v: FormValue, t: Translate) => (typeof v === 'boolean' ? t(v ? 'formYes' : 'formNo') : Array.isArray(v) ? v.filter((x) => x.trim() !== '').join(', ') : v);
 
 /** cm:description is markdown: shown rendered, edited as plain text with a hint. */
+const firstField = (form: HTMLElement) => form.querySelector<HTMLElement>('input, select, textarea');
+
 const isDescription = (field: FormField) => field.name === 'cm:description';
 
-/** The Properties tab: the node's facts, then its property groups; Edit turns the groups into a form. */
-export function PropertiesTab({ node, facts }: { node: AppNode; facts: ReactNode }) {
-  const t = useT();
+/** The node's property groups and whether the user may edit any of them (then Edit properties is offered). */
+export function usePropertyGroups(node: AppNode) {
   const { language } = useLanguage();
   const userId = useAuth().user?.id ?? null;
   const model = useFormModel(node);
-  const [editing, setEditing] = useState(false);
-  const editButton = useRef<HTMLButtonElement>(null);
-  const factsId = useId();
   const groups = useMemo(
     () => (model.data ? resolveForm(node, model.data, getFormsConfig(), language) : []),
     [node, model.data, language],
   );
   const mayEdit = can(node, 'update', userId) && groups.some((g) => g.fields.some((f) => !f.readOnly));
+  return { model, groups, mayEdit };
+}
+
+export { requestPropertiesEdit } from './draft';
+
+/**
+ * The details sheet as the layout turns `active` (mobile) or not: open when the details of one of `ids` have
+ * unsaved values (the side panel's form moves into it), else closed.
+ */
+export function useOpenForDraft(active: boolean, ids: (string | null | undefined)[], setOpen: (open: boolean) => void) {
+  useEffect(() => {
+    setOpen(active && ids.some((id) => adoptable(id)));
+  }, [active]);
+}
+
+/** The Properties tab: the node's facts, then its property groups; Edit turns the groups into a form. */
+export function PropertiesTab({ node, facts }: { node: AppNode; facts: ReactNode }) {
+  const t = useT();
+  const { language } = useLanguage();
+  const { model, groups, mayEdit } = usePropertyGroups(node);
+  const userId = useAuth().user?.id ?? null;
+  const [carried, setCarried] = useState(() => adoptable(node.id, userId));
+  const [editing, setEditing] = useState(editRequested(node.id) || carried !== null);
+  useEffect(() => {
+    clearEditRequest(node.id);
+  }, [node.id]);
+  // The form gone without Save or Cancel (its model failed to load): its values are dropped, not shown again.
+  useEffect(() => {
+    if (model.isError && !model.data) {
+      setEditing(false);
+      setCarried(null);
+      dropDraft(node.id);
+    }
+  }, [model.isError, model.data]);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const factsId = useId();
 
   // After the form is gone, focus goes back to where editing started.
   const returnFocus = useRef(false);
@@ -73,6 +109,7 @@ export function PropertiesTab({ node, facts }: { node: AppNode; facts: ReactNode
   const leave = (focusEdit = true) => {
     returnFocus.current = focusEdit;
     setEditing(false);
+    setCarried(null);
   };
 
   return (
@@ -94,6 +131,7 @@ export function PropertiesTab({ node, facts }: { node: AppNode; facts: ReactNode
           node={node}
           groups={groups}
           fieldsOf={(n) => resolveForm(n, model.data!, getFormsConfig(), language).flatMap((g) => g.fields)}
+          carried={carried}
           onDone={leave}
         />
       ) : (
@@ -124,11 +162,13 @@ function ViewGroup({ node, group }: { node: AppNode; group: FormGroup }) {
 
 const LOCKED_TEXT = { forbidden: 'errorForbidden', notFound: 'errorNotFound' } as const;
 
-function PropertiesForm({ node, groups, fieldsOf, onDone }: {
+function PropertiesForm({ node, groups, fieldsOf, carried, onDone }: {
   node: AppNode;
   groups: FormGroup[];
   /** The fields the form would have for another state of the node (read again before saving). */
   fieldsOf: (node: AppNode) => FormField[];
+  /** Unsaved values handed over by a layout switch. */
+  carried: Draft | null;
   onDone: (focusEdit?: boolean) => void;
 }) {
   const t = useT();
@@ -138,26 +178,56 @@ function PropertiesForm({ node, groups, fieldsOf, onDone }: {
   const notify = useNotify();
   const qc = useQueryClient();
   const save = useSaveProperties();
+  const refused = useRefused();
   const formId = useId();
   const form = useRef<HTMLFormElement>(null);
   // Only the fields the user changed: a refetched node shows through everywhere else.
-  const [draft, setDraft] = useState<Record<string, FormValue>>({});
+  const [draft, setDraft] = useState<Record<string, FormValue>>(carried?.draft ?? {});
   const [problems, setProblems] = useState<Record<string, FieldProblem>>({});
   const [alert, setAlert] = useState<string | null>(null);
   const [focusInvalid, setFocusInvalid] = useState(0);
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   // The field of each edited value as it was then: its label stays when someone else removes its aspect.
-  const [edited, setEdited] = useState<Record<string, FormField>>({});
+  const [edited, setEdited] = useState<Record<string, FormField>>(carried?.edited ?? {});
   const fields = groups.flatMap((g) => g.fields);
   const valueOf = (f: FormField) => (f.name in draft ? draft[f.name] : toFormValue(f, rawValue(node, f.name)));
   const change = changedValues(fields, node, draft);
   // Changed values of fields the node no longer has: listed to copy, never sent (that would add the aspect back).
   const removed = Object.values(edited).filter((f) => !fields.some((x) => x.name === f.name) && isChanged(f, node, draft));
   const dirty = change !== null || removed.length > 0;
+  // The layout the form opened in (a form never moves: the new layout mounts another).
+  const [mobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches);
+  // This form's draft (see draft.ts): after a layout switch the form in the new layout may mount before this one goes.
+  const own = useRef<Draft | null>(null);
+  // None while saving: a layout switch then shows the item read-only, and the save's outcome reaches it.
+  useEffect(() => {
+    const next = dirty && !saving ? { nodeId: node.id, userId, mobile, draft, edited } : null;
+    writeDraft(next, own.current);
+    own.current = next;
+  }, [dirty, saving, draft, edited, node.id, userId, mobile]);
+  // The open question's answer, while it is asked.
+  const pending = useRef<((ok: boolean) => void) | null>(null);
+  // A save outlives the form (a layout switch while saving): from then on it touches nothing another form owns.
+  const mounted = useRef(true);
+  // Unmounted without Save, Cancel or Discard: the values are dropped, unless the layout switched.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      // A question still open is answered "Keep editing": what it held is not done; the form in the new layout goes on.
+      pending.current?.(false);
+      leaveDraft(own.current, window.matchMedia(MOBILE_QUERY).matches !== mobile);
+    };
+  }, []);
+  const done = (focusEdit?: boolean) => {
+    if (!mounted.current) return;
+    dropDraft(node.id);
+    onDone(focusEdit);
+  };
 
   useEffect(() => {
-    form.current?.querySelector<HTMLElement>('input, select, textarea')?.focus();
+    form.current && firstField(form.current)?.focus();
   }, []);
   useEffect(() => {
     if (focusInvalid) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
@@ -166,17 +236,30 @@ function PropertiesForm({ node, groups, fieldsOf, onDone }: {
   // Leaving with unsaved changes asks first (one question for any number of attempts).
   const [answer, setAnswer] = useState<((ok: boolean) => void) | null>(null);
   const asking = useRef<Promise<boolean> | null>(null);
+  const guard = useRef<(() => Promise<boolean>) | null>(null);
   useEffect(() => {
     if (!dirty) return;
-    setLeaveGuard(() => (asking.current ??= new Promise<boolean>((resolve) => {
+    const ask = () => (asking.current ??= new Promise<boolean>((resolve) => {
+      const from = document.activeElement as HTMLElement | null;
+      pending.current = resolve;
       setAnswer(() => (ok: boolean) => {
         asking.current = null;
+        pending.current = null;
         setAnswer(null);
         resolve(ok);
-        if (ok) onDone(false);
+        if (ok) return done(false);
+        // After "Keep editing" the question's own restore can land on <body> (asked from a scrim tap or Back):
+        // focus goes back to the form's surroundings, where Escape and Tab work again.
+        setTimeout(() => {
+          if (document.activeElement !== document.body || !form.current) return;
+          const around = form.current.closest<HTMLElement>('[role=dialog]');
+          (from?.isConnected && from !== document.body && (around ?? form.current).contains(from) ? from : around ?? firstField(form.current))?.focus();
+        });
       });
-    })));
-    return () => setLeaveGuard(null);
+    }));
+    guard.current = ask;
+    setLeaveGuard(ask);
+    return () => clearLeaveGuard(ask);
   }, [dirty]);
 
   const update = (f: FormField, value: FormValue) => {
@@ -198,7 +281,7 @@ function PropertiesForm({ node, groups, fieldsOf, onDone }: {
     if (Object.keys(found).length) return setFocusInvalid((n) => n + 1);
     if (!mayWrite) return;
     // Only removed values left: the form stays with them until Cancel.
-    if (!change) return removed.length ? undefined : onDone();
+    if (!change) return removed.length ? undefined : done();
     busy.current = true;
     setSaving(true);
     let sent = false;
@@ -210,17 +293,19 @@ function PropertiesForm({ node, groups, fieldsOf, onDone }: {
       const now = fieldsOf(fresh);
       const gone = Object.values(edited).filter((f) => !now.some((x) => x.name === f.name) && isChanged(f, fresh, draft));
       const freshChange = changedValues(now, fresh, draft);
-      if (!freshChange) return gone.length ? undefined : onDone();
+      if (!freshChange) return gone.length ? undefined : done();
       sent = true;
       await save.mutateAsync({ node: fresh, change: freshChange });
-      setLeaveGuard(null);
+      if (guard.current) clearLeaveGuard(guard.current);
       const name = freshChange.name ?? fresh.name;
       notify({
         kind: 'success',
         text: gone.length ? t('propertiesSavedExcept', { name, labels: gone.map((f) => f.label).join(', ') }) : t('propertiesSaved', { name }),
       });
-      onDone();
+      done();
     } catch (error) {
+      // The form is gone (the layout switched): its inline alert would reach no one.
+      if (!mounted.current) return refused(error, node);
       const status = httpStatus(error);
       // The read before saving failed (not as gone or forbidden): nothing was sent.
       if (!sent && status !== 403 && status !== 404) return setAlert(t('propertiesNotSaved'));
@@ -288,7 +373,7 @@ function PropertiesForm({ node, groups, fieldsOf, onDone }: {
       )}
       {alert && <p className="state-error" role="alert">{alert}</p>}
       <div className="dialog-buttons">
-        <button type="button" className="btn" onClick={() => onDone()}>{t('cancel')}</button>
+        <button type="button" className="btn" onClick={() => done()}>{t('cancel')}</button>
         {mayWrite && (
           <button type="submit" className="btn btn-primary" aria-disabled={saving || undefined}>
             {saving ? t('propertiesSaving') : t('save')}
