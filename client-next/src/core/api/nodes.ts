@@ -1,4 +1,4 @@
-import type { Node, NodeBodyUpdate } from '@alfresco/js-api';
+import type { Node, NodeBodyUpdate, PermissionElement, PermissionsInfo } from '@alfresco/js-api';
 import { apis } from './client';
 
 export const PAGE_SIZE = 50;
@@ -57,6 +57,24 @@ export interface AppNode {
    * ISO strings for dates); unset properties are absent. The properties form reads them.
    */
   properties: Record<string, unknown>;
+  /** Who has access, as the repository reports it; only set when the request asked for it (`include=permissions`). */
+  permissions?: NodePermissions;
+}
+
+/** One permission: a user id or a `GROUP_` id with a role (or a lower-level permission name). */
+export interface PermissionEntry {
+  authorityId: string;
+  name: string;
+  accessStatus: string;
+}
+
+export interface NodePermissions {
+  isInheritanceEnabled: boolean;
+  /** Empty when inheritance is off or nothing is inherited (the repository then leaves the key out). */
+  inherited: PermissionEntry[];
+  locallySet: PermissionEntry[];
+  /** The roles the repository offers for this node. */
+  settable: string[];
 }
 
 export interface Page<T> {
@@ -113,14 +131,25 @@ export function mapNode(node: Node): AppNode {
     nodeType: node.nodeType ?? '',
     aspectNames: aspects,
     properties: props,
+    ...(node.permissions && { permissions: mapPermissions(node.permissions) }),
   };
 }
 
+const entries = (list: PermissionElement[] = []): PermissionEntry[] =>
+  list.map((e) => ({ authorityId: e.authorityId ?? '', name: e.name ?? '', accessStatus: e.accessStatus ?? 'ALLOWED' }));
+
+export const mapPermissions = (p: PermissionsInfo): NodePermissions => ({
+  isInheritanceEnabled: p.isInheritanceEnabled ?? true,
+  inherited: entries(p.inherited),
+  locallySet: entries(p.locallySet),
+  settable: p.settable ?? [],
+});
+
 /**
  * What every single-node request includes; `allowableOperations` decides which actions are offered,
- * `aspectNames` tells a checked-out original and a working copy.
+ * `aspectNames` tells a checked-out original and a working copy, `permissions` fills the Permissions tab.
  */
-export const NODE_INCLUDE = ['path', 'properties', 'isLocked', 'allowableOperations', 'aspectNames'];
+export const NODE_INCLUDE = ['path', 'properties', 'isLocked', 'allowableOperations', 'aspectNames', 'permissions'];
 
 export async function getNode(nodeId: string): Promise<AppNode> {
   const res = await apis.nodes.getNode(nodeId, { include: [...NODE_INCLUDE, 'isFavorite'] });

@@ -70,6 +70,14 @@ export interface MockNode {
    * `en: null` says the same of the default text (cleared in en, as distinct from never written in en).
    */
   ml?: Record<string, Record<string, string | null>>;
+  /** Permissions set on the node itself; default: inherits, nothing set (a site's node: its groups, see `permissionsOf`). */
+  perms?: { inherit?: boolean; local?: MockPermission[] };
+}
+
+export interface MockPermission {
+  authorityId: string;
+  name: string;
+  accessStatus: 'ALLOWED' | 'DENIED';
 }
 
 /** Display names of creators. */
@@ -177,6 +185,64 @@ export const USERS: Record<string, { displayName: string; member: string[]; isAd
 
 /** Site managers in the mock: admin and the repository administrator. */
 const isManager = (user: string) => user === 'admin' || !!USERS[user]?.isAdmin;
+
+/** Groups besides Everyone and the sites' own: two named ones and twelve teams (more than one page of 10). */
+export const GROUPS: Record<string, string> = {
+  GROUP_editors: 'Editors',
+  GROUP_reviewers: 'Reviewers',
+  ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`GROUP_team-${String(i + 1).padStart(2, '0')}`, `Team ${String(i + 1).padStart(2, '0')}`])),
+};
+
+const SITE_ROLES = ['SiteManager', 'SiteCollaborator', 'SiteContributor', 'SiteConsumer'];
+/** What `settable` lists in a site (ACS 26.1); the Site* roles and lower-level permissions are accepted on write too. */
+const SETTABLE = ['Contributor', 'Collaborator', 'Coordinator', 'Editor', 'Consumer'];
+const WRITABLE_ROLES = [...SETTABLE, ...SITE_ROLES, 'ReadPermissions', 'Read', 'Write', 'Delete', 'AddChildren'];
+
+/** Groups as GET /groups/{id} answers: a site's groups are named by their id without `GROUP_` (ACS 26.1). */
+function groupsOf(state: MockState): Record<string, string> {
+  const sites = (state.sites ?? []).flatMap((x) => [`GROUP_site_${x.id}`, ...SITE_ROLES.map((r) => `GROUP_site_${x.id}_${r}`)]);
+  return { ...GROUPS, GROUP_EVERYONE: 'EVERYONE', ...Object.fromEntries(sites.map((id) => [id, id.slice('GROUP_'.length)])) };
+}
+
+/** People of the repository with their display names. */
+const PEOPLE = (): Record<string, string> => ({ ...CREATORS, ...Object.fromEntries(Object.entries(USERS).map(([id, u]) => [id, u.displayName])) });
+
+/** The site a node lies in (below its documentLibrary), or null. */
+function siteOfNode(nodes: MockNode[], node: MockNode): string | null {
+  return searchView(node, nodes).site;
+}
+
+/** Local permissions: set ones, else a site's node holds its four groups (and Everyone as consumer when public). */
+function localPermissions(state: MockState, node: MockNode): MockPermission[] {
+  if (node.perms?.local) return node.perms.local;
+  if (node.parentId !== 'sites') return [];
+  const site = state.sites?.find((x) => x.id === node.name);
+  return [
+    ...SITE_ROLES.map((r) => ({ authorityId: `GROUP_site_${node.name}_${r}`, name: r, accessStatus: 'ALLOWED' as const })),
+    ...(site?.visibility === 'PUBLIC' ? [{ authorityId: 'GROUP_EVERYONE', name: 'SiteConsumer', accessStatus: 'ALLOWED' as const }] : []),
+  ];
+}
+
+/** Everything that applies on the node: what it inherits (when it does) and its own. */
+function effectivePermissions(state: MockState, node: MockNode): MockPermission[] {
+  const parent = state.nodes!.find((n) => n.id === node.parentId);
+  const all = [...(node.perms?.inherit !== false && parent ? effectivePermissions(state, parent) : []), ...localPermissions(state, node)];
+  return all.filter((e, i) => all.findIndex((x) => x.authorityId === e.authorityId && x.name === e.name && x.accessStatus === e.accessStatus) === i);
+}
+
+/** `permissions` as ACS 26.1 answers it to any reader: empty lists left out, in no particular order. */
+export function permissionsOf(state: MockState, node: MockNode) {
+  const inherit = node.perms?.inherit !== false;
+  const parent = state.nodes!.find((n) => n.id === node.parentId);
+  const inherited = inherit && parent ? effectivePermissions(state, parent) : [];
+  const local = localPermissions(state, node);
+  return {
+    isInheritanceEnabled: inherit,
+    ...(inherited.length && { inherited: [...inherited].reverse() }),
+    ...(local.length && { locallySet: local }),
+    settable: SETTABLE,
+  };
+}
 
 /**
  * Like the real repository for a site manager (admin), a collaborator (cora: update on others' nodes) and a
@@ -476,6 +542,35 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
           capabilities: { isAdmin: !!USERS[user].isAdmin, isGuest: false, isMutable: true },
         } }));
       }
+      const person = pathname.match(/\/people\/([^/]+)$/);
+      if (person && person[1] !== '-me-') {
+        const id = decodeURIComponent(person[1]);
+        const name = PEOPLE()[id];
+        return route.fulfill(name ? json({ entry: { id, displayName: name } }) : apiError(404, `11020340 The entity with id: ${id} was not found`));
+      }
+      const group = pathname.match(/\/groups\/([^/]+)$/);
+      if (group) {
+        const id = decodeURIComponent(group[1]);
+        const name = groupsOf(state)[id];
+        return route.fulfill(name ? json({ entry: { id, displayName: name, isRoot: true } }) : apiError(404, `11020340 The entity with id: ${id} was not found`));
+      }
+      if (pathname.endsWith('/queries/people')) {
+        // ACS 26.1: at least 2 characters; matches the start of a name, the id or the e-mail address.
+        const term = (url.searchParams.get('term') ?? '').toLowerCase();
+        if (term.length < 2) return route.fulfill(apiError(400, '11020000 Term is too short'));
+        const found = Object.entries(PEOPLE())
+          .filter(([id, name]) => id.startsWith(term) || `${id}@example.com`.startsWith(term) || name.toLowerCase().split(' ').some((w) => w.startsWith(term)))
+          .sort(([, a], [, b]) => a.localeCompare(b));
+        const skip = Number(url.searchParams.get('skipCount') ?? 0);
+        const max = Number(url.searchParams.get('maxItems') ?? 100);
+        const entries = found.slice(skip, skip + max).map(([id, displayName]) => ({ id, displayName, email: `${id}@example.com` }));
+        return route.fulfill(json({
+          list: {
+            pagination: { count: entries.length, hasMoreItems: skip + entries.length < found.length, totalItems: found.length, skipCount: skip, maxItems: max },
+            entries: entries.map((entry) => ({ entry })),
+          },
+        }));
+      }
       const paged = (entries: unknown[], skip = 0, total = entries.length, max = 100) =>
         json({
           list: {
@@ -691,7 +786,10 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
             ? NODES.find((n) => n.name === 'documentLibrary' && NODES.find((s) => s.id === n.parentId)?.name === siteId)
             : allNodes.find((n) => n.id === node[1]);
         if (found && state.unreadable?.includes(found.id)) return route.fulfill(json({ error: { statusCode: 403 } }, 403));
-        const answered = route.fulfill(found ? json({ entry: toApiNode(found, favourites, allNodes, opsIfAsked(found), asked('path'), langOf(route)) }) : json({ error: { statusCode: 404 } }, 404));
+        const answered = route.fulfill(found ? json({ entry: {
+          ...toApiNode(found, favourites, allNodes, opsIfAsked(found), asked('path'), langOf(route)),
+          ...(asked('permissions') && { permissions: permissionsOf(state, found) }),
+        } }) : json({ error: { statusCode: 404 } }, 404));
         const late = state.afterRead?.id === node[1] && state.afterRead;
         if (!late) return answered;
         state.afterRead = undefined;
@@ -711,6 +809,8 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
         return route.fulfill(paged(linked.filter((n) => !state.unreadable?.includes(n.id)).map((n) => toApiNode(n, undefined, allNodes, opsIfAsked(n), asked('path')))));
       }
       if (pathname === `${API.replace('/public', '/public/search')}/versions/1/search` && method === 'POST') {
+        const groupSearch = authoritySearchResponse(route.request().postDataJSON(), groupsOf(state));
+        if (groupSearch) return route.fulfill(json(groupSearch.body, groupSearch.status));
         const { status, body } = searchResponse(route.request().postDataJSON(), allNodes, user, opsOf);
         return route.fulfill(json(body, status));
       }
@@ -967,7 +1067,11 @@ function writeResponse(
   const notFound = (id: string) => apiError(404, `11020340 The entity with id: ${id} was not found`);
   const forbidden = () => apiError(403, '11020341 Permission was denied');
   const pathAsked = (url.searchParams.get('include') ?? '').split(',').includes('path');
-  const entry = (n: MockNode, status = 200) => json({ entry: toApiNode(n, undefined, nodes, opsIfAsked(n), pathAsked, langOf(route)) }, status);
+  const permissionsAsked = (url.searchParams.get('include') ?? '').split(',').includes('permissions');
+  const entry = (n: MockNode, status = 200) => json({ entry: {
+    ...toApiNode(n, undefined, nodes, opsIfAsked(n), pathAsked, langOf(route)),
+    ...(permissionsAsked && { permissions: permissionsOf(state, n) }),
+  } }, status);
   const log = (path: string) => state.writes!.push({ method, path, body: request.postData() });
 
   const create = url.pathname.match(/\/nodes\/([^/]+)\/children$/);
@@ -1004,7 +1108,11 @@ function writeResponse(
     log(url.pathname);
     const node = find(one[1]);
     if (!node) return route.fulfill(notFound(one[1]));
-    const body = request.postDataJSON() as { name?: unknown; aspectNames?: string[]; properties?: unknown };
+    const body = request.postDataJSON() as { name?: unknown; aspectNames?: string[]; properties?: unknown; permissions?: unknown };
+    if (body.permissions) {
+      if (Object.keys(body).length > 1) return route.fulfill(apiError(400, 'mock: permissions are changed alone'));
+      return route.fulfill(permissionsWrite(state, node, body.permissions as PermissionsBody, opsOf(node).includes('updatePermissions')) ?? entry(node));
+    }
     if (body.aspectNames) {
       if (Object.keys(body).length > 1) return route.fulfill(apiError(400, 'mock: aspectNames are changed alone'));
       if (!opsOf(node).includes('update')) return route.fulfill(forbidden());
@@ -1174,6 +1282,67 @@ function writeResponse(
     return route.fulfill(entry(node));
   }
   return null;
+}
+
+// ---- Permissions, as ACS 26.1 answers (see the M5 API facts). ----
+
+interface PermissionsBody {
+  isInheritanceEnabled?: boolean;
+  locallySet?: { authorityId?: string; name?: string; accessStatus?: string }[];
+}
+
+/**
+ * Applies a permissions PUT, or answers why not (null: done). `locallySet` replaces the local list; inside a
+ * site with inheritance off the site's manager group is (re-)added. Turning inheritance on leaves it in the local
+ * list (re-checked on ACS 26.1). Without updatePermissions a change is 403; a PUT that changes nothing passes.
+ */
+function permissionsWrite(state: MockState, node: MockNode, body: PermissionsBody, mayChange: boolean) {
+  const known = { ...PEOPLE(), ...groupsOf(state) };
+  const local = body.locallySet?.map((e) => ({ authorityId: e.authorityId ?? '', name: e.name ?? '', accessStatus: (e.accessStatus ?? 'ALLOWED') as MockPermission['accessStatus'] }));
+  for (const e of local ?? []) {
+    if (!(e.authorityId in known)) return apiError(400, `11040041 Cannot set permissions on this node - unknown authority: ${e.authorityId}`);
+    if (!WRITABLE_ROLES.includes(e.name)) return apiError(400, `11040042 Cannot set permissions on this node - unknown access level: ${e.name}`);
+  }
+  const wasInheriting = node.perms?.inherit !== false;
+  const inherit = body.isInheritanceEnabled ?? wasInheriting;
+  let next = local ?? localPermissions(state, node);
+  const siteId = siteOfNode(state.nodes!, node);
+  const manager: MockPermission = { authorityId: `GROUP_site_${siteId}_SiteManager`, name: 'SiteManager', accessStatus: 'ALLOWED' };
+  const isManagerEntry = (e: MockPermission) => e.authorityId === manager.authorityId && e.name === manager.name && e.accessStatus === 'ALLOWED';
+  if (siteId && !inherit && !next.some(isManagerEntry)) next = [...next, manager];
+  const key = (list: MockPermission[]) => JSON.stringify(list.map((e) => `${e.authorityId}|${e.name}|${e.accessStatus}`).sort());
+  const changed = inherit !== wasInheriting || key(next) !== key(localPermissions(state, node));
+  if (changed && !mayChange) return apiError(403, '11040043 Permission was denied');
+  node.perms = { inherit, local: next };
+  return null;
+}
+
+/**
+ * Group search through POST /search, as the client asks it: `TYPE:"cm:authorityContainer"` with a display name
+ * word prefix or an id part; site groups only left out when the query says so. Null for any other search.
+ */
+function authoritySearchResponse(body: SearchBody, groups: Record<string, string>): { status: number; body: unknown } | null {
+  const query = typeof body?.query?.query === 'string' ? body.query.query : '';
+  if (!query.startsWith('TYPE:"cm:authorityContainer"')) return null;
+  const displayTerm = query.match(/cm:authorityDisplayName:"((?:\\.|[^"\\])*)\*"/)?.[1];
+  const nameTerm = query.match(/cm:authorityName:"\*((?:\\.|[^"\\])*)\*"/)?.[1];
+  if (displayTerm === undefined || nameTerm === undefined) return { status: 500, body: { error: { statusCode: 500, briefSummary: 'mock: unexpected authority query' } } };
+  if (!body.include?.includes('properties')) return { status: 400, body: { error: { statusCode: 400, briefSummary: 'mock: the client needs include=properties' } } };
+  const withoutSites = query.includes('AND NOT cm:authorityName:"GROUP_site_*"');
+  const term = displayTerm.replace(/\\(.)/g, '$1').toLowerCase();
+  const found = Object.entries(groups).filter(([id, name]) =>
+    id !== 'GROUP_EVERYONE' && !(withoutSites && id.startsWith('GROUP_site_')) &&
+    (` ${name.toLowerCase()}`.includes(` ${term}`) || id.toLowerCase().includes(nameTerm.replace(/\\(.)/g, '$1').toLowerCase())));
+  const skip = body.paging?.skipCount ?? 0;
+  const max = body.paging?.maxItems ?? 100;
+  const entries = found.slice(skip, skip + max).map(([id, name]) => ({ entry: {
+    id: `auth-${id}`, name: id, nodeType: 'cm:authorityContainer', isFolder: false, isFile: false, location: 'nodes',
+    properties: { 'cm:authorityName': id, 'cm:authorityDisplayName': name }, search: { score: 1 },
+  } }));
+  return { status: 200, body: { list: {
+    pagination: { count: entries.length, hasMoreItems: skip + entries.length < found.length, totalItems: found.length, skipCount: skip, maxItems: max },
+    entries,
+  } } };
 }
 
 // ---- Check-out over the CMIS 1.1 browser binding, as ACS 26.1 answers. ----

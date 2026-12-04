@@ -44,7 +44,7 @@ test.describe('version history', () => {
   test('newest first with label, kind, date, modifier, size and comment; the current one marked; ten at a time', async ({ page }) => {
     const s = state({ extraNodes: [LONG] });
     await login(page, s, '/browse/lib?sel=long');
-    await expect(details(page).getByRole('tab')).toHaveText(['Properties', 'Versions', 'Comments (0)']);
+    await expect(details(page).getByRole('tab')).toHaveText(['Properties', 'Permissions', 'Versions', 'Comments (0)']);
     await expect(details(page).getByRole('tabpanel')).toContainText('Mimetype');
     await openVersions(page);
     await expect(labels(page)).toHaveText(['5.0', '4.2', '4.1', '4.0', '3.2', '3.1', '3.0', '2.2', '2.1', '2.0']);
@@ -416,7 +416,7 @@ test('Swedish: Versioner, Ladda upp ny version, Återställ, låst av', async ({
   const s = state();
   await login(page, s, '/browse/lib?sel=report');
   await page.getByRole('radio', { name: 'Svenska' }).click();
-  await expect(details(page).getByRole('tab')).toHaveText(['Egenskaper', 'Versioner', 'Kommentarer (2)']);
+  await expect(details(page).getByRole('tab')).toHaveText(['Egenskaper', 'Behörigheter', 'Versioner', 'Kommentarer (2)']);
   await openVersions(page);
   await expect(versions(page).first()).toContainText('Delversion');
   await expect(versions(page).first()).toContainText('Aktuell');
@@ -445,6 +445,8 @@ test('keyboard only: open the Versions tab, upload a major version, revert, down
   await login(page, s, '/document/report');
   const tab = versionsTab(page);
   await tabTo(page, details(page).getByRole('tab', { name: 'Properties' }));
+  // Past Permissions.
+  await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   await expect(tab).toBeFocused();
   await expect(tab).toHaveAttribute('aria-selected', 'true');

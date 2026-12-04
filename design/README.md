@@ -19,6 +19,9 @@ invented sample data.
 | Egenskaper      | Properties        | node properties / aspects        |
 | Versioner       | Versions          | `VersionsApi`                    |
 | Kommentarer     | Comments          | `CommentsApi`                    |
+| Behörigheter    | Permissions       | node `permissions` (`locallySet`, `inherited`, `isInheritanceEnabled`) |
+| Satta på det här objektet / Ärvda | Set on this item / Inherited | `locallySet` / `inherited` |
+| Alla            | Everyone          | `GROUP_EVERYONE`                 |
 | Utcheckad       | Checked out/locked| lock / working copy              |
 | Huvud-/delversion | Major/minor     | `majorVersion` on upload         |
 
@@ -46,7 +49,9 @@ invented sample data.
   When ≥1 row is checked the toolbar becomes a dark selection bar (download, copy, move, delete, clear).
 - **Right panel** (document functions):
   - One document: header (type, name, size, version, favourite), quick actions
-    (Visa, Ladda ner, Redigera, Dela, Mer), tabs **Egenskaper / Versioner / Kommentarer** (Properties / Versions / Comments; Egenskaper replaces Detaljer).
+    (Visa, Ladda ner, Redigera, Dela, Mer), tabs **Egenskaper / Behörigheter / Versioner / Kommentarer** (Properties / Permissions / Versions / Comments; Egenskaper replaces Detaljer).
+    Behörigheter: the read tab of `Dokumentvy.dc.html`; with the right to change, a role select and a remove button per
+    row, the inheritance checkbox (off asks first) and *Lägg till person eller grupp* (dialog: role, search, suggestions).
     Properties tab starts with a read-only summary, then the groups from the forms config; view mode and edit mode
     (form, Spara/Avbryt).
   - Several checked: bulk panel (shared tag/status update, zip download, start workflow).

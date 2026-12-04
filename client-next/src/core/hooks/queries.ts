@@ -22,6 +22,7 @@ import { COMMENTS_PAGE_SIZE, listComments } from '../api/comments';
 import { findSites, getDocumentLibraryId, getSite, listMySites, listSites, MY_SITES_PAGE_SIZE, SITES_PAGE_SIZE, WRITER_ROLES, type AppSite } from '../api/sites';
 import { waitForRendition } from '../preview/previewPlan';
 import { getClassDefinition, type ClassDefinition } from '../api/model';
+import { AUTHORITY_PAGE_SIZE, findGroups, findPeople, getGroupName, getPersonName, type Authority } from '../api/permissions';
 import type { FormModel } from '../forms/resolve';
 
 /** Query keys, exported so other code can invalidate. A shorter key matches all longer ones. */
@@ -52,6 +53,10 @@ export const queryKeys = {
   modelClass: (kind: 'type' | 'aspect', id: string) => ['model', kind, id] as const,
   /** What the properties form needs for a node of this type with these aspects. */
   formModel: (nodeType: string, aspectNames: string[]) => ['model', 'form', nodeType, ...aspectNames] as const,
+  /** The display name of a user or group. */
+  authority: (id: string) => ['authority', id] as const,
+  /** People or groups matching a term (the Add user or group dialog). */
+  authoritySearch: (kind: 'people' | 'groups', term: string) => ['authoritySearch', kind, term] as const,
   /** Everything about searches. */
   search: () => ['search'] as const,
   allSearchResults: () => ['search', 'results'] as const,
@@ -268,6 +273,35 @@ export function useComments(nodeId: string) {
     initialPageParam: 0,
     getNextPageParam: (last) => (last.hasMoreItems ? last.skipCount + COMMENTS_PAGE_SIZE : undefined),
     retry: retryUnlessClientError,
+  });
+}
+
+/**
+ * Display names of users and groups by id, each asked for once; an id is missing from the map while its
+ * name loads, and when the authority no longer exists.
+ */
+export function useAuthorityNames(ids: string[]): Map<string, string> {
+  const results = useQueries({
+    queries: ids.map((id) => ({
+      queryKey: queryKeys.authority(id),
+      queryFn: () => (id.startsWith('GROUP_') ? getGroupName(id) : getPersonName(id)),
+      staleTime: Infinity,
+      retry: retryUnlessClientError,
+      // A removed authority (404) is not asked for again by the next panel that shows it.
+      retryOnMount: false,
+    })),
+  });
+  return new Map(ids.flatMap((id, i) => (results[i].data ? [[id, results[i].data!] as const] : [])));
+}
+
+/** People or groups matching `term`, in pages of 10; asked for only while `enabled`. */
+export function useAuthoritySearch(kind: 'people' | 'groups', term: string, enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: queryKeys.authoritySearch(kind, term),
+    queryFn: ({ pageParam }) => (kind === 'people' ? findPeople : findGroups)(term, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last: Page<Authority>) => (last.hasMoreItems ? last.skipCount + AUTHORITY_PAGE_SIZE : undefined),
+    enabled,
   });
 }
 

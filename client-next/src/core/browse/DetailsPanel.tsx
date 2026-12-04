@@ -19,6 +19,7 @@ import { isSiteLibrary } from '../api/location';
 import { CheckoutLink } from '../checkout/CheckoutLink';
 import { PropertiesTab } from '../forms/PropertiesTab';
 import { Markdown } from '../markdown/Markdown';
+import { PermissionsTab } from '../permissions/PermissionsTab';
 
 export function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -127,6 +128,7 @@ export function DocumentDetails({ node, omit, lead, children }: DetailsProps & {
       <Tabs className="tabs">
         <TabList className="tab-list" aria-label={t('documentTabs')}>
           <Tab id="details" className="tab">{t('tabProperties')}</Tab>
+          <Tab id="permissions" className="tab">{t('tabPermissions')}</Tab>
           <Tab id="versions" className="tab">{t('tabVersions')}</Tab>
           <Tab id="comments" className="tab"><CommentsTabLabel node={node} /></Tab>
         </TabList>
@@ -145,6 +147,9 @@ export function DocumentDetails({ node, omit, lead, children }: DetailsProps & {
             }
           />
           {children}
+        </TabPanel>
+        <TabPanel id="permissions" className="tab-panel">
+          <PermissionsTab node={node} />
         </TabPanel>
         <TabPanel id="versions" className="tab-panel">
           <Actions node={node} label="versionActions" placement="versions" />
@@ -190,11 +195,15 @@ export function FolderDetails({ node, name, lead, children }: DetailsProps & { n
         <Tabs className="tabs">
           <TabList className="tab-list" aria-label={t('folderTabs')}>
             <Tab id="details" className="tab">{t('tabProperties')}</Tab>
+            <Tab id="permissions" className="tab">{t('tabPermissions')}</Tab>
             <Tab id="comments" className="tab"><CommentsTabLabel node={node} /></Tab>
           </TabList>
           <TabPanel id="details" className="tab-panel" shouldForceMount>
             <PropertiesTab key={node.id} node={node} facts={<dl className="detail-list"><Dates node={node} /></dl>} />
             {children}
+          </TabPanel>
+          <TabPanel id="permissions" className="tab-panel">
+            <PermissionsTab node={node} />
           </TabPanel>
           <TabPanel id="comments" className="tab-panel">
             <CommentList node={node} />

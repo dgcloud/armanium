@@ -27,3 +27,7 @@ export const PlusIcon = () => <Icon size={15}><path d="M12 5v14M5 12h14" /></Ico
 export const ChevronDownIcon = () => <Icon size={12}><path d="M6 9l6 6 6-6" /></Icon>;
 export const UploadIcon = () => <Icon size={15}><path d="M12 16V4M7 9l5-5 5 5M4 20h16" /></Icon>;
 export const PenIcon = () => <Icon><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></Icon>;
+export const UserIcon = () => <Icon><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></Icon>;
+export const GroupIcon = () => (
+  <Icon><circle cx="9" cy="8" r="3.5" /><path d="M2 20a7 7 0 0 1 14 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 13.5a7 7 0 0 1 4 6.5" /></Icon>
+);

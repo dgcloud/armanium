@@ -5,6 +5,7 @@ import {
   ContentApi,
   DownloadsApi,
   FavoritesApi,
+  GroupsApi,
   NodesApi,
   PeopleApi,
   QueriesApi,
@@ -139,6 +140,9 @@ export const apis = {
   },
   get comments() {
     return new CommentsApi(getApi());
+  },
+  get groups() {
+    return new GroupsApi(getApi());
   },
 };
 

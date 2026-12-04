@@ -370,6 +370,48 @@ updated only after the repository accepted a change (`src/core/actions/mutations
 and the lists that show it. A refused change to a locked document says "… is locked"; "… or something in it is
 locked" is for folders.
 
+## Permissions
+
+Folders and documents have a **Permissions** tab after Properties (not a site's document library: its permissions
+belong to the site). Everyone who can read the item sees it: whether it inherits from its parent folder, what is
+**Set on this item** (`locallySet`) and, while it inherits, what is **Inherited**. Each row has a user or group icon,
+the display name and the role; rows are sorted by name, an authority with two roles has two rows, a `DENIED` entry
+says "Denied". The data comes with the node (`include=permissions` is part of `NODE_INCLUDE`), so the tab adds no
+request of its own except one per user (`GET /people/{id}`) or group (`GET /groups/{id}`) to name it, cached for the
+session; while it loads, or for an authority that no longer exists, the id is shown (groups without `GROUP_`).
+
+Names made without a request (`src/core/permissions/authorities.ts`): `GROUP_EVERYONE` is Everyone; a site's groups
+are `GROUP_site_<siteId>_Site<Role>` (named "<site> <role>") and `GROUP_site_<siteId>` ("<site> all members"). The
+role is read from the end of the name, as site ids may contain `_` and `-`. The site title is used when the item is
+in that site, otherwise the site id with a capital. Roles Consumer, Editor, Contributor, Collaborator, Coordinator
+and the four Site roles are translated; any other permission name (e.g. `ReadPermissions`) is shown as it is.
+
+Changing is offered only when the item's `allowableOperations` has `updatePermissions` (in a site: its managers;
+a collaborator or consumer gets the tab read-only). Each change is written at once, one at a time, with the tab's
+controls disabled meanwhile:
+
+- **Role** of a row set on the item: a select with the item's `settable` roles (plus the row's role when it is not
+  one of them); not for Denied rows, nor for a group of another site (any site group on an item outside a site).
+- **Remove** a row set on the item (Denied rows and other sites' groups set elsewhere too).
+- **Inherit permissions from the parent folder**: turning it off asks first (everyone with access only through the
+  parent folder loses it); turning it on does not. Sent alone (`{ "isInheritanceEnabled": false }`), the local list
+  stays. Inside a site the repository then adds the site's manager group to the local list itself and puts it back
+  on every write: that row has no controls and says that site managers always keep access. Turning inheritance on
+  again leaves it set on the item as an ordinary row that can be removed.
+- **Add user or group**: a role (`settable`, Consumer first chosen), then a person (`/queries/people`) or group
+  found by name (search API, `cm:authorityContainer`; `GET /groups` has no name filter), at least 2 characters,
+  10 per page with Show more. Always offered without searching: Everyone and, inside a site, that site's four role
+  groups. Site groups are left out of the group search (in the query and once more in the client), so a group of
+  another site is never offered. An authority that already has the chosen role here shows "already added". The
+  dialog stays open for more.
+
+Role, remove and add read the local list again first and send it whole with the one change
+(`PUT /nodes/{id}` with `{ "permissions": { "locallySet": [...] } }` replaces the list), so a change someone else made
+meanwhile is kept. When the row being changed or removed is no longer there as shown, nothing is written: the tab
+says someone else changed the permissions meanwhile and shows them as they are now. A refusal shows the repository's reason (e.g. "unknown authority") and reloads the item; no answer
+says the change may or may not have been made. Items below a changed folder load their permissions and actions again
+when shown.
+
 ## Check out, locks and working copies
 
 **Check out** (documents the user may change that are not locked, checked out or a working copy) asks how, with

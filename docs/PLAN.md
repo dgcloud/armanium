@@ -57,7 +57,7 @@ axe-core check (Playwright, mocked backend) of the views it touched.
 | M2 | Search | Global search, results view, facets, left-panel filters and quick filters |
 | M3 | Write operations | Upload (drop zone, multi-file queue), new folder, rename, copy/move/delete, selection bar, zip download, versions (new major/minor version, revert, download), comments, locked indication, check-out (lock only, or a working copy with check-in and cancel), working-copy badge and links |
 | M4 | Configurable forms | Model fetch + cache (types, aspects, parent types), forms config file (`forms.config.json`, sample with every key), Properties tab with groups and auto groups, widgets per data type, validation (model constraints and config checks), edit properties, multilingual (mltext) fields, manage aspects (add/remove from a configured list), markdown descriptions (page heading, list tooltips), edit site name and description |
-| M5 | Permissions | View and edit permissions on a node, inheritance toggle |
+| M5 | Permissions | Permissions tab on folders and documents for every reader: inheritance, local and inherited entries with user/group names (site groups and Everyone named without a request), roles en/sv, Denied marked; with `updatePermissions`: change role, remove, inheritance toggle (off asks first), add user or group (people query, group search without site groups, Everyone and the current site's groups offered); each change re-reads and writes at once |
 | M6 | Mobile | Layouts below 768px per `design/README.md`: bottom nav, drawer, sheets, FAB upload, mobile document and search |
 | M7 | Hardening | Full WCAG 2.1 AA pass (keyboard, screen reader, contrast), customer-fork guide, config reference |
 
@@ -75,7 +75,7 @@ are stable.
 ## Design gaps to close before the milestone that needs them
 
 - M3: dialogs for Skapa, Flytta/Kopiera till, multi-file upload queue.
-- M5: permissions editor (only a read tab is drawn).
+- ~~M5: permissions editor~~ closed in M5: the editor follows the drawn read tab (see `client-next/README.md`, Permissions).
 - M6: Favoriter and Senaste views; desktop pages are not responsive in the mockups.
 
 ## Deferred (not in first release)

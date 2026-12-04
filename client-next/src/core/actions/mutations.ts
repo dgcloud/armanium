@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query';
 import type { FavouriteItem } from '../api/favorites';
 import { changeAspects, createFolder, deleteNode, restoreNode, updateProperties, type AppNode, type FolderFields, type Page } from '../api/nodes';
+import { changePermissions, type PermissionChange } from '../api/permissions';
 import { queryKeys } from '../hooks/queries';
 import { isAtOrBelow, mapPages, pagesContain, removeFromPages, renamed } from './cache';
 
@@ -107,6 +108,24 @@ export function useChangeAspects() {
   return useMutation({
     mutationFn: ({ node, add, remove }: { node: AppNode; add: string[]; remove: string[] }) => changeAspects(node.id, add, remove),
     onSuccess: (saved) => cacheSaved(qc, saved),
+  });
+}
+
+/** One change of the node's permissions (see `changePermissions`); the node then shows them as the repository answered. */
+export function useChangePermissions() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ node, change }: { node: AppNode; change: PermissionChange }) => changePermissions(node.id, change),
+    onSuccess: (saved) => {
+      // Everything below inherits the change: its permissions and allowed actions load again when shown.
+      const below = (n: AppNode | undefined) => !!n?.pathElements.some((e) => e.id === saved.id);
+      void qc.invalidateQueries({ queryKey: queryKeys.nodes(), predicate: (q) => below(q.state.data as AppNode | undefined) });
+      void qc.invalidateQueries({
+        queryKey: queryKeys.allChildren(),
+        predicate: (q) => q.queryKey[1] === saved.id || below(qc.getQueryData<AppNode>(queryKeys.node(q.queryKey[1] as string))),
+      });
+      return cacheSaved(qc, saved);
+    },
   });
 }
 
