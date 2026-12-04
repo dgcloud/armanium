@@ -1,4 +1,5 @@
 import { apis } from './client';
+import type { Page } from './nodes';
 import { mapSite, type AppSite } from './sites';
 
 export interface FavouriteItem {
@@ -8,11 +9,13 @@ export interface FavouriteItem {
   isFolder: boolean;
 }
 
-export async function listFavourites(): Promise<FavouriteItem[]> {
-  // shortcut: first 100 favourites only, add paging if users keep more.
+export const FAVOURITES_PAGE_SIZE = 25;
+
+export async function listFavourites(skipCount: number): Promise<Page<FavouriteItem>> {
   const res = await apis.favorites.listFavorites('-me-', {
     where: '(EXISTS(target/file) OR EXISTS(target/folder))',
-    maxItems: 100,
+    skipCount,
+    maxItems: FAVOURITES_PAGE_SIZE,
   });
   const items: FavouriteItem[] = [];
   for (const { entry } of res.list?.entries ?? []) {
@@ -20,7 +23,8 @@ export async function listFavourites(): Promise<FavouriteItem[]> {
     const node = target.folder ?? target.file;
     if (node?.guid) items.push({ id: node.guid, name: node.name ?? '', isFolder: !!target.folder });
   }
-  return items;
+  const p = res.list?.pagination;
+  return { items, totalItems: p?.totalItems ?? items.length, hasMoreItems: !!p?.hasMoreItems, skipCount: p?.skipCount ?? skipCount };
 }
 
 export async function addFavourite(nodeId: string, isFolder: boolean): Promise<void> {

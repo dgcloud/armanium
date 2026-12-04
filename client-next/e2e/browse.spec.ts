@@ -47,6 +47,35 @@ test('favourites show an empty state', async ({ page }) => {
   await expect(nav).toContainText('No favourites yet.');
 });
 
+test('favourites load a page at a time; Show more loads the rest, announces it and keeps focus; removing one updates the list', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', (r) => r.url().includes('/people/-me-/favorites') && r.url().includes('target%2Ffile') && requests.push(new URL(r.url()).search));
+  await login(page, { expired: false, favourites: Array.from({ length: 30 }, (_, i) => `big-${i}`) });
+  const nav = page.getByRole('navigation', { name: 'Browse' });
+  const toggle = nav.getByRole('button', { name: /Favourites/ });
+  await expect(toggle).toContainText('30');
+  await toggle.click();
+  const favourites = nav.getByRole('region', { name: /Favourites/ });
+  await expect(favourites.getByRole('link')).toHaveCount(25);
+  await expect(favourites.getByRole('status')).toHaveText('Showing 25 of 30');
+  expect(requests[0]).toContain('skipCount=0&maxItems=25');
+  expect((await axe(page)).violations).toEqual([]);
+
+  await favourites.getByRole('button', { name: 'Show more' }).click();
+  await expect(favourites.getByRole('link')).toHaveCount(30);
+  expect(requests.some((q) => q.includes('skipCount=25'))).toBe(true);
+  await expect(favourites.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+  await expect(favourites.getByRole('status')).toHaveText('Showing 30 of 30');
+  await expect(favourites.getByRole('status')).toBeFocused();
+
+  // The star on an item still updates the list (the loaded pages are fetched again).
+  await favourites.getByRole('link', { name: 'Folder Child 00' }).click();
+  await page.getByRole('complementary').getByRole('button', { name: 'Remove from favourites' }).click();
+  await expect(favourites.getByRole('link')).toHaveCount(29);
+  await expect(favourites.getByRole('status')).toHaveText('Showing 29 of 29');
+  await expect(toggle).toContainText('29');
+});
+
 test('expanding a tree folder requests and shows its children', async ({ page }) => {
   await login(page);
   const alpha = item(page, 'Alpha');

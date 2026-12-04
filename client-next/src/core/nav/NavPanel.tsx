@@ -9,6 +9,7 @@ import { useBrowseLocation } from '../hooks/useBrowseLocation';
 import { useLandingSite } from '../hooks/useLandingSite';
 import { useT } from '../i18n';
 import { FolderIcon } from '../browse/icons';
+import { ShowMore } from '../browse/ShowMore';
 import { FolderTree } from './FolderTree';
 import { NavSection } from './NavSection';
 import { SitesSection } from './SitesSection';
@@ -36,26 +37,38 @@ function FoldersSection({ siteId, currentId, ancestorIds }: { siteId: string | n
 function FavouritesSection() {
   const t = useT();
   const favourites = useFavourites();
+  const items = favourites.data?.pages.flatMap((p) => p.items) ?? [];
   return (
-    <NavSection id="favourites" title={t('navFavourites')} count={favourites.data?.length} defaultOpen={false}>
+    <NavSection id="favourites" title={t('navFavourites')} count={favourites.data?.pages[0]?.totalItems} defaultOpen={false}>
       {favourites.isError ? (
         <Failed>{t('loadError')}</Failed>
       ) : !favourites.data ? (
         <Status>{t('loading')}</Status>
-      ) : favourites.data.length === 0 ? (
+      ) : items.length === 0 ? (
         <p className="muted nav-status">{t('navNoFavourites')}</p>
       ) : (
-        <ul className="nav-list">
-          {favourites.data.map((f) => (
-            <li key={f.id}>
-              <Link to={`${f.isFolder ? '/browse' : '/document'}/${f.id}`} className="nav-favourite">
-                {/* Not decoration: it tells folders from documents (the name says "Folder" too). */}
-                {f.isFolder && <span className="nav-favourite-icon" role="img" aria-label={t('folder')}><FolderIcon /></span>}
-                <span className="nav-favourite-name">{f.name}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="nav-list">
+            {items.map((f) => (
+              <li key={f.id}>
+                <Link to={`${f.isFolder ? '/browse' : '/document'}/${f.id}`} className="nav-favourite">
+                  {/* Not decoration: it tells folders from documents (the name says "Folder" too). */}
+                  {f.isFolder && <span className="nav-favourite-icon" role="img" aria-label={t('folder')}><FolderIcon /></span>}
+                  <span className="nav-favourite-name">{f.name}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {(favourites.hasNextPage || favourites.data.pages.length > 1) && (
+            <ShowMore
+              shown={items.length}
+              total={favourites.data.pages[0]?.totalItems ?? items.length}
+              hasMore={favourites.hasNextPage}
+              loading={favourites.isFetchingNextPage}
+              onMore={() => void favourites.fetchNextPage()}
+            />
+          )}
+        </>
       )}
     </NavSection>
   );

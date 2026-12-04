@@ -77,8 +77,10 @@ export interface Authority {
   detail?: string;
 }
 
-/** The user's text without wildcards, as one phrase-safe string. */
-const searchText = (term: string) => term.replace(/[*?]/g, ' ').replace(/\s+/g, ' ').trim();
+/** Quotes and backslashes are dropped: the repository answers 500 to a query with them, even escaped. */
+const searchText = (term: string) => term.replace(/["\\]/g, '').replace(/[*?]/g, ' ').replace(/\s+/g, ' ').trim();
+
+const NO_RESULTS: Page<Authority> = { items: [], totalItems: 0, hasMoreItems: false, skipCount: 0 };
 
 /**
  * The search query for people when `term` has several words: each word starts the first name, last name or
@@ -91,7 +93,9 @@ export function peopleQuery(term: string): string {
 
 /** People whose name, id or e-mail matches `term` (at least 2 characters); with several words, each must match. */
 export async function findPeople(term: string, skipCount: number): Promise<Page<Authority>> {
-  if (searchText(term).includes(' ')) {
+  const text = searchText(term);
+  if (!text) return NO_RESULTS;
+  if (text.includes(' ')) {
     const res = await apis.search.search({
       query: { query: peopleQuery(term), language: 'afts' },
       include: ['properties'],
@@ -106,7 +110,7 @@ export async function findPeople(term: string, skipCount: number): Promise<Page<
     const p = res.list?.pagination;
     return { items, totalItems: p?.totalItems ?? items.length, hasMoreItems: !!p?.hasMoreItems, skipCount: p?.skipCount ?? skipCount };
   }
-  const res = await apis.queries.findPeople(term, { skipCount, maxItems: AUTHORITY_PAGE_SIZE, fields: ['id', 'displayName', 'email'] });
+  const res = await apis.queries.findPeople(text, { skipCount, maxItems: AUTHORITY_PAGE_SIZE, fields: ['id', 'displayName', 'email'] });
   const items = (res.list?.entries ?? []).map(({ entry }) => ({ id: entry.id, name: entry.displayName || entry.id, ...(entry.email && { detail: entry.email }) }));
   const p = res.list?.pagination;
   return { items, totalItems: p?.totalItems ?? items.length, hasMoreItems: !!p?.hasMoreItems, skipCount: p?.skipCount ?? skipCount };
@@ -122,6 +126,7 @@ export function groupQuery(term: string): string {
 }
 
 export async function findGroups(term: string, skipCount: number): Promise<Page<Authority>> {
+  if (!searchText(term)) return NO_RESULTS;
   const res = await apis.search.search({
     query: { query: groupQuery(term), language: 'afts' },
     include: ['properties'],

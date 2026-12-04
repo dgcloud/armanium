@@ -811,8 +811,12 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
   max-width: 360px; padding: 6px 10px; border-radius: 6px; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere;
   background: var(--text); color: #fff; box-shadow: 0 8px 24px rgba(24, 34, 47, 0.25);
 }
-/* About ten lines; the rest is cut off (the markdown is not cut in the middle of its source). */
-.tooltip .markdown { max-height: 15em; overflow: hidden; }
+/* About ten lines; the rest is cut off and the last lines fade out, so no line shows sliced in two. */
+.tooltip-text { max-height: 15em; overflow: hidden; }
+.tooltip-text[data-cut] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 3em), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 3em), transparent);
+}
 .tooltip .markdown blockquote { color: inherit; border-left-color: currentColor; }
 .tooltip .markdown code { color: inherit; background: rgba(255, 255, 255, 0.15); }
 

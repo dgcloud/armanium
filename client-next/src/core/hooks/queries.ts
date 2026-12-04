@@ -11,7 +11,7 @@ import {
 } from '@tanstack/react-query';
 import { isNotFoundOrForbidden } from '../api/client';
 import { getRenditionStatus, requestRendition } from '../api/content';
-import { addFavourite, listFavourites, listPinnedSites, pinSite, removeFavourite, unpinSite } from '../api/favorites';
+import { addFavourite, FAVOURITES_PAGE_SIZE, listFavourites, listPinnedSites, pinSite, removeFavourite, unpinSite, type FavouriteItem } from '../api/favorites';
 import { search, SEARCH_PAGE_SIZE, searchQuery, searchTypeCounts, type SearchParams } from '../api/search';
 import { useAuth } from '../auth/AuthContext';
 import { getConfig } from '../config/config';
@@ -309,8 +309,14 @@ export function flatItems(data: InfiniteData<Page<AppNode>> | undefined): AppNod
   return data?.pages.flatMap((p) => p.items) ?? [];
 }
 
+/** The user's favourite documents and folders, 25 per page. */
 export function useFavourites() {
-  return useQuery({ queryKey: queryKeys.favourites(), queryFn: listFavourites });
+  return useInfiniteQuery({
+    queryKey: queryKeys.favourites(),
+    queryFn: ({ pageParam }) => listFavourites(pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last: Page<FavouriteItem>) => (last.hasMoreItems ? last.skipCount + FAVOURITES_PAGE_SIZE : undefined),
+  });
 }
 
 function useFavouriteMutation<V extends { nodeId: string }>(fn: (v: V) => Promise<void>) {

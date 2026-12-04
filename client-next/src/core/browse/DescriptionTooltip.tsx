@@ -22,7 +22,12 @@ export function DescriptionTooltip({ description, children }: { description: str
     <TooltipTrigger delay={600}>
       <Trigger triggerRef={trigger}>{children as ReactElement<TriggerProps>}</Trigger>
       <Tooltip triggerRef={trigger} className="tooltip" placement="bottom start" offset={4}>
-        <div aria-hidden="true"><Markdown text={description} links={false} /></div>
+        {/* data-cut fades the bottom edge when the markdown is taller than the limit, so a cut line is not mistaken for the end. */}
+        <div
+          className="tooltip-text"
+          aria-hidden="true"
+          ref={(el) => void el?.toggleAttribute('data-cut', el.scrollHeight > el.clientHeight)}
+        ><Markdown text={description} links={false} /></div>
         <span className="visually-hidden">{text}</span>
       </Tooltip>
     </TooltipTrigger>

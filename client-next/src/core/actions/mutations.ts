@@ -76,7 +76,10 @@ function cacheRename(qc: QueryClient, id: string, name: string) {
   qc.setQueriesData<AppNode>({ queryKey: queryKeys.nodes() }, (old) => old && renamed(old, id, name));
   qc.setQueriesData<Pages>({ queryKey: queryKeys.allChildren() }, (old) => old && mapPages(old, (n) => renamed(n, id, name)));
   qc.setQueriesData<Pages>({ queryKey: queryKeys.allSearchResults() }, (old) => old && mapPages(old, (n) => renamed(n, id, name)));
-  qc.setQueryData<FavouriteItem[]>(queryKeys.favourites(), (old) => old?.map((f) => (f.id === id ? { ...f, name } : f)));
+  qc.setQueryData<InfiniteData<Page<FavouriteItem>>>(queryKeys.favourites(), (old) => old && {
+    ...old,
+    pages: old.pages.map((p) => ({ ...p, items: p.items.map((f) => (f.id === id ? { ...f, name } : f)) })),
+  });
 }
 
 /**
@@ -144,7 +147,7 @@ export function useDeleteNode() {
         predicate: (q) => !!q.state.data && isAtOrBelow(q.state.data as AppNode, node.id),
         refetchType: 'none',
       });
-      if (qc.getQueryData<FavouriteItem[]>(queryKeys.favourites())?.some((f) => f.id === node.id)) {
+      if (qc.getQueryData<InfiniteData<Page<FavouriteItem>>>(queryKeys.favourites())?.pages.some((p) => p.items.some((f) => f.id === node.id))) {
         void qc.invalidateQueries({ queryKey: queryKeys.favourites() });
       }
       // Totals and the paging offsets of the lists it was in.

@@ -54,7 +54,12 @@ describe('groupQuery', () => {
   });
 
   it('keeps the user from adding wildcards or leaving the phrase', () => {
-    expect(groupQuery(' a*b? "c\\ ')).toBe('TYPE:"cm:authorityContainer" AND (cm:authorityDisplayName:"a b \\"c\\\\*" OR cm:authorityName:"*a b \\"c\\\\*") AND NOT cm:authorityName:"GROUP_site_*"');
+    expect(groupQuery(' a*b? c ')).toBe('TYPE:"cm:authorityContainer" AND (cm:authorityDisplayName:"a b c*" OR cm:authorityName:"*a b c*") AND NOT cm:authorityName:"GROUP_site_*"');
+  });
+
+  it('removes double quotes and backslashes, which make the repository answer 500', () => {
+    expect(groupQuery('rea" ser\\')).toBe(groupQuery('rea ser'));
+    expect(groupQuery('re"a\\b')).toBe(groupQuery('reab'));
   });
 });
 
@@ -65,7 +70,13 @@ describe('peopleQuery', () => {
     expect(peopleQuery('  user   rea ')).toBe(`TYPE:"cm:person" AND ${word('user')} AND ${word('rea')}`);
   });
 
-  it('escapes the user input as the group query does', () => {
-    expect(peopleQuery('a*b "c\\')).toBe('TYPE:"cm:person" AND (cm:firstName:"a*" OR cm:lastName:"a*" OR cm:userName:"a*") AND (cm:firstName:"b*" OR cm:lastName:"b*" OR cm:userName:"b*") AND (cm:firstName:"\\"c\\\\*" OR cm:lastName:"\\"c\\\\*" OR cm:userName:"\\"c\\\\*")');
+  it('splits at wildcards as the group query does', () => {
+    expect(peopleQuery('a*b c')).toBe(peopleQuery('a b c'));
+  });
+
+  it('removes double quotes and backslashes, which make the repository answer 500', () => {
+    expect(peopleQuery('rea" ser\\')).toBe(peopleQuery('rea ser'));
+    expect(peopleQuery('re"a\\b')).toBe(peopleQuery('reab'));
+    expect(peopleQuery('rea" ser')).toBe('TYPE:"cm:person" AND (cm:firstName:"rea*" OR cm:lastName:"rea*" OR cm:userName:"rea*") AND (cm:firstName:"ser*" OR cm:lastName:"ser*" OR cm:userName:"ser*")');
   });
 });

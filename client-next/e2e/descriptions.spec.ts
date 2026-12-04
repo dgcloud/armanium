@@ -123,7 +123,11 @@ test.describe('tooltips in the lists', () => {
     await expect(folderCard(page, 'Long')).toBeFocused();
     await expect(shown(page).locator('p').first()).toHaveText('Line 1 of a long description.');
     // Cut by height, at whole lines of markdown; the accessible description by length.
-    expect(await shown(page).evaluate((el) => [el.scrollHeight > el.clientHeight, el.clientHeight <= 15 * 12 + 1])).toEqual([true, true]);
+    const text = tooltip(page).locator('.tooltip-text');
+    expect(await text.evaluate((el) => [el.scrollHeight > el.clientHeight, el.clientHeight <= 15 * 12 + 1])).toEqual([true, true]);
+    // The cut is visible: the bottom edge fades out instead of ending in a sliced line.
+    await expect(text).toHaveAttribute('data-cut', '');
+    expect(await text.evaluate((el) => getComputedStyle(el).maskImage)).toContain('linear-gradient');
     await expect(folderCard(page, 'Long')).toHaveAccessibleDescription(/^Line 1 of a long description\. Line 2 .*…$/);
     await page.keyboard.press('Escape');
     await expect(tooltip(page)).toHaveCount(0);
@@ -135,6 +139,8 @@ test.describe('tooltips in the lists', () => {
     await login(page, state(), '/browse/lib');
     await row(page, 'report.pdf').hover();
     await expect(shown(page)).toHaveText('Draft for review');
+    // Not cut: no fade.
+    await expect(tooltip(page).locator('.tooltip-text')).not.toHaveAttribute('data-cut');
     await heading(page).hover();
     await expect(tooltip(page)).toHaveCount(0);
     // Out of the way: the list scrolls under a resting pointer, and a hovered folder card would show its own tooltip.
