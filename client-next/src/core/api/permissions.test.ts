@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyChange, groupQuery } from './permissions';
+import { applyChange, groupQuery, peopleQuery } from './permissions';
 
 const allowed = (authorityId: string, name: string) => ({ authorityId, name, accessStatus: 'ALLOWED' });
 const denied = (authorityId: string, name: string) => ({ authorityId, name, accessStatus: 'DENIED' });
@@ -7,11 +7,18 @@ const denied = (authorityId: string, name: string) => ({ authorityId, name, acce
 describe('applyChange', () => {
   const local = [allowed('ann', 'Editor'), allowed('ann', 'Consumer'), denied('bob', 'Consumer'), allowed('GROUP_x', 'Collaborator')];
 
-  it('adds an allowed entry at the end, once', () => {
+  it('adds an allowed entry at the end', () => {
     expect(applyChange(local, { kind: 'add', authorityId: 'cid', role: 'Consumer' })).toEqual([...local, allowed('cid', 'Consumer')]);
-    expect(applyChange(local, { kind: 'add', authorityId: 'ann', role: 'Editor' })).toEqual(local);
-    // Denied for bob is a different entry: allowing it adds one.
-    expect(applyChange(local, { kind: 'add', authorityId: 'bob', role: 'Consumer' })).toEqual([...local, allowed('bob', 'Consumer')]);
+    expect(applyChange(local, { kind: 'add', authorityId: 'ann', role: 'Coordinator' })).toEqual([...local, allowed('ann', 'Coordinator')]);
+  });
+
+  it('is null (nothing to write) when the authority already holds the role, allowed or denied', () => {
+    expect(applyChange(local, { kind: 'add', authorityId: 'ann', role: 'Editor' })).toBeNull();
+    // The repository refuses ALLOWED beside DENIED of the same role (400 "Duplicate node permissions").
+    expect(applyChange(local, { kind: 'add', authorityId: 'bob', role: 'Consumer' })).toBeNull();
+    expect(applyChange(local, { kind: 'role', entry: allowed('ann', 'Editor'), role: 'Consumer' })).toBeNull();
+    const withDenied = [allowed('ann', 'Editor'), denied('ann', 'Consumer')];
+    expect(applyChange(withDenied, { kind: 'role', entry: allowed('ann', 'Editor'), role: 'Consumer' })).toBeNull();
   });
 
   it('removes exactly the entry, keeping the same authority with another role or status', () => {
@@ -28,11 +35,11 @@ describe('applyChange', () => {
     expect(applyChange(local, { kind: 'role', entry: allowed('GROUP_x', 'Coordinator'), role: 'Consumer' })).toBeNull();
   });
 
-  it('changes a role; one that the authority holds already is not doubled', () => {
+  it('changes a role', () => {
     expect(applyChange(local, { kind: 'role', entry: allowed('GROUP_x', 'Collaborator'), role: 'Coordinator' }))
       .toEqual([allowed('ann', 'Editor'), allowed('ann', 'Consumer'), denied('bob', 'Consumer'), allowed('GROUP_x', 'Coordinator')]);
-    expect(applyChange(local, { kind: 'role', entry: allowed('ann', 'Editor'), role: 'Consumer' }))
-      .toEqual([allowed('ann', 'Consumer'), denied('bob', 'Consumer'), allowed('GROUP_x', 'Collaborator')]);
+    expect(applyChange(local, { kind: 'role', entry: allowed('ann', 'Editor'), role: 'Collaborator' }))
+      .toEqual([allowed('ann', 'Consumer'), denied('bob', 'Consumer'), allowed('GROUP_x', 'Collaborator'), allowed('ann', 'Collaborator')]);
   });
 
   it('sends only the entry fields, whatever else the row carries', () => {
@@ -48,5 +55,17 @@ describe('groupQuery', () => {
 
   it('keeps the user from adding wildcards or leaving the phrase', () => {
     expect(groupQuery(' a*b? "c\\ ')).toBe('TYPE:"cm:authorityContainer" AND (cm:authorityDisplayName:"a b \\"c\\\\*" OR cm:authorityName:"*a b \\"c\\\\*") AND NOT cm:authorityName:"GROUP_site_*"');
+  });
+});
+
+describe('peopleQuery', () => {
+  it('needs every word at the start of the first name, last name or user name', () => {
+    const word = (w: string) => `(cm:firstName:"${w}*" OR cm:lastName:"${w}*" OR cm:userName:"${w}*")`;
+    expect(peopleQuery('User Reader')).toBe(`TYPE:"cm:person" AND ${word('User')} AND ${word('Reader')}`);
+    expect(peopleQuery('  user   rea ')).toBe(`TYPE:"cm:person" AND ${word('user')} AND ${word('rea')}`);
+  });
+
+  it('escapes the user input as the group query does', () => {
+    expect(peopleQuery('a*b "c\\')).toBe('TYPE:"cm:person" AND (cm:firstName:"a*" OR cm:lastName:"a*" OR cm:userName:"a*") AND (cm:firstName:"b*" OR cm:lastName:"b*" OR cm:userName:"b*") AND (cm:firstName:"\\"c\\\\*" OR cm:lastName:"\\"c\\\\*" OR cm:userName:"\\"c\\\\*")');
   });
 });

@@ -295,6 +295,10 @@ export interface MockState {
   /** How a zip ends (default DONE). */
   zipOutcome?: 'DONE' | 'MAX_CONTENT_SIZE_EXCEEDED' | 'CANCELLED';
   /** The next this many requests for the pdf rendition's content answer 404, as while the repository re-creates it. */
+  /** Documents with a `doclib` thumbnail (default: the photo); others get one when it is asked for. */
+  thumbnails?: string[];
+  /** Documents whose thumbnail is never made (the transform fails): NOT_CREATED whatever is asked. */
+  noThumbnail?: string[];
   renditionFailures?: number;
   /** CMIS actions (`checkOut`, `checkIn`, `cancelCheckOut`) answered with this HTTP status instead. */
   cmisFailures?: Record<string, number>;
@@ -503,6 +507,8 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
   // pdf renditions: minutes.docx is created on request and ready on the second poll after it;
   // budget.xlsx cannot have one (404, as for a video); the rest do not exist yet.
   const renditionChecks: Record<string, number> = {};
+  const thumbnails = (state.thumbnails ??= ['photo']);
+  const thumbnailable = (n: MockNode) => !!n.mime && n.mime !== 'application/octet-stream';
   // Copies: tests change them (rename, lock), and NODES is shared by all tests.
   const allNodes = (state.nodes = [...NODES, ...(state.extraNodes ?? [])].map((n) => ({ ...n })));
   // Copies too: a site update changes them.
@@ -555,7 +561,8 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
         return route.fulfill(name ? json({ entry: { id, displayName: name, isRoot: true } }) : apiError(404, `11020340 The entity with id: ${id} was not found`));
       }
       if (pathname.endsWith('/queries/people')) {
-        // ACS 26.1: at least 2 characters; matches the start of a name, the id or the e-mail address.
+        // ACS 26.1: at least 2 characters; matches the start of a name, the id or the e-mail address (so a term
+        // of several words finds nothing).
         const term = (url.searchParams.get('term') ?? '').toLowerCase();
         if (term.length < 2) return route.fulfill(apiError(400, '11020000 Term is too short'));
         const found = Object.entries(PEOPLE())
@@ -681,12 +688,16 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
         if (pinned) pins.splice(pins.indexOf(pinned.id), 1);
         return route.fulfill({ status: 204 });
       }
-      // Only the photo has a thumbnail; the others answer 404 like a repository without the rendition.
-      const rendition = pathname.match(/\/nodes\/([^/]+)\/renditions\/doclib\/content$/);
+      // doclib thumbnails as ACS 26.1 answers: NOT_CREATED (content 404) until asked for with POST /renditions,
+      // nothing makes one by itself (a REST upload neither); application/octet-stream can have none (404, 400).
+      const rendition = pathname.match(/\/nodes\/([^/]+)\/renditions\/doclib(\/content)?$/);
       if (rendition) {
-        return rendition[1] === 'photo'
-          ? route.fulfill({ status: 200, contentType: 'image/png', body: PNG })
-          : route.fulfill(json({ error: { statusCode: 404 } }, 404));
+        const doc = allNodes.find((n) => n.id === rendition[1] && !n.isFolder);
+        if (!doc) return route.fulfill(apiError(404, `11020340 The entity with id: ${rendition[1]} was not found`));
+        if (!thumbnailable(doc)) return route.fulfill(apiError(404, `11040060 doclib is not applicable for the node's mimeType ${doc.mime}`));
+        const made = thumbnails.includes(doc.id);
+        if (rendition[2]) return made ? route.fulfill({ status: 200, contentType: 'image/png', body: PNG }) : route.fulfill(json({ error: { statusCode: 404 } }, 404));
+        return route.fulfill(json({ entry: { id: 'doclib', status: made ? 'CREATED' : 'NOT_CREATED' } }));
       }
       const versionList = pathname.match(/\/nodes\/([^/]+)\/versions$/);
       if (versionList) {
@@ -737,6 +748,13 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
       }
       const renditionCreate = pathname.match(/\/nodes\/([^/]+)\/renditions$/);
       if (renditionCreate && method === 'POST') {
+        const doc = allNodes.find((n) => n.id === renditionCreate[1]);
+        if ((route.request().postDataJSON() as { id?: string }).id === 'doclib' && doc) {
+          if (!thumbnailable(doc)) return route.fulfill(apiError(400, `Local transform doclib from ${doc.mime} is unsupported`));
+          // Made by the time of the next status check, unless the transform fails.
+          if (!state.noThumbnail?.includes(doc.id) && !thumbnails.includes(doc.id)) thumbnails.push(doc.id);
+          return route.fulfill({ status: 202 });
+        }
         renditionChecks[renditionCreate[1]] = 0;
         return route.fulfill({ status: 202 });
       }
@@ -1303,6 +1321,10 @@ function permissionsWrite(state: MockState, node: MockNode, body: PermissionsBod
     if (!(e.authorityId in known)) return apiError(400, `11040041 Cannot set permissions on this node - unknown authority: ${e.authorityId}`);
     if (!WRITABLE_ROLES.includes(e.name)) return apiError(400, `11040042 Cannot set permissions on this node - unknown access level: ${e.name}`);
   }
+  // ACS 26.1: the same authority and role twice, whatever the access status, is refused.
+  if (local?.some((e, i) => local.findIndex((x) => x.authorityId === e.authorityId && x.name === e.name) !== i)) {
+    return apiError(400, '11040059 Duplicate node permissions, there is more than one permission with the same authority and name!');
+  }
   const wasInheriting = node.perms?.inherit !== false;
   const inherit = body.isInheritanceEnabled ?? wasInheriting;
   let next = local ?? localPermissions(state, node);
@@ -1323,6 +1345,7 @@ function permissionsWrite(state: MockState, node: MockNode, body: PermissionsBod
  */
 function authoritySearchResponse(body: SearchBody, groups: Record<string, string>): { status: number; body: unknown } | null {
   const query = typeof body?.query?.query === 'string' ? body.query.query : '';
+  if (query.startsWith('TYPE:"cm:person"')) return personSearchResponse(body, query);
   if (!query.startsWith('TYPE:"cm:authorityContainer"')) return null;
   const displayTerm = query.match(/cm:authorityDisplayName:"((?:\\.|[^"\\])*)\*"/)?.[1];
   const nameTerm = query.match(/cm:authorityName:"\*((?:\\.|[^"\\])*)\*"/)?.[1];
@@ -1338,6 +1361,47 @@ function authoritySearchResponse(body: SearchBody, groups: Record<string, string
   const entries = found.slice(skip, skip + max).map(([id, name]) => ({ entry: {
     id: `auth-${id}`, name: id, nodeType: 'cm:authorityContainer', isFolder: false, isFile: false, location: 'nodes',
     properties: { 'cm:authorityName': id, 'cm:authorityDisplayName': name }, search: { score: 1 },
+  } }));
+  return { status: 200, body: { list: {
+    pagination: { count: entries.length, hasMoreItems: skip + entries.length < found.length, totalItems: found.length, skipCount: skip, maxItems: max },
+    entries,
+  } } };
+}
+
+/**
+ * People search through POST /search (ACS 26.1, works for a non-admin): `TYPE:"cm:person"` and phrases on
+ * cm:firstName, cm:lastName and cm:userName, matched per word and case-insensitively; properties only when asked.
+ */
+function personSearchResponse(body: SearchBody, query: string): { status: number; body: unknown } {
+  let parsed: Afts;
+  try {
+    parsed = parseAfts(query);
+  } catch (e) {
+    return { status: 500, body: { error: { statusCode: 500, briefSummary: (e as Error).message } } };
+  }
+  const people = Object.entries(PEOPLE()).map(([id, name]) => {
+    const [first, ...last] = name.split(' ');
+    return { 'cm:userName': id, 'cm:firstName': first, 'cm:lastName': last.join(' '), 'cm:email': `${id}@example.com` };
+  });
+  const match = (q: Afts, p: Record<string, string>): boolean => {
+    if (q.op === 'and') return q.items.every((i) => match(i, p));
+    if (q.op === 'or') return q.items.some((i) => match(i, p));
+    if (q.op === 'not') return !match(q.item, p);
+    if (q.op === 'phrase' && q.field === 'TYPE') return q.value === 'cm:person';
+    if (q.op === 'phrase' && q.field in p) return containsPhrase(p[q.field], q.value);
+    throw new AftsError(`mock: unexpected person query part ${JSON.stringify(q)}`);
+  };
+  let found: Record<string, string>[];
+  try {
+    found = people.filter((p) => match(parsed, p)).sort((a, b) => a['cm:userName'].localeCompare(b['cm:userName']));
+  } catch (e) {
+    return { status: 500, body: { error: { statusCode: 500, briefSummary: (e as Error).message } } };
+  }
+  const skip = body.paging?.skipCount ?? 0;
+  const max = body.paging?.maxItems ?? 100;
+  const entries = found.slice(skip, skip + max).map((p) => ({ entry: {
+    id: `person-${p['cm:userName']}`, name: p['cm:userName'], nodeType: 'cm:person', isFolder: false, isFile: false, location: 'nodes',
+    ...(body.include?.includes('properties') && { properties: p }), search: { score: 1 },
   } }));
   return { status: 200, body: { list: {
     pagination: { count: entries.length, hasMoreItems: skip + entries.length < found.length, totalItems: found.length, skipCount: skip, maxItems: max },

@@ -1,16 +1,17 @@
 import { cloneElement, useContext, useEffect, useRef, type ReactElement, type Ref, type SyntheticEvent } from 'react';
 import { Tooltip, TooltipContext, TooltipTrigger, TooltipTriggerStateContext } from 'react-aria-components';
+import { Markdown } from '../markdown/Markdown';
 import { plainText, truncate } from '../markdown/plainText';
 
-/** Characters of a description shown in a tooltip. */
+/** Characters of a description in the trigger's accessible description (the shown markdown is cut by height). */
 const TOOLTIP_MAX = 300;
 
 type TriggerProps = Record<string, unknown> & { ref?: Ref<Element> };
 
 /**
- * Shows the description of a list row or card as plain text when it is hovered or gets keyboard focus
- * (WCAG 1.4.13: Escape closes it, the pointer may move onto it, it stays until then); while open it
- * describes the trigger (aria-describedby). `children` is one host element (or a component that passes
+ * Shows the description of a list row or card as markdown (links as text) when it is hovered or gets keyboard
+ * focus (WCAG 1.4.13: Escape closes it, the pointer may move onto it, it stays until then); while open it
+ * describes the trigger (aria-describedby) as plain text. `children` is one host element (or a component that passes
  * props and ref on to one, like a router Link). Without a description the child is returned as it is.
  */
 export function DescriptionTooltip({ description, children }: { description: string; children: ReactElement }) {
@@ -20,7 +21,10 @@ export function DescriptionTooltip({ description, children }: { description: str
   return (
     <TooltipTrigger delay={600}>
       <Trigger triggerRef={trigger}>{children as ReactElement<TriggerProps>}</Trigger>
-      <Tooltip triggerRef={trigger} className="tooltip" placement="bottom start" offset={4}>{text}</Tooltip>
+      <Tooltip triggerRef={trigger} className="tooltip" placement="bottom start" offset={4}>
+        <div aria-hidden="true"><Markdown text={description} links={false} /></div>
+        <span className="visually-hidden">{text}</span>
+      </Tooltip>
     </TooltipTrigger>
   );
 }

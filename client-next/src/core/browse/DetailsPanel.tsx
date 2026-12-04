@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Tab, TabList, TabPanel, Tabs, ToggleButton } from 'react-aria-components';
+import { Tab, TabList, TabPanel, Tabs, ToggleButton, type Key } from 'react-aria-components';
 import { isNotFoundOrForbidden } from '../api/client';
 import type { AppNode } from '../api/nodes';
 import { useActions } from '../actions/ActionMenu';
@@ -12,7 +12,7 @@ import { useAddFavourite, useNode, useRemoveFavourite } from '../hooks/queries';
 import { useBrowseLocation, useNodeLocation } from '../hooks/useBrowseLocation';
 import { useLanguage, useT } from '../i18n';
 import { FileChip, NodeBadges } from './FileChip';
-import { StarIcon } from './icons';
+import { FolderIcon, StarIcon } from './icons';
 import { VersionList } from '../versions/VersionList';
 import { CommentList, CommentsTabLabel } from '../comments/Comments';
 import { isSiteLibrary } from '../api/location';
@@ -53,6 +53,19 @@ function FavouriteToggle({ node }: { node: AppNode }) {
       {(add.isError || remove.isError) && <p className="state-error fav-error" role="alert">{t('favouriteError')}</p>}
     </>
   );
+}
+
+// The open tab and its node, kept when the panel is mounted again: a language switch drops all data, so the
+// panel shows "Loading…" for a moment and would come back on its first tab.
+let openTab: { nodeId: string; tab: Key } | null = null;
+
+/** Props for `Tabs`: the tab open before for this node, else the first. */
+function useOpenTab(nodeId: string) {
+  const [tab, setTab] = useState<Key>(() => (openTab?.nodeId === nodeId ? openTab.tab : 'details'));
+  useEffect(() => {
+    openTab = { nodeId, tab };
+  }, [nodeId, tab]);
+  return { selectedKey: tab, onSelectionChange: setTab };
 }
 
 /** The panel's quick actions (or those at `placement`); none at all when the user may do nothing here. */
@@ -111,6 +124,7 @@ export function DocumentDetails({ node, omit, lead, children }: DetailsProps & {
   const location = useNodeLocation(node).crumbs.slice(0, -1).map((c) => c.name).join(' / ');
   const size = formatSize(node.sizeInBytes, language);
   const summary = [size, node.versionLabel && t('versionShort', { version: node.versionLabel })].filter(Boolean).join(' · ');
+  const tabs = useOpenTab(node.id);
   return (
     <div className="details">
       <div className="details-head">
@@ -125,7 +139,7 @@ export function DocumentDetails({ node, omit, lead, children }: DetailsProps & {
       <CheckoutLink node={node} />
       {lead}
       <Actions node={node} omit={omit} label="documentActions" />
-      <Tabs className="tabs">
+      <Tabs className="tabs" {...tabs}>
         <TabList className="tab-list" aria-label={t('documentTabs')}>
           <Tab id="details" className="tab">{t('tabProperties')}</Tab>
           <Tab id="permissions" className="tab">{t('tabPermissions')}</Tab>
@@ -181,18 +195,24 @@ function FolderInfo({ node, children }: { node: AppNode; children?: ReactNode })
 /** A folder: its details and (not for a site's document library) its comments. */
 export function FolderDetails({ node, name, lead, children }: DetailsProps & { name: string }) {
   const t = useT();
+  const tabs = useOpenTab(node.id);
   return (
     <div className="details">
-      <div className="details-title">
-        <h3>{name}</h3>
-        <span className="muted">{t('folder')}</span>
+      <div className="details-head">
+        <span className="folder-icon" aria-hidden="true"><FolderIcon /></span>
+        <div className="details-title">
+          <h3>{name}</h3>
+          <span className="muted">{t('folder')}</span>
+        </div>
+        {/* Not for a site's document library: the site itself is pinned instead. */}
+        {!isSiteLibrary(node) && <FavouriteToggle node={node} />}
       </div>
       {lead}
       <Actions node={node} label="folderActions" />
       {isSiteLibrary(node) ? (
         <FolderInfo node={node}>{children}</FolderInfo>
       ) : (
-        <Tabs className="tabs">
+        <Tabs className="tabs" {...tabs}>
           <TabList className="tab-list" aria-label={t('folderTabs')}>
             <Tab id="details" className="tab">{t('tabProperties')}</Tab>
             <Tab id="permissions" className="tab">{t('tabPermissions')}</Tab>

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { axe, login } from './helpers';
+import { axe, login, type MockState } from './helpers';
 
 // Dates are formatted in the viewer's time zone and language; pin both.
 test.use({ timezoneId: 'UTC', locale: 'en-US' });
@@ -108,10 +108,12 @@ test('the list/grid switch exposes its state, persists and shows thumbnails with
   const img = photo.locator('img');
   await expect(img).toHaveAttribute('src', /\/nodes\/photo\/renditions\/doclib\/content\?attachment=false/);
   await expect(img).toHaveJSProperty('naturalWidth', 1);
-  // The others have no rendition: the image is replaced by the file-type chip.
+  await expect(photo.locator('.chip')).toHaveCount(0);
+  // The others have no thumbnail yet: it is asked for and shown once made, the file-type chip until then.
   const report = cards(page).getByRole('row', { name: /report\.pdf/ });
-  await expect(report.locator('img')).toHaveCount(0);
-  await expect(report.locator('.chip')).toHaveText('PDF');
+  await expect(report.locator('img')).toHaveJSProperty('naturalWidth', 1);
+  await expect(report.locator('img')).toBeVisible();
+  await expect(report.locator('.chip')).toHaveCount(0);
   await expect(cards(page).getByRole('row', { name: /minutes\.docx/ })).toContainText('Locked');
 });
 
@@ -174,6 +176,40 @@ test('the favourite toggle sends add/remove and updates aria-pressed and its lab
   await remove.click();
   await del;
   await expect(details(page).getByRole('button', { name: 'Add to favourites' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('a folder can be a favourite: listed with a folder icon, opens the folder; not the library root', async ({ page }) => {
+  await login(page, { expired: false, favourites: ['notes'] }, '/browse/lib');
+  // The site's document library: no favourite (the site is pinned instead), but the folder icon and "Folder".
+  await expect(details(page).getByRole('heading', { level: 3 })).toHaveText('Demo Site');
+  await expect(details(page).locator('.details-head .folder-icon')).toHaveAttribute('aria-hidden', 'true');
+  await expect(details(page).getByRole('button', { name: /favourites/ })).toHaveCount(0);
+  const nav = page.getByRole('navigation', { name: 'Browse' });
+  await nav.getByRole('button', { name: /Favourites/ }).click();
+  const favourites = nav.getByRole('region', { name: /Favourites/ });
+  await expect(favourites.getByRole('link')).toHaveText(['notes.txt']);
+
+  await page.goto('/browse/lib?sel=alpha');
+  await expect(details(page).getByRole('heading', { level: 3 })).toHaveText('Alpha');
+  const post = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/people/-me-/favorites'));
+  await details(page).getByRole('button', { name: 'Add to favourites' }).click();
+  expect((await post).postDataJSON()).toEqual({ target: { folder: { guid: 'alpha' } } });
+  await expect(details(page).getByRole('button', { name: 'Remove from favourites' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(favourites.getByRole('link')).toHaveText(['Alpha', 'notes.txt']);
+  // The icon says it is a folder, to assistive technology too; the document has none.
+  await expect(favourites.getByRole('link', { name: 'Folder Alpha' })).toHaveAttribute('href', /\/browse\/alpha$/);
+  await expect(favourites.getByRole('link', { name: 'notes.txt' }).getByRole('img')).toHaveCount(0);
+  expect(await axe(page).then((r) => r.violations)).toEqual([]);
+
+  await favourites.getByRole('link', { name: 'Folder Alpha' }).click();
+  await expect(page).toHaveURL(/\/browse\/alpha$/);
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toContainText('Alpha');
+  // The open folder's own panel has the toggle too.
+  const del = page.waitForRequest((r) => r.method() === 'DELETE' && r.url().endsWith('/people/-me-/favorites/alpha'));
+  await details(page).getByRole('button', { name: 'Remove from favourites' }).click();
+  await del;
+  await expect(details(page).getByRole('button', { name: 'Add to favourites' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(favourites.getByRole('link')).toHaveText(['notes.txt']);
 });
 
 test('a failing favourite request shows an alert', async ({ page }) => {
@@ -319,3 +355,83 @@ for (const language of ['en', 'sv'] as const) {
     });
   });
 }
+
+test.describe('thumbnails', () => {
+  const card = (page: Page, name: string) => cards(page).getByRole('row', { name: new RegExp(name.replace('.', '\\.')) });
+  const renditionRequests = (page: Page) => {
+    const asked: string[] = [];
+    page.on('request', (r) => /\/renditions(\/doclib)?$/.test(new URL(r.url()).pathname) && asked.push(`${r.method()} ${new URL(r.url()).pathname.split('/nodes/')[1]}`));
+    return asked;
+  };
+
+  test('an uploaded file gets one without a reload; the chip shows until it is there', async ({ page }) => {
+    const s: MockState = { expired: false };
+    const asked = renditionRequests(page);
+    await login(page, s, '/browse/alpha');
+    await page.getByRole('button', { name: 'Grid view' }).click();
+    await expect(card(page, 'notes.txt')).toBeVisible();
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('main').getByRole('button', { name: 'Upload' }).click();
+    await (await chooser).setFiles([{ name: 'fresh.txt', mimeType: 'text/plain', buffer: Buffer.from('fresh') }]);
+    const fresh = card(page, 'fresh.txt');
+    await expect(fresh.locator('.chip')).toHaveText('TXT');
+    await expect(fresh.locator('img')).toBeVisible();
+    await expect(fresh.locator('img')).toHaveJSProperty('naturalWidth', 1);
+    await expect(fresh.locator('.chip')).toHaveCount(0);
+    const id = s.nodes!.find((n) => n.name === 'fresh.txt')!.id;
+    expect(asked.filter((a) => a === `POST ${id}/renditions`)).toHaveLength(1);
+    // Asked for once per session: back in the folder, nothing is asked again.
+    await page.getByRole('link', { name: 'Demo Site' }).first().click();
+    await page.goBack();
+    await expect(fresh.locator('img')).toBeVisible();
+    expect(asked.filter((a) => a.includes(id))).toEqual([`GET ${id}/renditions/doclib`, `POST ${id}/renditions`, `GET ${id}/renditions/doclib`]);
+  });
+
+  test('one that is never made, or cannot be, keeps the chip after a bounded number of requests; none for folders', async ({ page }) => {
+    test.setTimeout(60_000);
+    const s: MockState = { expired: false, noThumbnail: ['report'] };
+    const asked = renditionRequests(page);
+    await login(page, s, '/browse/alpha');
+    await page.getByRole('button', { name: 'Grid view' }).click();
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('main').getByRole('button', { name: 'Upload' }).click();
+    await (await chooser).setFiles([{ name: 'blob.bin', mimeType: 'application/octet-stream', buffer: Buffer.from([1, 2, 3]) }]);
+    await expect(card(page, 'blob.bin').locator('.chip')).toBeVisible();
+    // Cannot have one (404 for its mimetype): asked once, nothing requested.
+    const blob = s.nodes!.find((n) => n.name === 'blob.bin')!.id;
+    await expect.poll(() => asked.filter((a) => a.includes(blob))).toEqual([`GET ${blob}/renditions/doclib`]);
+    await expect(card(page, 'blob.bin').locator('img')).toHaveCount(0);
+    // The transform fails for the report: requested once, polled for about 30 s, then the chip stays.
+    await page.goto('/browse/lib');
+    const report = card(page, 'report.pdf');
+    await expect(report.locator('.chip')).toHaveText('PDF');
+    await expect.poll(() => asked.filter((a) => a.startsWith('POST report')).length).toBe(1);
+    // One status check, the request, then a check after each of the 11 waits (about 30 s in all); then nothing more.
+    await expect.poll(() => asked.filter((a) => a.includes('report')).length, { timeout: 40_000 }).toBe(13);
+    await page.waitForTimeout(5000);
+    expect(asked.filter((a) => a.includes('report'))).toHaveLength(13);
+    await expect(report.locator('.chip')).toHaveText('PDF');
+    await expect(report.locator('img')).toHaveCount(0);
+    // Only documents: nothing was asked for a folder.
+    const folders = s.nodes!.filter((n) => n.isFolder).map((n) => n.id);
+    expect(asked.filter((a) => folders.includes(a.split(/[ /]/)[1]))).toEqual([]);
+  });
+
+  test('at most three are made at a time', async ({ page }) => {
+    let running = 0;
+    let most = 0;
+    await login(page, { expired: false }, '/browse/lib');
+    // After the mock's route: the last one registered answers first.
+    await page.route(/\/renditions\/doclib$/, async (route) => {
+      running++;
+      most = Math.max(most, running);
+      await new Promise((r) => setTimeout(r, 300));
+      running--;
+      await route.fallback();
+    });
+    await page.getByRole('button', { name: 'Grid view' }).click();
+    for (const name of ['report.pdf', 'minutes.docx', 'deck.pptx', 'budget.xlsx']) await expect(card(page, name).locator('img')).toBeVisible();
+    expect(most).toBeLessThanOrEqual(3);
+    expect(most).toBeGreaterThan(1);
+  });
+});

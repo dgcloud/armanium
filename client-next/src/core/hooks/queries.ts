@@ -365,6 +365,50 @@ const sleep = (ms: number, signal: AbortSignal) =>
     signal.addEventListener('abort', () => (clearTimeout(timer), reject(signal.reason)), { once: true });
   });
 
+/** Thumbnails being made at once; a folder can hold hundreds of documents without one (e.g. uploaded here). */
+const THUMBNAILS_AT_ONCE = 3;
+let thumbnailsRunning = 0;
+const thumbnailsWaiting: (() => void)[] = [];
+
+/** Runs `fn` when fewer than THUMBNAILS_AT_ONCE others run; a finished one hands its place to the next in line. */
+async function oneOfFew<T>(fn: () => Promise<T>): Promise<T> {
+  if (thumbnailsRunning < THUMBNAILS_AT_ONCE) thumbnailsRunning++;
+  else await new Promise<void>((resolve) => thumbnailsWaiting.push(resolve));
+  try {
+    return await fn();
+  } finally {
+    const next = thumbnailsWaiting.shift();
+    if (next) next();
+    else thumbnailsRunning--;
+  }
+}
+
+/**
+ * Whether the `doclib` thumbnail exists, once `enabled` (its image failed to load): the repository does not make
+ * it for a document uploaded through the REST API, so it is asked for here, a few at a time. Each node is asked
+ * once per session (a new version resets it); one that cannot have a thumbnail stays false.
+ */
+export function useThumbnail(nodeId: string, enabled: boolean): boolean {
+  const query = useQuery({
+    queryKey: queryKeys.rendition(nodeId, 'doclib'),
+    queryFn: ({ signal }) =>
+      oneOfFew(() => {
+        // Left the screen while waiting in line: nothing is asked for.
+        signal.throwIfAborted();
+        return waitForRendition({
+          getStatus: () => getRenditionStatus(nodeId, 'doclib'),
+          request: () => requestRendition(nodeId, 'doclib'),
+          sleep: (ms) => sleep(ms, signal),
+        });
+      }),
+    enabled,
+    retry: false,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  });
+  return query.data === 'ready';
+}
+
 /**
  * `ready` when the rendition exists (or none is needed), `pending` while it is requested and polled,
  * `unavailable` when it cannot be made in about 30 s. Polling stops when the last user unmounts.

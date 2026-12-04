@@ -6,6 +6,8 @@ const main = (page: Page) => page.getByRole('main');
 const heading = (page: Page) => main(page).getByRole('heading', { level: 1 });
 const description = (page: Page) => main(page).locator('.page-description');
 const tooltip = (page: Page) => page.getByRole('tooltip');
+/** What the tooltip shows (its markdown); the trigger's accessible description is plain text. */
+const shown = (page: Page) => tooltip(page).locator('.markdown');
 const folderCard = (page: Page, name: string) => main(page).getByRole('region', { name: /^(Folders|Mappar)/ }).getByRole('link', { name });
 const row = (page: Page, name: string) => main(page).locator('table.doc-table').getByRole('row', { name: new RegExp(name.replace('.', '\\.')) });
 
@@ -89,13 +91,18 @@ test.describe('folder page', () => {
 });
 
 test.describe('tooltips in the lists', () => {
-  test('a folder card shows its description as plain text on hover; it stays while hovered; it is the link description', async ({ page }) => {
+  test('a folder card shows its description as markdown on hover, links as text; it stays while hovered; it is the link description', async ({ page }) => {
     await login(page, state(), '/browse/lib');
     const card = folderCard(page, 'Plans');
     await card.hover();
     await expect(tooltip(page)).toBeVisible();
-    await expect(tooltip(page)).toHaveText(/^Goals Some bold text and the plan\. first second <script>/);
-    await expect(card).toHaveAccessibleDescription(/^Goals Some bold text/);
+    await expect(shown(page).locator('strong')).toHaveText('bold');
+    await expect(shown(page).locator('li')).toHaveText(['first', 'second']);
+    await expect(shown(page)).toContainText('<script>window.pwned=1</script>');
+    // Nothing in it can be focused or followed: the link is its text; no image, no script.
+    await expect(shown(page).getByText('the plan')).toBeVisible();
+    await expect(tooltip(page).locator('a, button, input, [tabindex], img, script')).toHaveCount(0);
+    await expect(card).toHaveAccessibleDescription(/^Goals Some bold text and the plan\. first second <script>/);
     // Hoverable: the pointer may move onto it.
     await tooltip(page).hover();
     await page.waitForTimeout(700);
@@ -114,8 +121,10 @@ test.describe('tooltips in the lists', () => {
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');
     await expect(folderCard(page, 'Long')).toBeFocused();
-    await expect(tooltip(page)).toHaveText(/^Line 1 of a long description\. Line 2/);
-    await expect(tooltip(page)).toHaveText(/…$/);
+    await expect(shown(page).locator('p').first()).toHaveText('Line 1 of a long description.');
+    // Cut by height, at whole lines of markdown; the accessible description by length.
+    expect(await shown(page).evaluate((el) => [el.scrollHeight > el.clientHeight, el.clientHeight <= 15 * 12 + 1])).toEqual([true, true]);
+    await expect(folderCard(page, 'Long')).toHaveAccessibleDescription(/^Line 1 of a long description\. Line 2 .*…$/);
     await page.keyboard.press('Escape');
     await expect(tooltip(page)).toHaveCount(0);
     await expect(folderCard(page, 'Long')).toBeFocused();
@@ -125,7 +134,7 @@ test.describe('tooltips in the lists', () => {
   test('a document row: on hover and on keyboard focus, Escape closes it', async ({ page }) => {
     await login(page, state(), '/browse/lib');
     await row(page, 'report.pdf').hover();
-    await expect(tooltip(page)).toHaveText('Draft for review');
+    await expect(shown(page)).toHaveText('Draft for review');
     await heading(page).hover();
     await expect(tooltip(page)).toHaveCount(0);
     // Out of the way: the list scrolls under a resting pointer, and a hovered folder card would show its own tooltip.
@@ -134,7 +143,7 @@ test.describe('tooltips in the lists', () => {
     await row(page, 'photo.png').focus();
     await page.keyboard.press('ArrowDown');
     await expect(row(page, 'report.pdf')).toBeFocused();
-    await expect(tooltip(page)).toHaveText('Draft for review');
+    await expect(shown(page)).toHaveText('Draft for review');
     await expect(row(page, 'report.pdf')).toHaveAccessibleDescription('Draft for review');
     await page.keyboard.press('Escape');
     await expect(tooltip(page)).toHaveCount(0);
@@ -146,7 +155,7 @@ test.describe('tooltips in the lists', () => {
     await main(page).getByRole('radio', { name: 'Grid' }).or(main(page).getByRole('button', { name: 'Grid' })).click();
     const card = main(page).locator('.doc-grid').getByRole('row', { name: /report\.pdf/ });
     await card.hover();
-    await expect(tooltip(page)).toHaveText('Draft for review');
+    await expect(shown(page)).toHaveText('Draft for review');
   });
 });
 

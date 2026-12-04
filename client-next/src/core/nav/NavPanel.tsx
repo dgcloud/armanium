@@ -8,6 +8,7 @@ import { useDocumentLibrary, useFavourites } from '../hooks/queries';
 import { useBrowseLocation } from '../hooks/useBrowseLocation';
 import { useLandingSite } from '../hooks/useLandingSite';
 import { useT } from '../i18n';
+import { FolderIcon } from '../browse/icons';
 import { FolderTree } from './FolderTree';
 import { NavSection } from './NavSection';
 import { SitesSection } from './SitesSection';
@@ -48,7 +49,9 @@ function FavouritesSection() {
           {favourites.data.map((f) => (
             <li key={f.id}>
               <Link to={`${f.isFolder ? '/browse' : '/document'}/${f.id}`} className="nav-favourite">
-                {f.name}
+                {/* Not decoration: it tells folders from documents (the name says "Folder" too). */}
+                {f.isFolder && <span className="nav-favourite-icon" role="img" aria-label={t('folder')}><FolderIcon /></span>}
+                <span className="nav-favourite-name">{f.name}</span>
               </Link>
             </li>
           ))}

@@ -2,20 +2,35 @@ import { useState } from 'react';
 import { Checkbox, GridList, GridListItem } from 'react-aria-components';
 import { thumbnailUrl } from '../api/content';
 import type { AppNode } from '../api/nodes';
+import { useThumbnail } from '../hooks/queries';
 import { useLanguage, useT } from '../i18n';
 import { CheckBox, checkedOf, useCurrentFollowsFocus, type DocumentListProps } from './DocumentTable';
 import { RowActions } from '../actions/ActionMenu';
 import { DescriptionTooltip } from './DescriptionTooltip';
 import { FileChip, NodeBadges } from './FileChip';
 
+/**
+ * The file-type chip until the thumbnail has loaded. When it does not exist, it is asked for (`useThumbnail`)
+ * and loaded again once made.
+ */
 function Thumbnail({ node }: { node: AppNode }) {
-  const [failed, setFailed] = useState(false);
+  const [image, setImage] = useState<'loading' | 'loaded' | 'missing'>('loading');
+  const made = useThumbnail(node.id, image === 'missing');
+  const loaded = image === 'loaded';
   return (
     <div className="thumb">
-      {failed ? (
-        <FileChip node={node} large />
-      ) : (
-        <img src={thumbnailUrl(node.id, node.modifiedAt)} alt="" loading="lazy" onError={() => setFailed(true)} />
+      {!loaded && <FileChip node={node} large />}
+      {(image !== 'missing' || made) && (
+        <img
+          // Mounted again once made: the browser does not retry a failed image by itself.
+          key={String(made)}
+          className={loaded ? undefined : 'thumb-loading'}
+          src={thumbnailUrl(node.id, node.modifiedAt)}
+          alt=""
+          loading="lazy"
+          onLoad={() => setImage('loaded')}
+          onError={() => setImage('missing')}
+        />
       )}
     </div>
   );

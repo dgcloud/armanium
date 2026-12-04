@@ -24,8 +24,9 @@ export class PermissionsChangedError extends Error {}
 
 /**
  * The local list after one change. Applied to a list read just before, so a change made meanwhile by
- * someone else stays; an entry already there is not added twice. Null when the entry to change or
- * remove is no longer there: writing then would re-grant what someone else just took away.
+ * someone else stays. Null when the entry to change or remove is no longer there (writing then would
+ * re-grant what someone else just took away), and when the authority already holds the new role in
+ * another entry, allowed or denied: the repository refuses a list with both (400 "Duplicate node permissions").
  */
 export function applyChange(local: PermissionEntry[], change: Exclude<PermissionChange, { kind: 'inherit' }>): PermissionEntry[] | null {
   if (change.kind !== 'add' && !local.some((e) => same(e, change.entry))) return null;
@@ -35,13 +36,13 @@ export function applyChange(local: PermissionEntry[], change: Exclude<Permission
     change.kind === 'add'
       ? { authorityId: change.authorityId, name: change.role, accessStatus: 'ALLOWED' }
       : { authorityId: change.entry.authorityId, name: change.role, accessStatus: change.entry.accessStatus };
-  return without.some((e) => same(e, added)) ? without : [...without, added];
+  return without.some((e) => e.authorityId === added.authorityId && e.name === added.name) ? null : [...without, added];
 }
 
 /**
  * Writes one change and answers the node as it is then. Inheritance is sent alone (the local list
  * stays as it is); any other change reads the local list first and sends it whole with the change.
- * Throws `PermissionsChangedError` without writing when the changed entry is gone from that list.
+ * Throws `PermissionsChangedError` without writing when `applyChange` finds nothing to write.
  */
 export async function changePermissions(nodeId: string, change: PermissionChange): Promise<AppNode> {
   let permissions: { isInheritanceEnabled?: boolean; locallySet?: PermissionEntry[] };
@@ -76,8 +77,35 @@ export interface Authority {
   detail?: string;
 }
 
-/** People whose name, id or e-mail matches `term` (at least 2 characters). */
+/** The user's text without wildcards, as one phrase-safe string. */
+const searchText = (term: string) => term.replace(/[*?]/g, ' ').replace(/\s+/g, ' ').trim();
+
+/**
+ * The search query for people when `term` has several words: each word starts the first name, last name or
+ * user name. `/queries/people` finds nothing for more than one word (ACS 26.1).
+ */
+export function peopleQuery(term: string): string {
+  const words = searchText(term).split(' ').map((w) => quote(`${w}*`));
+  return ['TYPE:"cm:person"', ...words.map((w) => `(cm:firstName:${w} OR cm:lastName:${w} OR cm:userName:${w})`)].join(' AND ');
+}
+
+/** People whose name, id or e-mail matches `term` (at least 2 characters); with several words, each must match. */
 export async function findPeople(term: string, skipCount: number): Promise<Page<Authority>> {
+  if (searchText(term).includes(' ')) {
+    const res = await apis.search.search({
+      query: { query: peopleQuery(term), language: 'afts' },
+      include: ['properties'],
+      paging: { skipCount, maxItems: AUTHORITY_PAGE_SIZE },
+    });
+    const items = (res.list?.entries ?? []).map(({ entry }) => {
+      const props = (entry.properties ?? {}) as Record<string, string | undefined>;
+      const id = props['cm:userName'] ?? '';
+      const name = [props['cm:firstName'], props['cm:lastName']].filter(Boolean).join(' ');
+      return { id, name: name || id, ...(props['cm:email'] && { detail: props['cm:email'] }) };
+    });
+    const p = res.list?.pagination;
+    return { items, totalItems: p?.totalItems ?? items.length, hasMoreItems: !!p?.hasMoreItems, skipCount: p?.skipCount ?? skipCount };
+  }
   const res = await apis.queries.findPeople(term, { skipCount, maxItems: AUTHORITY_PAGE_SIZE, fields: ['id', 'displayName', 'email'] });
   const items = (res.list?.entries ?? []).map(({ entry }) => ({ id: entry.id, name: entry.displayName || entry.id, ...(entry.email && { detail: entry.email }) }));
   const p = res.list?.pagination;
@@ -89,7 +117,7 @@ export async function findPeople(term: string, skipCount: number): Promise<Page<
  * it, without any site's groups. `GET /groups` has no name filter, so the search index is used.
  */
 export function groupQuery(term: string): string {
-  const text = term.replace(/[*?]/g, ' ').replace(/\s+/g, ' ').trim();
+  const text = searchText(term);
   return `TYPE:"cm:authorityContainer" AND (cm:authorityDisplayName:${quote(`${text}*`)} OR cm:authorityName:${quote(`*${text}*`)}) AND NOT cm:authorityName:"GROUP_site_*"`;
 }
 

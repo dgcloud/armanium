@@ -15,14 +15,17 @@ const components: Components = {
   img: ({ alt }) => (alt ? <span>{alt}</span> : null),
 };
 
+// For a tooltip, which the keyboard cannot enter: a link there could be neither reached nor followed.
+const withoutLinks: Components = { ...components, a: ({ children }) => <span>{children}</span> };
+
 /**
  * A description (cm:description, a site's description) as markdown. Raw HTML is never rendered
- * (react-markdown shows it as text without rehype-raw).
+ * (react-markdown shows it as text without rehype-raw). `links={false}` shows links as their text.
  */
-export function Markdown({ text }: { text: string }) {
+export function Markdown({ text, links = true }: { text: string; links?: boolean }) {
   return (
     <div className="markdown">
-      <ReactMarkdown components={components} urlTransform={safeUrl}>{text}</ReactMarkdown>
+      <ReactMarkdown components={links ? components : withoutLinks} urlTransform={safeUrl}>{text}</ReactMarkdown>
     </div>
   );
 }

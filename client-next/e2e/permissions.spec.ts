@@ -197,6 +197,43 @@ test('a change to an entry someone else changed or removed meanwhile writes noth
   expect(permissionPuts(s, 'case')).toEqual([]);
 });
 
+test('a role the authority holds in another entry (allowed or denied) is not offered; one given meanwhile writes nothing', async ({ page }) => {
+  const s = await open(page, '/browse/case', { extraNodes: nodes().map((n) => (n.id === 'case' ? { ...n, perms: { local: [...n.perms!.local!, allowed('carl', 'Editor')] } } : n)) });
+  // Carl: Editor, and Consumer denied. Ann: Consumer and Editor (rows sorted by role).
+  await expect(local(page).getByRole('combobox', { name: 'Role of Carl Creator' }).locator('option')).toHaveText(['Contributor', 'Collaborator', 'Coordinator', 'Editor']);
+  const ann = local(page).getByRole('combobox', { name: 'Role of Ann Author' });
+  await expect(ann).toHaveCount(2);
+  await expect(ann.nth(0).locator('option')).toHaveText(['Contributor', 'Collaborator', 'Coordinator', 'Consumer']);
+  await expect(ann.nth(1).locator('option')).toHaveText(['Contributor', 'Collaborator', 'Coordinator', 'Editor']);
+
+  // Someone else denies Editors the role Editor after the list was shown: the repository would refuse both.
+  const caseLocal = s.nodes!.find((n) => n.id === 'case')!.perms!.local!;
+  caseLocal.push({ authorityId: 'GROUP_editors', name: 'Editor', accessStatus: 'DENIED' });
+  await local(page).getByRole('combobox', { name: 'Role of Editors' }).selectOption('Editor');
+  const message = 'The permissions of “Case” were not changed: someone else changed them in the meantime. The view shows them as they are now.';
+  await expect(notices(page).getByRole('alert')).toHaveText(message);
+  await expect(rows(local(page)).filter({ hasText: 'Editors' }).last()).toHaveText('EditorsEditorDenied');
+  await expect(local(page).getByRole('combobox', { name: 'Role of Editors' })).toHaveValue('Coordinator');
+  await expect(local(page).getByRole('combobox', { name: 'Role of Editors' }).locator('option')).toHaveText(['Contributor', 'Collaborator', 'Coordinator', 'Consumer']);
+
+  // The same for an add: Rita is denied Consumer meanwhile.
+  await addButton(page).click();
+  await dialog(page).getByRole('searchbox', { name: 'Search people and groups' }).fill('rita');
+  caseLocal.push({ authorityId: 'rita', name: 'Consumer', accessStatus: 'DENIED' });
+  await dialog(page).getByRole('region', { name: 'People' }).getByRole('button', { name: /Rita Reader/ }).click();
+  await expect(notices(page).getByRole('alert').last()).toHaveText(message);
+  await expect(dialog(page).getByRole('region', { name: 'People' }).getByRole('button', { name: /Rita Reader/ })).toContainText('(already added)');
+  expect(permissionPuts(s, 'case')).toEqual([]);
+});
+
+test('the mock refuses the same authority and role twice, as the repository does', async ({ page }) => {
+  await mockBackend(page, { expired: false, extraNodes: nodes() });
+  await page.goto('/');
+  const body = { permissions: { locallySet: [allowed('ann', 'Consumer'), { authorityId: 'ann', name: 'Consumer', accessStatus: 'DENIED' }] } };
+  const res = await page.evaluate((b) => fetch('/alfresco/api/-default-/public/alfresco/versions/1/nodes/case', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(async (r) => [r.status, (await r.json()).error.briefSummary]), body);
+  expect(res).toEqual([400, '11040059 Duplicate node permissions, there is more than one permission with the same authority and name!']);
+});
+
 test('inheritance off asks first (Cancel changes nothing); on does not ask', async ({ page }) => {
   const s = await open(page, '/browse/alpha');
   await expect(rows(inherited(page))).toHaveCount(4);
@@ -275,6 +312,27 @@ test.describe('Add user or group', () => {
     await expect(rows(local(page))).toHaveText([/Ann Author.*Editor/]);
   });
 
+  test('a person by first and last name, in either order or as word starts, through the search API', async ({ page }) => {
+    const s = await open(page, '/browse/alpha');
+    const searches: string[] = [];
+    page.on('request', (r) => r.url().endsWith('/search/versions/1/search') && searches.push(r.postDataJSON().query.query));
+    await addButton(page).click();
+    for (const term of ['Rita Reader', 'reader rita', 'rit rea']) {
+      const asked = page.waitForRequest((r) => r.url().endsWith('/search/versions/1/search') && r.postDataJSON().query.query.startsWith('TYPE:"cm:person"'));
+      await search(page).fill(term);
+      await asked;
+      await expect(people(page).getByRole('button')).toHaveText([/Rita Reader.*rita@example\.com/]);
+    }
+    expect(searches).toContain('TYPE:"cm:person" AND (cm:firstName:"rit*" OR cm:lastName:"rit*" OR cm:userName:"rit*") AND (cm:firstName:"rea*" OR cm:lastName:"rea*" OR cm:userName:"rea*")');
+    await search(page).fill('rita nobody');
+    await expect(people(page)).toContainText('No matches.');
+    await search(page).fill('Rita Reader');
+    await people(page).getByRole('button', { name: /Rita Reader/ }).click();
+    await expect(notices(page).getByRole('status')).toHaveText('Rita Reader was given the role Consumer on “Alpha”.');
+    expect(permissionPuts(s, 'alpha')).toEqual([{ permissions: { locallySet: [allowed('rita', 'Consumer')] } }]);
+    expect(await axe(page).then((r) => r.violations)).toEqual([]);
+  });
+
   test('a group: paged results, no site groups; Close returns focus', async ({ page }) => {
     const s = await open(page, '/browse/alpha');
     const searches: string[] = [];
@@ -339,6 +397,17 @@ test('an unknown authority is refused with the repository message', async ({ pag
   await local(page).getByRole('button', { name: 'Remove Ann Author (Editor)' }).click();
   await expect(notices(page).getByRole('alert')).toHaveText('The permissions of “Case” were not changed: Cannot set permissions on this node - unknown authority: nobody');
   await expect(local(page).getByRole('button', { name: 'Remove Ann Author (Editor)' })).toBeVisible();
+});
+
+test('switching the language with the tab open keeps it open, with its controls in the new language', async ({ page }) => {
+  await open(page, '/browse/case');
+  await expect(local(page).getByRole('button', { name: 'Remove Ann Author (Editor)' })).toBeVisible();
+  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await expect(tab(page)).toHaveAttribute('aria-selected', 'true');
+  const lokal = panel(page).getByRole('list', { name: 'Satta på det här objektet' });
+  await expect(lokal.getByRole('button', { name: /^Ta bort Ann Author/ }).first()).toBeVisible();
+  await expect(lokal.getByRole('combobox').first()).toBeVisible();
+  expect(await axe(page).then((r) => r.violations)).toEqual([]);
 });
 
 test('Swedish: tab, sections and site group names', async ({ page }) => {

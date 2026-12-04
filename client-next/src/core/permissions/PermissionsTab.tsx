@@ -130,7 +130,9 @@ export function PermissionsTab({ node }: { node: AppNode }) {
                       aria-disabled={busy}
                       onChange={(e) => !busy && void write({ kind: 'role', entry: row, role: e.target.value }, saved)}
                     >
-                      {[...new Set([...perms.settable, row.name])].map((r) => <option key={r} value={r}>{roleLabel(r, t)}</option>)}
+                      {/* Not a role the authority holds in another entry: the repository refuses the same role twice. */}
+                      {[...new Set([...perms.settable, row.name])].filter((r) => r === row.name || !hasLocalRole(perms, row.authorityId, r))
+                        .map((r) => <option key={r} value={r}>{roleLabel(r, t)}</option>)}
                     </select>
                   ) : (
                     <RoleText row={row} />
