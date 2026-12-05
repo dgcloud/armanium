@@ -143,6 +143,8 @@ export interface MockSite {
   listedTwice?: boolean;
   /** Title and description written in other languages than the default (en), as `PUT /sites/{id}` stores them. */
   ml?: Record<string, { title: string; description: string }>;
+  /** Who created it (set by `POST /sites`): keeps the right to change and delete it without any role (ACS 26.1). */
+  creator?: string;
 }
 
 const site = (id: string, title: string, visibility: MockSite['visibility'], description = ''): MockSite => ({
@@ -332,6 +334,17 @@ export interface MockState {
   propertyAnswers?: ({ status: number; summary?: string; applied?: boolean } | 'drop')[];
   /** The next site updates (PUT /sites/{id}), in turn, as `propertyAnswers`. */
   siteAnswers?: ({ status: number; applied?: boolean } | 'drop')[];
+  /**
+   * The users and groups of each site with their role; a site left out starts from `USERS` (see `membersOf`). A test may
+   * set it, or change it while running; the mock changes it on the members endpoints and on `POST /sites`.
+   */
+  memberships?: Record<string, { users: Record<string, string>; groups: Record<string, string> }>;
+  /** Members of groups besides the sites' own: user names, or ids of groups inside the group (transitive). Default: none. */
+  groupMembers?: Record<string, string[]>;
+  /** `POST /sites` and the members endpoints are answered only after this promise resolves (to see them running). */
+  siteHold?: Promise<void>;
+  /** The next `POST /sites` and members writes, in turn: refused with `status` (nothing changes), or the connection drops. */
+  siteWriteAnswers?: ({ status: number; summary?: string } | 'drop')[];
   /**
    * The OnlyOffice plugin (see `onlyOfficeResponse`): left out, it is not installed and its webscripts answer 404.
    * `failPrepare`: prepare answered with this HTTP status (an error the plugin has no case for).
@@ -530,6 +543,218 @@ function toApiNode(node: MockNode, favourites?: string[], nodes: MockNode[] = NO
   };
 }
 
+// ---- Site administration: memberships and groups, as ACS 26.1 answers (see the site API facts in the README). ----
+
+const ROLE_RANK = ['SiteConsumer', 'SiteContributor', 'SiteCollaborator', 'SiteManager'];
+
+/** A site's members: set by a test, else those of `USERS` who list it (managers: admin and sam; cora collaborator; the rest consumers). */
+function membersOf(state: MockState, siteId: string) {
+  return ((state.memberships ??= {})[siteId] ??= {
+    users: Object.fromEntries(
+      Object.entries(USERS).filter(([, u]) => u.member.includes(siteId))
+        .map(([id]) => [id, isManager(id) ? 'SiteManager' : id === 'cora' ? 'SiteCollaborator' : 'SiteConsumer']),
+    ),
+    groups: {},
+  });
+}
+
+/** The groups a member (user name or group id) is in, transitively, of `state.groupMembers`. */
+function groupsContaining(state: MockState, member: string, found = new Set<string>()): Set<string> {
+  for (const [group, members] of Object.entries(state.groupMembers ?? {})) {
+    if (members.includes(member) && !found.has(group)) groupsContaining(state, group, found.add(group));
+  }
+  return found;
+}
+
+/** The users in a group, transitively. */
+function usersIn(state: MockState, group: string, seen = new Set<string>()): string[] {
+  if (seen.has(group)) return [];
+  seen.add(group);
+  return (state.groupMembers?.[group] ?? []).flatMap((m) => (m.startsWith('GROUP_') ? usersIn(state, m, seen) : [m]));
+}
+
+/** The user's role in a site: their own, else the best role of a group they are in. */
+function roleIn(state: MockState, user: string, siteId: string): string | undefined {
+  const { users, groups } = membersOf(state, siteId);
+  const viaGroups = [...groupsContaining(state, user)].flatMap((g) => groups[g] ?? []);
+  return [users[user], ...viaGroups].filter(Boolean).sort((a, b) => ROLE_RANK.indexOf(b) - ROLE_RANK.indexOf(a))[0];
+}
+
+/** An error body as the repository sends it; the codes are placeholders (the facts name the texts and statuses only). */
+const siteApiError = (status: number, errorKey: string, text: string) =>
+  json({ error: { errorKey, statusCode: status, briefSummary: `110${status}00 ${text}` } }, status);
+
+/**
+ * `POST /sites`, the members and group-members endpoints, the user's groups and `DELETE /sites/{id}`: null for any other request.
+ * `ctx` is what `mockBackend` has built: the sites, the nodes, the pinned sites and the answer helpers.
+ */
+function siteAdminResponse(
+  route: Route,
+  state: MockState,
+  user: string,
+  ctx: {
+    repository: MockSite[];
+    allNodes: MockNode[];
+    toApiSite: (site: MockSite) => unknown;
+    slice: (all: unknown[]) => ReturnType<typeof json>;
+  },
+) {
+  const request = route.request();
+  const method = request.method();
+  const url = new URL(request.url());
+  const { pathname } = url;
+
+  const myGroups = pathname.endsWith('/people/-me-/groups');
+  const members = pathname.match(/\/sites\/([^/]+)\/(members|group-members)(?:\/([^/]+))?$/);
+  const createSite = pathname.endsWith('/sites') && method === 'POST';
+  const oneSite = pathname.match(/\/sites\/([^/]+)$/);
+  if (!myGroups && !members && !createSite && !(oneSite && method === 'DELETE')) return null;
+
+  if (myGroups) {
+    // Transitive, with Everyone and two groups per direct site membership; `fields` limits what an entry has.
+    const names = groupsOf(state);
+    const direct = (state.sites ?? []).flatMap((x) => {
+      const role = membersOf(state, x.id).users[user];
+      return role ? [`GROUP_site_${x.id}`, `GROUP_site_${x.id}_${role}`] : [];
+    });
+    const ids = [...new Set(['GROUP_EVERYONE', ...groupsContaining(state, user), ...direct])].sort();
+    const fields = (url.searchParams.get('fields') ?? '').split(',').filter(Boolean);
+    const entries = ids.map((id) => {
+      const all = { id, displayName: names[id] ?? id.replace(/^GROUP_/, ''), isRoot: !groupsContaining(state, id).size };
+      return fields.length ? Object.fromEntries(Object.entries(all).filter(([k]) => fields.includes(k))) : all;
+    });
+    return route.fulfill(ctx.slice(entries));
+  }
+
+  const siteId = members?.[1] ?? (oneSite && method === 'DELETE' ? oneSite[1] : undefined);
+  const found = ctx.repository.find((x) => x.id === siteId);
+  const mine = createSite ? undefined : siteId ? roleIn(state, user, siteId) : undefined;
+  const notFound = (id: string) => route.fulfill(siteApiError(404, 'framework.exception.EntityNotFound', `The entity with id: ${id} was not found`));
+  const denied = () => route.fulfill(siteApiError(403, 'framework.exception.PermissionDenied', 'Permission was denied'));
+
+  const log = () => state.writes!.push({ method, path: pathname, body: request.postData() });
+  const answer = async () => {
+    if (method === 'GET') return null;
+    log();
+    await state.siteHold;
+    const next = state.siteWriteAnswers?.shift();
+    if (next === 'drop') return route.abort('connectionreset');
+    if (next) return route.fulfill(siteApiError(next.status, 'mock.injected', next.summary ?? 'mock: refused'));
+    return null;
+  };
+
+  return (async () => {
+    const injected = await answer();
+    if (injected !== null) return injected;
+
+    if (createSite) {
+      const body = request.postDataJSON() as { id?: string; title?: string; description?: string; visibility?: string };
+      if (Object.keys(body).some((k) => !['id', 'title', 'description', 'visibility'].includes(k))) return route.fulfill(apiError(400, 'mock: unexpected site field'));
+      if (!body.title) return route.fulfill(siteApiError(400, 'framework.exception.InvalidArgument', 'Site title is expected: null'));
+      if (!['PUBLIC', 'PRIVATE', 'MODERATED'].includes(body.visibility ?? '')) return route.fulfill(siteApiError(400, 'framework.exception.InvalidArgument', 'mock: unknown visibility'));
+      // No id: derived from the title, as the repository does.
+      const id = body.id ?? body.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      if (!/^[A-Za-z0-9-]+$/.test(id)) return route.fulfill(siteApiError(400, 'framework.exception.InvalidArgument', 'Invalid site id - should consist of alphanumeric/dash characters'));
+      if (id.length > 72) return route.fulfill(siteApiError(400, 'framework.exception.InvalidArgument', 'Site id exceeds max length of 72 characters'));
+      if (ctx.repository.some((x) => x.id === id)) {
+        return route.fulfill(siteApiError(409, 'framework.exception.ConstraintViolated', `Unable to create site because the site short name ${id} is already in use.  Site short names must be unique.`));
+      }
+      const created: MockSite = { id, guid: `site-${id}`, title: body.title, description: body.description ?? '', visibility: body.visibility as MockSite['visibility'], creator: user };
+      ctx.repository.push(created);
+      ctx.allNodes.push(dir(created.guid, id, 'sites'), dir(`lib-${id}`, 'documentLibrary', created.guid));
+      membersOf(state, id).users[user] = 'SiteManager';
+      // A favourite of the creator at once; the real list may take a moment to show it.
+      (state.pinned ??= {})[user] = [...(state.pinned[user] ?? []), id];
+      return route.fulfill(json({ entry: { ...(ctx.toApiSite(created) as object), role: 'SiteManager' } }, 201));
+    }
+
+    if (oneSite && !members) {
+      // DELETE /sites/{id}: not offered by the client. Its manager or creator; the site's groups and favourites go with it.
+      if (!found || (found.visibility === 'PRIVATE' && !mine && found.creator !== user)) return notFound(siteId!);
+      if (mine !== 'SiteManager' && found.creator !== user) return denied();
+      ctx.repository.splice(ctx.repository.indexOf(found), 1);
+      delete state.memberships?.[found.id];
+      for (const list of Object.values(state.pinned ?? {})) if (list.includes(found.id)) list.splice(list.indexOf(found.id), 1);
+      return route.fulfill({ status: 204 });
+    }
+
+    // Members: a private site exists only for its members.
+    if (!found || (found.visibility === 'PRIVATE' && !mine)) {
+      return route.fulfill(siteApiError(404, 'framework.exception.RelationshipEntityNotFound', 'The relationship resource was not found for url: ' + pathname));
+    }
+    const group = members![2] === 'group-members';
+    const who = members![3] && decodeURIComponent(members![3]);
+    const site = membersOf(state, found.id);
+    const roles = group ? site.groups : site.users;
+    const person = (id: string) => {
+      const name = PEOPLE()[id] ?? id;
+      const [first, ...last] = name.split(' ');
+      return { id, firstName: first, lastName: last.join(' '), displayName: name, email: `${id}@example.com`, enabled: true };
+    };
+    const groupName = (id: string) => groupsOf(state)[id] ?? id.replace(/^GROUP_/, '');
+    const managers = () => Object.values(site.users).concat(Object.values(site.groups)).filter((r) => r === 'SiteManager').length;
+    const mayManage = mine === 'SiteManager' || !!USERS[user]?.isAdmin;
+
+    if (method === 'GET') {
+      if (group) {
+        const all = Object.entries(site.groups).map(([id, role]) => ({ id, role, group: { id, displayName: groupName(id), isRoot: true } }))
+          .sort((a, b) => a.group.displayName.localeCompare(b.group.displayName));
+        return route.fulfill(ctx.slice(all));
+      }
+      const where = url.searchParams.get('where');
+      if (where && where !== '(isMemberOfGroup=false)') return route.fulfill(apiError(400, 'mock: only the isMemberOfGroup filter'));
+      // One entry per user and way of membership.
+      const direct = Object.entries(site.users).map(([id, role]) => ({ id, role, isMemberOfGroup: false, person: person(id) }));
+      const viaGroups = Object.entries(site.groups).flatMap(([g, role]) => usersIn(state, g).map((id) => ({ id, role, isMemberOfGroup: true, person: person(id) })));
+      const all = (where ? direct : [...direct, ...viaGroups]).sort((a, b) => a.person.displayName.localeCompare(b.person.displayName));
+      return route.fulfill(ctx.slice(all));
+    }
+
+    const body = method === 'DELETE' ? {} : (request.postDataJSON() as { id?: string; role?: string });
+    if (method === 'POST') {
+      if (!mayManage) return denied();
+      if (!ROLE_RANK.includes(body.role ?? '')) return route.fulfill(siteApiError(400, 'framework.exception.InvalidArgument', `Unknown role '${body.role}'`));
+      const id = body.id ?? '';
+      if (group ? id === 'GROUP_EVERYONE' || !(id in groupsOf(state)) : !(id in PEOPLE())) {
+        return route.fulfill(siteApiError(404, 'framework.exception.EntityNotFound', group ? `An authority was not found for ${id}` : `The entity with id: ${id} was not found`));
+      }
+      if (id in roles) return route.fulfill(siteApiError(409, 'framework.exception.ConstraintViolated', `${id} is already a member of site ${found.id}`));
+      roles[id] = body.role!;
+      return route.fulfill(json({ entry: group ? { id, role: body.role, group: { id, displayName: groupName(id), isRoot: true } } : { id, role: body.role, isMemberOfGroup: false, person: person(id) } }, 201));
+    }
+
+    const id = who!;
+    if (method === 'PUT') {
+      if (!mayManage) {
+        return route.fulfill(siteApiError(422, 'framework.exception.UnprocessableContent', `The current user does not have permissions to modify the membership details of the site ${found.id}.`));
+      }
+      if (!ROLE_RANK.includes(body.role ?? '')) return route.fulfill(siteApiError(400, 'framework.exception.InvalidArgument', `Unknown role '${body.role}'`));
+      if (!(id in roles)) {
+        return route.fulfill(siteApiError(400, 'framework.exception.InvalidArgument', group ? 'Given authority is not a member of the site' : 'User is not a member of the site'));
+      }
+      if (roles[id] === 'SiteManager' && body.role !== 'SiteManager' && managers() === 1) {
+        return route.fulfill(siteApiError(422, 'framework.exception.UnprocessableContent',
+          `A site requires at least one site manager.  You cannot change the role of ${id}, because they are currently the only site manager.`));
+      }
+      roles[id] = body.role!;
+      return route.fulfill(json({ entry: group ? { id, role: body.role, group: { id, displayName: groupName(id), isRoot: true } } : { id, role: body.role, isMemberOfGroup: false, person: person(id) } }));
+    }
+
+    // DELETE: a non-manager may only remove themself.
+    if (!mayManage && (group || id !== user)) return denied();
+    if (!group && !(id in PEOPLE())) return notFound(id);
+    if (!(id in roles)) {
+      // A user who is no direct member (already removed, or a member through a group only): nothing changes.
+      return group ? route.fulfill(siteApiError(400, 'framework.exception.InvalidArgument', 'Given authority is not a member of the site')) : route.fulfill({ status: 204 });
+    }
+    if (roles[id] === 'SiteManager' && managers() === 1) {
+      return route.fulfill(siteApiError(400, 'framework.exception.InvalidArgument', `Can't remove last manager of site ${found.id}`));
+    }
+    delete roles[id];
+    return route.fulfill({ status: 204 });
+  })();
+}
+
 // What the children endpoint of the real API sorts by; the mock answers 400 for anything else.
 const SORTABLE = ['name', 'modifiedAt', 'createdAt', 'sizeInBytes', 'isFolder'];
 
@@ -621,8 +846,7 @@ export async function mockBackend(page: Pick<Page, 'route'>, state: MockState = 
             entries: entries.map((entry) => ({ entry })),
           },
         });
-      const role = (id: string) =>
-        USERS[user].member.includes(id) ? (isManager(user) ? 'SiteManager' : user === 'cora' ? 'SiteCollaborator' : 'SiteConsumer') : undefined;
+      const role = (id: string) => roleIn(state, user, id);
       const swedish = state.localised && route.request().headers()['accept-language']?.startsWith('sv');
       const toApiSite = ({ id, guid, title: en, description: enDescription, visibility, ml }: MockSite) => {
         // Multilingual like node mltext (ACS 26.1): the request language's text, else the default one.
@@ -639,6 +863,8 @@ export async function mockBackend(page: Pick<Page, 'route'>, state: MockState = 
         const max = Number(url.searchParams.get('maxItems') ?? 100);
         return paged(all.slice(skip, skip + max), skip, all.length, max);
       };
+      const admin = siteAdminResponse(route, state, user, { repository, allNodes, toApiSite, slice });
+      if (admin) return admin;
       if (pathname.endsWith('/people/-me-/sites')) {
         // Like the real API (ACS 26.1): memberships with the role; no `where` on the role.
         if (url.searchParams.get('where')) return route.fulfill(json({ error: { statusCode: 400, briefSummary: 'mock: no where on memberships' } }, 400));
@@ -667,12 +893,15 @@ export async function mockBackend(page: Pick<Page, 'route'>, state: MockState = 
         state.writes!.push({ method, path: pathname, body: route.request().postData() });
         const found = listable.find((x) => x.id === oneSite[1]);
         if (!found) return route.fulfill(apiError(404, `11020340 The entity with id: ${oneSite[1]} was not found`));
-        // ACS 26.1 lets any member change the site (a collaborator got 200); the client gates it.
-        if (!role(found.id)) return route.fulfill(apiError(403, '11020341 Permission was denied'));
+        // ACS 26.1 lets any member change the site (a collaborator got 200); the client gates it. Its creator may
+        // always, even without a role (the owner of the site node).
+        if (!role(found.id) && found.creator !== user) return route.fulfill(apiError(403, '11020341 Permission was denied'));
         const answer = state.siteAnswers?.shift();
         if (answer && answer !== 'drop' && !answer.applied) return route.fulfill(apiError(answer.status, 'mock: refused'));
         const body = route.request().postDataJSON() as { title?: string; description?: string; visibility?: MockSite['visibility'] };
         if (Object.keys(body).some((k) => !['title', 'description', 'visibility'].includes(k))) return route.fulfill(apiError(400, 'mock: unexpected site field'));
+        if (body.title !== undefined && !body.title.trim()) return route.fulfill(apiError(400, 'Site title is expected: '));
+        if (body.visibility !== undefined && !['PUBLIC', 'PRIVATE', 'MODERATED'].includes(body.visibility)) return route.fulfill(apiError(400, 'mock: unknown visibility'));
         // SitesImpl: only the fields sent are changed, within SITE_MAXLEN_TITLE / SITE_MAXLEN_DESCRIPTION.
         if ((body.title ?? '').length > 256 || (body.description ?? '').length > 512) return route.fulfill(apiError(400, 'mock: too long'));
         const lang = langOf(route);
@@ -837,7 +1066,7 @@ export async function mockBackend(page: Pick<Page, 'route'>, state: MockState = 
         const siteId = relative?.match(/^\/Sites\/([^/]+)\/documentLibrary$/)?.[1];
         const found =
           node[1] === '-root-'
-            ? NODES.find((n) => n.name === 'documentLibrary' && NODES.find((s) => s.id === n.parentId)?.name === siteId)
+            ? allNodes.find((n) => n.name === 'documentLibrary' && allNodes.find((s) => s.id === n.parentId)?.name === siteId)
             : allNodes.find((n) => n.id === node[1]);
         if (found && state.unreadable?.includes(found.id)) return route.fulfill(json({ error: { statusCode: 403 } }, 403));
         const answered = route.fulfill(found ? json({ entry: {

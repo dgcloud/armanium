@@ -13,5 +13,6 @@
     { "type": "tags" }
   ],
   "formsConfig": "forms.config.sample.json",
+  "sites": { "createGroup": "GROUP_ALFRESCO_ADMINISTRATORS" },
   "onlineEdit": { "enabled": true }
 }

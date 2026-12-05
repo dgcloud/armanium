@@ -15,7 +15,12 @@ export interface AppConfig {
   formsConfig: string;
   /** Edit documents in the browser with the OnlyOffice plugin of the repository (off: the plugin is never called). */
   onlineEdit: { enabled: boolean };
+  /** Site administration; `createGroup` is who gets "Create site" (a group id with `GROUP_`), null: nobody. */
+  sites: { createGroup: string | null };
 }
+
+/** The repository's administrators: the user's `isAdmin` capability stands for membership, so no request is made. */
+export const DEFAULT_CREATE_GROUP = 'GROUP_ALFRESCO_ADMINISTRATORS';
 
 /** `site`, `fileType`, `creator`, `tags` and `modified` are built in; `field` facets on any indexed property. */
 export type FacetKind = 'site' | 'fileType' | 'creator' | 'tags' | 'modified' | 'field';
@@ -59,6 +64,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   searchFacets: (['site', 'fileType', 'modified', 'creator', 'tags'] as const).map(builtInFacet),
   formsConfig: 'forms.config.json',
   onlineEdit: { enabled: false },
+  sites: { createGroup: DEFAULT_CREATE_GROUP },
 };
 
 const isLanguage = (v: unknown): v is Language =>
@@ -140,9 +146,19 @@ export function parseConfig(json: unknown): AppConfig {
     else warn('onlineEdit', 'expected { "enabled": true or false }');
   }
 
+  let sites = { ...DEFAULT_CONFIG.sites };
+  if (raw.sites !== undefined) {
+    const o = raw.sites as { createGroup?: unknown } | null;
+    const g = typeof o === 'object' && o !== null && !Array.isArray(o) ? o.createGroup : 0;
+    // An empty string or null: nobody gets the button. The prefix may be left out, as in the repository's own documentation.
+    if (g === null || (typeof g === 'string' && !g.trim())) sites = { createGroup: null };
+    else if (typeof g === 'string') sites = { createGroup: g.trim().startsWith('GROUP_') ? g.trim() : `GROUP_${g.trim()}` };
+    else if (g !== undefined) warn('sites', 'expected { "createGroup": a group id, "" or null }');
+  }
+
   return {
     appName: str('appName'), logoText: str('logoText'), logoUrl, languages, defaultLanguage, theme,
-    searchFacets: parseSearchFacets(raw.searchFacets, warn), formsConfig, onlineEdit,
+    searchFacets: parseSearchFacets(raw.searchFacets, warn), formsConfig, onlineEdit, sites,
   };
 }
 

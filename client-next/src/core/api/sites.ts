@@ -1,6 +1,6 @@
 import type { Site, SitePaging } from '@alfresco/js-api';
 import { apis } from './client';
-import type { Page } from './nodes';
+import { PAGE_SIZE, type Page } from './nodes';
 
 export const SITES_PAGE_SIZE = 25;
 /** Sites shown below the pinned ones before "Show more". */
@@ -92,13 +92,90 @@ export async function getSite(siteId: string): Promise<AppSite> {
 export const SITE_TITLE_MAX = 256;
 export const SITE_DESCRIPTION_MAX = 512;
 
+export type Visibility = 'PUBLIC' | 'PRIVATE';
+
 /**
- * Changes the site's title and description, in the request's language (both are multilingual).
- * Visibility is not sent: the repository changes only the fields in the body (ACS 26.1), so it
- * stays as it is, also when someone else changed it meanwhile. An empty description removes it.
+ * Changes what is given of the site's title, description and visibility; the repository changes only the fields in
+ * the body (ACS 26.1), so what is left out stays as it is, also when someone else changed it meanwhile. Title and
+ * description are multilingual: the request's language's version is written. An empty description removes it.
  */
-export async function updateSite(siteId: string, { title, description }: { title: string; description: string }): Promise<AppSite> {
-  return mapSite((await apis.sites.updateSite(siteId, { title, description })).entry);
+export async function updateSite(siteId: string, changes: { title?: string; description?: string; visibility?: Visibility }): Promise<AppSite> {
+  return mapSite((await apis.sites.updateSite(siteId, changes)).entry);
+}
+
+/**
+ * Creates a site; its creator becomes its manager and the site a favourite of theirs (ACS 26.1). Any user may do it,
+ * the client decides who is offered it. `id` is the short name, a permanent part of the site's address.
+ */
+export async function createSite(site: { id: string; title: string; description: string; visibility: Visibility }): Promise<AppSite> {
+  return mapSite((await apis.sites.createSite(site)).entry);
+}
+
+export const MY_GROUPS_PAGE_SIZE = 100;
+
+/** The ids of the groups the user is in, transitively and with every site's groups (ACS 26.1); only `id` is asked for. */
+export async function listMyGroupIds(skipCount: number): Promise<Page<string>> {
+  const res = await apis.groups.listGroupMembershipsForPerson('-me-', { skipCount, maxItems: MY_GROUPS_PAGE_SIZE, fields: ['id'] });
+  const items = (res.list?.entries ?? []).flatMap((e) => (e.entry.id ? [e.entry.id] : []));
+  const p = res.list?.pagination;
+  return { items, totalItems: p?.totalItems ?? items.length, hasMoreItems: !!p?.hasMoreItems, skipCount: p?.skipCount ?? skipCount };
+}
+
+/** A user or a group in a site, with the role it has there. */
+export interface SiteMember {
+  /** The user name, or the group's id (`GROUP_…`). */
+  id: string;
+  name: string;
+  /** A user's e-mail address. */
+  detail?: string;
+  role: string;
+  isGroup: boolean;
+}
+
+const pageOf = (items: SiteMember[], p: { totalItems?: number; hasMoreItems?: boolean; skipCount?: number } | undefined, skipCount: number): Page<SiteMember> => ({
+  items, totalItems: p?.totalItems ?? items.length, hasMoreItems: !!p?.hasMoreItems, skipCount: p?.skipCount ?? skipCount,
+});
+
+/**
+ * The users who are members of the site themselves. Without the filter the repository lists a user once per way of
+ * membership, and the users who are only in a member group too (ACS 26.1); those have the group's role.
+ */
+export async function listSiteUsers(siteId: string, skipCount: number): Promise<Page<SiteMember>> {
+  const res = await apis.sites.listSiteMemberships(siteId, { where: '(isMemberOfGroup=false)', skipCount, maxItems: PAGE_SIZE });
+  const items = (res.list?.entries ?? []).map(({ entry: { id, role, person } }) => ({
+    id: person?.id ?? id,
+    name: person?.displayName || [person?.firstName, person?.lastName].filter(Boolean).join(' ') || id,
+    ...(person?.email && { detail: person.email }),
+    role,
+    isGroup: false,
+  }));
+  return pageOf(items, res.list?.pagination, skipCount);
+}
+
+export async function listSiteGroups(siteId: string, skipCount: number): Promise<Page<SiteMember>> {
+  const res = await apis.sites.listSiteGroups(siteId, { skipCount, maxItems: PAGE_SIZE });
+  const items = (res.list?.entries ?? []).map(({ entry: { id, role, group } }) => ({
+    id, name: group?.displayName || id.replace(/^GROUP_/, ''), role, isGroup: true,
+  }));
+  return pageOf(items, res.list?.pagination, skipCount);
+}
+
+/** A member is a user or a group; the two have their own endpoints. */
+export type MemberRef = { id: string; isGroup: boolean };
+
+export async function addSiteMember(siteId: string, who: MemberRef, role: string): Promise<void> {
+  if (who.isGroup) await apis.sites.createSiteGroupMembership(siteId, { id: who.id, role });
+  else await apis.sites.createSiteMembership(siteId, { id: who.id, role });
+}
+
+export async function changeSiteMemberRole(siteId: string, who: MemberRef, role: string): Promise<void> {
+  if (who.isGroup) await apis.sites.updateSiteGroupMembership(siteId, who.id, { role });
+  else await apis.sites.updateSiteMembership(siteId, who.id, { role });
+}
+
+export async function removeSiteMember(siteId: string, who: MemberRef): Promise<void> {
+  if (who.isGroup) await apis.sites.deleteSiteGroupMembership(siteId, who.id);
+  else await apis.sites.deleteSiteMembership(siteId, who.id);
 }
 
 /** Node id of the site's documentLibrary container (rejects with 404 if the site has none). */

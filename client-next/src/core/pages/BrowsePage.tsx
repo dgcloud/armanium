@@ -8,6 +8,7 @@ import { useT } from '../i18n';
 import { Breadcrumb } from '../nav/Breadcrumb';
 import { PageDescription } from '../markdown/Description';
 import { EditSiteButton, useMayEditSite } from '../sites/SiteInfo';
+import { ManageMembersButton } from '../sites/SiteMembers';
 import { setLastSite } from '../storage';
 import { PageHeading, useDocumentTitle } from './PageHeading';
 import { LoadFailed } from './StateMessage';
@@ -39,6 +40,8 @@ export function BrowsePage() {
       <div className="page-heading">
         <PageHeading>{!library && node.title && node.title !== name ? `${name} (${node.title})` : name}</PageHeading>
         {mayEditSite && site && <EditSiteButton site={site} />}
+        {/* A repository administrator who is no manager of the site cannot manage its members here. */}
+        {mayEditSite && site?.role === 'SiteManager' && <ManageMembersButton site={site} />}
       </div>
       {description && <PageDescription key={node.id} text={description} />}
       <FolderContents folderId={node.id} />

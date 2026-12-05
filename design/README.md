@@ -47,6 +47,14 @@ invented sample data.
   Utcheckade*, modified range, file type, tags), and last **Papperskorg** (Trashcan): one sentence
   that deleted documents and folders are kept and can be restored, and the link *Visa papperskorgen*
   to the trashcan page. Also in the mobile drawer. No count.
+  The *Samarbetsytor* heading has a small plus icon, **Skapa samarbetsyta** (tooltip and name), for those who may create sites
+  (also in the mobile drawer): a dialog with Namn, Kortnamn (suggested from the name, permanent, a-z, 0-9 and dashes),
+  Beskrivning and radios **Synlighet** Offentlig / Privat (Privat chosen), each with a line of what it means.
+- **Site page heading**: the site title, a pen (*Redigera information om samarbetsytan*: Namn, Beskrivning, Synlighet radios) and,
+  for a site manager, a people icon, **Hantera medlemmar**: a large dialog *Medlemmar i "<site>"* with two lists, Användare (name,
+  e-mail) and Grupper, each row a role select (saves at once) and a remove button, Visa fler and a filter over what is loaded, an
+  explanation that people who are members only through a group are not listed, and *Lägg till person eller grupp* (a second
+  dialog: search, role). Changing or removing oneself asks first.
 - **Main**: breadcrumb, toolbar (*Skapa* menu, *Ladda upp*, sort, list/grid), folder cards,
   document table (checkbox, type chip, name + title, modified/by, version, size, ⋯), drop zone.
   When ≥1 row is checked the toolbar becomes a dark selection bar (download, copy, move, delete, clear).

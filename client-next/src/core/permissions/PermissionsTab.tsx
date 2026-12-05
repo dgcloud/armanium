@@ -1,19 +1,17 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { Button, Input, Label, SearchField } from 'react-aria-components';
+import { Button } from 'react-aria-components';
 import { ActionDialog } from '../actions/dialogs';
 import { refreshNode, useChangePermissions } from '../actions/mutations';
 import { errorSummary, httpStatus } from '../api/client';
 import type { AppNode, NodePermissions, PermissionEntry } from '../api/nodes';
 import { EVERYONE, PermissionsChangedError, type Authority, type PermissionChange } from '../api/permissions';
-import { isSearchTerm } from '../api/sites';
-import { ShowMore } from '../browse/ShowMore';
 import { GroupIcon, UserIcon } from '../browse/icons';
-import { useAuthorityNames, useAuthoritySearch } from '../hooks/queries';
+import { useAuthorityNames } from '../hooks/queries';
 import { useNodeLocation } from '../hooks/useBrowseLocation';
-import { useDebounced } from '../hooks/useDebounced';
 import { useLanguage, useT } from '../i18n';
 import { CloseIcon, useNotify } from '../notifications';
+import { AuthorityPicker } from './AuthorityPicker';
 import {
   bareId, fixedName, hasLocalRole, isKeptManagerEntry, parseSiteGroup, roleLabel, sortRows, SITE_ROLES, type PermissionRow,
 } from './authorities';
@@ -235,53 +233,10 @@ function AddDialog({ node, permissions, siteId, site, busy, write, onClose }: {
   const t = useT();
   const { settable } = permissions;
   const [role, setRole] = useState(settable.includes('Consumer') ? 'Consumer' : settable[0] ?? 'Consumer');
-  const [text, setText] = useState('');
-  const term = useDebounced(text.trim(), 300);
-  const searching = isSearchTerm(term);
-  const people = useAuthoritySearch('people', term, searching);
-  const groups = useAuthoritySearch('groups', term, searching);
   const fixed: Authority[] = [EVERYONE, ...(siteId ? SITE_ROLES.map((r) => `GROUP_site_${siteId}_${r}`) : [])]
     .map((id) => ({ id, name: fixedName(id, site, t)! }));
   const add = (a: Authority) =>
     write({ kind: 'add', authorityId: a.id, role }, t('permAdded', { who: a.name, role: roleLabel(role, t), name: node.name }));
-  const list = (items: Authority[]) => (
-    <ul className="perm-picks">
-      {items.map((a) => {
-        const added = hasLocalRole(permissions, a.id, role);
-        return (
-          <li key={a.id}>
-            <button type="button" className="perm-pick" aria-disabled={added || busy} onClick={() => !added && !busy && void add(a)}>
-              <span className="perm-icon">{a.id.startsWith('GROUP_') ? <GroupIcon /> : <UserIcon />}</span>
-              <span className="perm-name">{a.name}</span>
-              {a.detail && <span className="muted perm-detail">{a.detail}</span>}
-              {added && <span className="muted perm-detail">({t('permAlreadyAdded')})</span>}
-            </button>
-          </li>
-        );
-      })}
-    </ul>
-  );
-  const results = (kind: 'people' | 'groups', query: typeof people) => {
-    // The query leaves site groups out already; this guard keeps them out whatever the index answers.
-    const items = (query.data?.pages.flatMap((p) => p.items) ?? []).filter((a) => kind === 'people' || !parseSiteGroup(a.id));
-    const total = query.data?.pages[0]?.totalItems ?? 0;
-    return (
-      <Section title={t(kind === 'people' ? 'permPeople' : 'permGroups')}>
-        {query.isError ? (
-          <p className="state-error" role="alert">{t('loadError')}</p>
-        ) : query.isPending ? (
-          <p className="muted" role="status">{t('loading')}</p>
-        ) : items.length === 0 ? (
-          <p className="muted" role="status">{t('permNoMatch')}</p>
-        ) : (
-          <>
-            {list(items)}
-            <ShowMore shown={items.length} total={total} hasMore={query.hasNextPage} loading={query.isFetchingNextPage} onMore={() => void query.fetchNextPage()} />
-          </>
-        )}
-      </Section>
-    );
-  };
 
   return (
     <ActionDialog title={t('permAddTitle', { name: node.name })} busy={busy} onClose={onClose}>
@@ -291,33 +246,10 @@ function AddDialog({ node, permissions, siteId, site, busy, write, onClose }: {
           {settable.map((r) => <option key={r} value={r}>{roleLabel(r, t)}</option>)}
         </select>
       </div>
-      <SearchField className="field" value={text} onChange={setText} autoFocus>
-        <Label>{t('permAddSearch')}</Label>
-        <Input />
-      </SearchField>
-      <span className="muted" role="status">{busy ? t('permSaving') : ''}</span>
-      <Section title={t('permSuggested')}>{list(fixed)}</Section>
-      {searching ? (
-        <>
-          {results('people', people)}
-          {results('groups', groups)}
-        </>
-      ) : (
-        <p className="muted">{t('permAddHint')}</p>
-      )}
+      <AuthorityPicker fixed={fixed} isAdded={(a) => hasLocalRole(permissions, a.id, role)} busy={busy} onPick={(a) => void add(a)} />
       <div className="dialog-buttons">
         <Button className="btn" onPress={onClose}>{t('close')}</Button>
       </div>
     </ActionDialog>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  const id = useId();
-  return (
-    <section className="perm-results" aria-labelledby={id}>
-      <h3 id={id} className="picker-heading">{title}</h3>
-      {children}
-    </section>
   );
 }

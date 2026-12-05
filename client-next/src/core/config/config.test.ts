@@ -26,6 +26,20 @@ describe('parseConfig', () => {
     expect(warn).toHaveBeenCalledTimes(6);
   });
 
+  it('lets administrators create sites unless the group is changed, emptied or null', () => {
+    expect(DEFAULT_CONFIG.sites).toEqual({ createGroup: 'GROUP_ALFRESCO_ADMINISTRATORS' });
+    expect(parseConfig({ sites: { createGroup: 'GROUP_site_creators' } }).sites).toEqual({ createGroup: 'GROUP_site_creators' });
+    // The prefix may be left out; spaces around are ignored.
+    expect(parseConfig({ sites: { createGroup: ' site_creators ' } }).sites).toEqual({ createGroup: 'GROUP_site_creators' });
+    for (const nobody of [null, '', '  ']) expect(parseConfig({ sites: { createGroup: nobody } }).sites).toEqual({ createGroup: null });
+    expect(parseConfig({ sites: {} }).sites).toEqual(DEFAULT_CONFIG.sites);
+    expect(warn).not.toHaveBeenCalled();
+    for (const bad of [true, 'x', null, [], { createGroup: 7 }, { createGroup: ['a'] }]) {
+      expect(parseConfig({ sites: bad }).sites).toEqual(DEFAULT_CONFIG.sites);
+    }
+    expect(warn).toHaveBeenCalledTimes(6);
+  });
+
   it('accepts a valid config unchanged', () => {
     const json = {
       appName: 'Archive',
@@ -35,8 +49,10 @@ describe('parseConfig', () => {
       defaultLanguage: 'sv',
       theme: { '--header-bg': '#003300', '--primary': '#005500' },
     };
-    // searchFacets, formsConfig and onlineEdit were added later; leaving them out keeps the defaults.
-    expect(parseConfig(json)).toEqual({ ...json, searchFacets: DEFAULT_CONFIG.searchFacets, formsConfig: 'forms.config.json', onlineEdit: { enabled: false } });
+    // searchFacets, formsConfig, onlineEdit and sites were added later; leaving them out keeps the defaults.
+    expect(parseConfig(json)).toEqual({
+      ...json, searchFacets: DEFAULT_CONFIG.searchFacets, formsConfig: 'forms.config.json', onlineEdit: { enabled: false }, sites: DEFAULT_CONFIG.sites,
+    });
     expect(warn).not.toHaveBeenCalled();
   });
 

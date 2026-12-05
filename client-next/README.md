@@ -28,6 +28,7 @@ and are reported with `console.warn`.
 | `theme` | CSS custom properties (`--name`: value) applied to `<html>` |
 | `searchFacets` | Facets in the Refine panel of the search page, see below |
 | `formsConfig` | The forms config file, relative to the app base (default `forms.config.json`), see "Properties and forms configuration" |
+| `sites` | `{ "createGroup": "GROUP_ALFRESCO_ADMINISTRATORS" }`: the group whose members are offered **Create site**, see "Site administration". `""` or `null`: nobody (an administrator included); a name without the `GROUP_` prefix gets it |
 | `onlineEdit` | `{ "enabled": false }`: edit documents in the browser with the repository's OnlyOffice plugin, see "Online editing" (off in the shipped file; on in the local stack's `docker/client/app.config.json`) |
 
 `public/theme.css` is an optional per-customer stylesheet. The core styles are in a CSS cascade layer (`@layer core`), so unlayered rules in `theme.css` override them regardless of load order.
@@ -200,11 +201,12 @@ heading outline). Where a description is edited it is a plain text area with a "
 ### Site information
 
 On a site's page, a site manager (role `SiteManager`) or a repository administrator gets a pen next to the
-heading, **Edit site information**. It edits the site's name (its title, required, up to 256 characters) and
-description (markdown, up to 512), both in the UI language's version, and saves with `PUT /sites/{id}` sending
-only `title` and `description` (the repository changes only the fields sent, so the visibility is never
-touched). A refusal keeps the dialog open with the reason; no answer says the change may or may not have been
-saved and refreshes the site. The site's short name (id) is never shown.
+heading, **Edit site information**. It edits the site's name (its title, required, up to 256 characters),
+description (markdown, up to 512), both in the UI language's version, and **Visibility** (Public or Private, radios
+with a line each of what it means). It saves with `PUT /sites/{id}` sending only the fields that changed (the
+repository changes only the fields sent). A moderated site says so and has neither radio chosen; its visibility is
+sent only if one is picked. A refusal keeps the dialog open with the reason; no answer says the change may or may not
+have been saved and refreshes the site. The site's short name (id) is never shown.
 
 ### Fields
 
@@ -428,6 +430,45 @@ nothing is written: the tab says someone else changed the permissions meanwhile 
 row's role select does not offer a role the authority already holds in another row. A refusal shows the repository's reason (e.g. "unknown authority") and reloads the item; no answer
 says the change may or may not have been made. Items below a changed folder load their permissions and actions again
 when shown.
+
+## Site administration
+
+Create a site, manage its members and make it Public or Private. Not included: deleting a site, site templates,
+moderated sites and join requests, invitations by e-mail. The repository's rules (ACS 26.1, probed with non-admin users;
+`/alfresco/api/-default-/public/alfresco/versions/1`):
+
+- **Create site**: `POST /sites` with `{ id, title, description, visibility }`; any user may create one, the creator
+  becomes `SiteManager` and the site becomes the creator's favourite (it may take a moment to show in the favourites, so
+  the client pins it at once). A short name in use is 409, one with other characters than letters (capitals too), digits and dashes
+  or over 72 characters is 400; the same title as another site is allowed. The dialog suggests the short name from the
+  title (å, ä, ö as a, a, o) until it is written in; it is permanent, and says so. Server refusals are shown as field errors
+  or a general text, never the repository's own. The document library exists at once, so the client goes straight to it.
+- **Who is offered it** (the plus next to the Sites heading, also in the mobile drawer): the members of `sites.createGroup`
+  and always a repository administrator, unless the group is empty or `null` (nobody). The repository itself lets anyone
+  create a site; this is the client's choice. For the default group `isAdmin` of `/people/-me-` decides and nothing is
+  requested. For another group the user's own groups (`GET /people/-me-/groups`, transitive, paged 100 with only the id)
+  are read until the group is found or the list ends, once per session; no plus is shown while that is unknown.
+- **Members** (the people icon next to the pen; only role `SiteManager`, as a manager is who may change them, `PUT` by
+  anyone else is 422): `GET /sites/{id}/members?where=(isMemberOfGroup=false)` lists the people who are members in their own
+  right (without the filter a person appears once per way of membership, and people in a member group appear too);
+  `GET /sites/{id}/group-members` the groups. Both are paged (50) with Show more and a filter over what is loaded (it says so
+  while more remain). People who are members only through a group are not listed one by one.
+- **Change** `PUT .../members/{userId}` (`.../group-members/{groupId}`) `{ role }`, **remove** `DELETE` the same address, **add**
+  `POST` `{ id, role }` (a group's id is `GROUP_x`; Everyone is 404). The role select saves at once; a row is busy while
+  its own request runs and nothing else of that row can be done. Adding uses the same search as the Permissions tab
+  (people and groups by name; site groups and Everyone are not offered), a role (Consumer first) and stays open for more.
+- **Refusals** are named, in both languages: 409 already a member; 422 "requires at least one site manager" (and 400 on a
+  removal, "last manager") the last manager; 404 unknown or no member (any more); no answer: the change may or may not
+  have been made. After a failure the lists are read again. The repository's texts are only the precise path (they are
+  English): a 422, a removal's 400 that no text explains, any 403 and any 404 make the client read the site again
+  (`memberOutcome` in `siteRules.ts`). A user who is no longer a manager (or has no access to the site any more) has the
+  dialogs closed with a notice and focus on the page heading, and the pen and the members button go; a manager keeps the
+  dialog, with "not allowed" for a 403, "not found" for a 404 and for an unexplained one one text that a site needs a manager.
+  A short name accepts capitals; a 400 from `POST /sites` is a short name error only when its text names the site id.
+- **Yourself**: changing your own role or removing yourself asks first. Afterwards the dialog closes, the site is read again
+  and, if it is private and you are no longer a member (404), the start page opens with a notice.
+- The site's creator keeps the right to edit and delete the site after being demoted (owner of the site node); the client
+  does not know this and shows the pen by role only.
 
 ## Check out, locks and working copies
 

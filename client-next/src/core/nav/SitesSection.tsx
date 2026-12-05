@@ -6,6 +6,7 @@ import { PinIcon } from '../browse/icons';
 import { useFetchUntil, usePinnedSites, useSetPinned, useSite, useSiteList, useSiteSearch } from '../hooks/queries';
 import { useDebounced } from '../hooks/useDebounced';
 import { useT } from '../i18n';
+import { CreateSiteButton } from '../sites/CreateSite';
 import { NavSection } from './NavSection';
 
 function SiteRow({ site, current, pinned, onToggle }: { site: AppSite; current: boolean; pinned: boolean; onToggle: () => void }) {
@@ -113,7 +114,7 @@ export function SitesSection({ currentSiteId }: { currentSiteId: string | null }
       : t(searching ? 'sitesFound' : 'sitesShown', { count: String(view.pinned.length + view.others.length) });
 
   return (
-    <NavSection id="sites" title={t('navSites')}>
+    <NavSection id="sites" title={t('navSites')} action={<CreateSiteButton />}>
       <div ref={root}>
         <SearchField className="nav-filter" aria-label={t('siteFilter')} value={filter} onChange={setFilter}>
           <Input ref={filterInput} placeholder={t('siteFilter')} />

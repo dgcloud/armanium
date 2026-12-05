@@ -232,6 +232,9 @@ main, .panel-body { position: relative; }
 .nav-section { padding: 4px 0 8px; border-bottom: 1px solid var(--border); }
 .nav-section:last-child { border-bottom: 0; }
 .nav-section h3 { margin: 0; font-size: 12px; }
+.nav-section-head { display: flex; align-items: flex-start; gap: 2px; }
+.nav-section-head h3 { flex: 1; min-width: 0; }
+.nav-section-head > .icon-btn { margin-top: -2px; }
 .nav-section-toggle {
   width: 100%; display: flex; align-items: center; gap: 6px; padding: 4px 6px 8px; border: 0; border-radius: 6px;
   background: transparent; color: var(--text); font-size: 12px; font-weight: 600; text-align: left;
@@ -869,6 +872,11 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
 }
 .perm-pick:not([aria-disabled='true']):hover { background: var(--surface-2); }
 .perm-detail { font-size: 12px; }
+.perm-name .perm-detail { display: block; font-weight: 400; }
+/* Site members dialog: filter and Add on one row. */
+.member-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.member-tools .nav-filter { flex: 1 1 200px; margin: 0; }
+.member-tools .nav-filter input { font-size: 13px; }
 
 /* ---- Mobile layout: below 768px (useIsMobile has the same query); design/README.md "Layout – mobile" ---- */
 /* Sheets and the drawer (react-aria modals); rendered only in the mobile layout. */
@@ -1016,7 +1024,7 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
   /* Touch targets: 44 x 44 CSS px at least. */
   .btn, .bar-btn, .link-btn, .tab, .menu-item, .header-search-btn, .nav-section-toggle, .tree-item, .nav-site, .nav-favourite,
   .quick-filters a, .radio, .field-check, .lang-switch button, .version-actions .btn, .message-buttons .btn,
-  .notice .notice-action, .create-btn, .upload-btn, .dialog-buttons .btn {
+  .notice .notice-action, .create-btn, .upload-btn, .dialog-buttons .btn, .perm-pick {
     min-height: 44px;
   }
   .btn, .link-btn, .lang-switch button { min-width: 44px; }

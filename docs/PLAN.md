@@ -76,13 +76,11 @@ Hardening is better done once these are in, so they come before M7.
    the user's deleted items (newest first, paged, with a name filter over the loaded items) with Restore, Restore to… (the
    Copy/Move destination picker) and Delete permanently (see `client-next/README.md`, Trashcan). Not included: emptying the
    trashcan, restoring or deleting several items at once, previewing a deleted item.
-3. **Site administration.**
-   - Create site: a small plus icon next to the sites heading, shown only to members of a configurable
-     group (default `ALFRESCO_ADMINISTRATORS`), although the repository lets anyone create a site. The
-     site short name is asked for (Share requires it) even if this client never shows it. No site templates.
-   - Manage members, for site managers: add, remove, change site role. An icon next to the pen icon that
-     edits site info.
-   - Editing title and description also switches between Public and Private; Moderated is skipped.
+3. ~~**Site administration.**~~ Done: a plus next to the Sites heading (members of `sites.createGroup`, default the
+   administrators; an administrator always) creates a site with a short name, description and Public or Private; a site
+   manager gets a members icon next to the pen (users and groups, add, change role, remove, confirmation when it is oneself)
+   and Public or Private in the edit dialog; Moderated is skipped (see `client-next/README.md`, Site administration). Not
+   included: delete site, site templates, moderated sites and join requests, invitations by e-mail.
 4. **Delete version.** A button in the version list; the current version cannot be deleted. Find out which
    permission the repository requires.
 5. **Shared Files and My Files.** Shown above the sites list when enabled in `app.config.json` (may be on by

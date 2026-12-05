@@ -23,7 +23,10 @@ import { getOnlineEditSettings } from '../api/onlineEdit';
 import { convertTarget, convertTargets, downloadAsTargets, editableExtensions, type ConvertTarget, type OnlineEditSettings } from '../onlineEdit/rules';
 import { can } from '../actions/permissions';
 import { COMMENTS_PAGE_SIZE, listComments } from '../api/comments';
-import { findSites, getDocumentLibraryId, getSite, listMySites, listSites, MY_SITES_PAGE_SIZE, SITES_PAGE_SIZE, WRITER_ROLES, type AppSite } from '../api/sites';
+import {
+  findSites, getDocumentLibraryId, getSite, listMyGroupIds, listMySites, listSiteGroups, listSites, listSiteUsers, MY_GROUPS_PAGE_SIZE, MY_SITES_PAGE_SIZE,
+  SITES_PAGE_SIZE, WRITER_ROLES, type AppSite, type SiteMember,
+} from '../api/sites';
 import { waitForRendition } from '../preview/previewPlan';
 import { getClassDefinition, type ClassDefinition } from '../api/model';
 import { AUTHORITY_PAGE_SIZE, findGroups, findPeople, getGroupName, getPersonName, type Authority } from '../api/permissions';
@@ -38,6 +41,10 @@ export const queryKeys = {
   site: (siteId: string) => ['sites', 'site', siteId] as const,
   pinnedSites: () => ['sites', 'pinned'] as const,
   mySites: () => ['sites', 'mine'] as const,
+  /** The users or groups that are members of a site. */
+  siteMembers: (siteId: string, kind: 'users' | 'groups') => ['siteMembers', siteId, kind] as const,
+  /** The ids of the groups the user is in. */
+  myGroups: () => ['myGroups'] as const,
   documentLibrary: (siteId: string) => ['documentLibrary', siteId] as const,
   /** Every single node; a shorter key matches the longer ones below. */
   nodes: () => ['node'] as const,
@@ -134,6 +141,37 @@ export function useMySites() {
 export function useMayFile(): boolean {
   const query = useMySites();
   const found = !!query.data?.pages.some((p) => p.items.some((s) => WRITER_ROLES.includes(s.role ?? '')));
+  useFetchUntil(query, found);
+  return found;
+}
+
+/** The site's direct user members or its group members, a page at a time. */
+export function useSiteMembers(siteId: string, kind: 'users' | 'groups') {
+  return useInfiniteQuery({
+    queryKey: queryKeys.siteMembers(siteId, kind),
+    queryFn: ({ pageParam }) => (kind === 'users' ? listSiteUsers : listSiteGroups)(siteId, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last: Page<SiteMember>) => (last.hasMoreItems ? last.skipCount + PAGE_SIZE : undefined),
+    retry: retryUnlessClientError,
+  });
+}
+
+/**
+ * Whether the user is in the group; false until known. The repository cannot filter the user's groups, so the pages
+ * load until the group is found or they end, once per session (nothing but a sign-out drops them); not asked for
+ * while `enabled` is false.
+ */
+export function useIsInGroup(groupId: string | null, enabled: boolean): boolean {
+  const query = useInfiniteQuery({
+    queryKey: queryKeys.myGroups(),
+    queryFn: ({ pageParam }) => listMyGroupIds(pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last: Page<string>) => (last.hasMoreItems ? last.skipCount + MY_GROUPS_PAGE_SIZE : undefined),
+    enabled,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  });
+  const found = !!groupId && !!query.data?.pages.some((p) => p.items.includes(groupId));
   useFetchUntil(query, found);
   return found;
 }

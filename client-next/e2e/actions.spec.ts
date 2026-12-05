@@ -157,9 +157,11 @@ test.describe('new folder', () => {
     const s = state();
     await login(page, s, '/browse/lib');
     await main(page).getByRole('heading', { level: 1 }).focus();
-    // The site manager's pen comes first.
+    // The site manager's pen and members button come first.
     await page.keyboard.press('Tab');
     await expect(main(page).getByRole('button', { name: 'Edit site information' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(main(page).getByRole('button', { name: 'Manage members' })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(createButton(page)).toBeFocused();
     await page.keyboard.press('Enter');
