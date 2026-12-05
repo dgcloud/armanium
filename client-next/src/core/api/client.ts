@@ -21,6 +21,12 @@ let api: AlfrescoApi | null = null;
 let acceptLanguage = 'en';
 let unauthorizedHandler: (() => void) | null = null;
 
+/** The repository rejected the ticket: the session is over, back to the login page. */
+function sessionEnded() {
+  clearSession();
+  unauthorizedHandler?.();
+}
+
 function createApi(ticketEcm?: string): AlfrescoApi {
   const instance = new AlfrescoApi({
     hostEcm: window.location.origin,
@@ -46,10 +52,7 @@ function createApi(ticketEcm?: string): AlfrescoApi {
     if (client) {
       client.defaultHeaders = { ...client.defaultHeaders, 'Accept-Language': acceptLanguage };
       // js-api emits 'unauthorized' on each sub-client, not on the AlfrescoApi object.
-      client.on('unauthorized', () => {
-        clearSession();
-        unauthorizedHandler?.();
-      });
+      client.on('unauthorized', sessionEnded);
     }
   }
   return instance;
@@ -84,6 +87,18 @@ export function getStoredTicket(): string | null {
 
 export function getStoredUsername(): string | null {
   return readStored('user');
+}
+
+/**
+ * `fetch` for calls that bypass js-api (the plugin's webscripts, a content PUT): the session ticket authenticates in the
+ * header, never in the URL. A refusal throws an Error with the HTTP `status` and the response text as message, as js-api
+ * does, and a 401 ends the session like a 401 from js-api (see `onUnauthorized`).
+ */
+export async function ticketFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const res = await fetch(url, { ...init, headers: { ...init.headers, Authorization: `Basic ${btoa(getStoredTicket() ?? '')}` } });
+  if (res.status === 401) sessionEnded();
+  if (!res.ok) throw Object.assign(new Error(await res.text()), { status: res.status });
+  return res;
 }
 
 export function storeSession(ticket: string, username: string) {

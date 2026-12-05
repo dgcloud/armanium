@@ -19,7 +19,8 @@ import { getNode, listChildren, PAGE_SIZE, type AppNode, type ChildKind, type Pa
 import { listVersions, VERSIONS_PAGE_SIZE } from '../api/versions';
 import { getLinkedNode } from '../api/checkout';
 import { getOnlineEditSettings } from '../api/onlineEdit';
-import { editableExtensions } from '../onlineEdit/rules';
+import { convertTarget, convertTargets, editableExtensions, type ConvertTarget, type OnlineEditSettings } from '../onlineEdit/rules';
+import { can } from '../actions/permissions';
 import { COMMENTS_PAGE_SIZE, listComments } from '../api/comments';
 import { findSites, getDocumentLibraryId, getSite, listMySites, listSites, MY_SITES_PAGE_SIZE, SITES_PAGE_SIZE, WRITER_ROLES, type AppSite } from '../api/sites';
 import { waitForRendition } from '../preview/previewPlan';
@@ -270,20 +271,40 @@ export function useLinkedNode(node: AppNode, enabled = true) {
 }
 
 /**
- * The extensions the OnlyOffice plugin edits, read once. Null while unknown, with online editing off in the config
- * (the plugin is then never called), and when the plugin does not answer (404: not installed): nothing is shown
- * then, and the failed read is not repeated for each row (`retryOnMount`).
+ * What the OnlyOffice plugin's settings say, read once and shared by `select`. Null while unknown, with online editing
+ * off in the config (the plugin is then never called), and when the plugin does not answer (404: not installed): nothing
+ * is shown then, and the failed read is not repeated for each row (`retryOnMount`).
  */
-export function useEditableFormats(): ReadonlySet<string> | null {
+function useOnlineEditSettings<T>(select: (settings: OnlineEditSettings) => T): T | null {
   const { data } = useQuery({
     queryKey: queryKeys.onlineEditSettings(),
-    queryFn: async () => editableExtensions(await getOnlineEditSettings()),
+    queryFn: getOnlineEditSettings,
+    select,
     enabled: getConfig().onlineEdit.enabled,
     staleTime: 60 * 60_000,
     retry: false,
     retryOnMount: false,
   });
   return data ?? null;
+}
+
+/** The extensions the plugin edits. */
+export const useEditableFormats = (): ReadonlySet<string> | null => useOnlineEditSettings(editableExtensions);
+
+/** The extensions the plugin converts, with what they are converted to. */
+export const useConvertFormats = (): ReadonlyMap<string, ConvertTarget> | null => useOnlineEditSettings(convertTargets);
+
+/**
+ * Whether the user may add documents to the folder a node is in; undefined while that is not known (loading, or the folder
+ * cannot be read), which is not "allowed". Only a node that Convert format could otherwise offer needs it: the folder
+ * is then read through `useNode`, so a folder the view shows has been read already (the same query) and a list of
+ * hundreds of rows asks for nothing more.
+ */
+export function useParentCanCreate(node: AppNode): boolean | undefined {
+  const convertFormats = useConvertFormats();
+  const needed = !!node.parentId && !!convertTarget(node, convertFormats);
+  const { data: parent } = useNode(needed ? node.parentId! : undefined);
+  return parent ? can(parent, 'create', null) : undefined;
 }
 
 /** The comments on a node, newest first, in pages of 10. */

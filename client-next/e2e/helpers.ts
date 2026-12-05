@@ -330,8 +330,17 @@ export interface MockState {
   /**
    * The OnlyOffice plugin (see `onlyOfficeResponse`): left out, it is not installed and its webscripts answer 404.
    * `failPrepare`: prepare answered with this HTTP status (an error the plugin has no case for).
+   * `pdf`: pdf is among the formats, editable (the real plugin has it; left out, as the older tests expect, report.pdf is not edited).
+   * `failConvert`: download-as answered with this HTTP status and an HTML page, whatever the format.
+   * `convertHold`: download-as is answered only after this promise resolves (to see the conversion running, cancel it).
+   * `failCreate`: creating a document (prepare with parentNodeRef) answered with this HTTP status and an HTML page.
+   * `downloadUrl`: what download-as answers as the address of the file (the real plugin's is under slingshot/node/content/).
+   * `converted`: what that address answers instead of the converted file (a content type and a body; a status, and a Location for a redirect).
    */
-  onlyOffice?: { failPrepare?: number };
+  onlyOffice?: {
+    failPrepare?: number; pdf?: boolean; failConvert?: number; convertHold?: Promise<void>; failCreate?: number;
+    downloadUrl?: string; converted?: { contentType: string; body: string; status?: number; location?: string };
+  };
   /** Filled by the mock: the path (after the plugin's) and query of each request to the plugin, installed or not. */
   pluginRequests?: string[];
 }
@@ -861,7 +870,19 @@ const OO_FORMATS = [
   { name: 'txt', type: 'WORD', mime: ['text/plain'], actions: ['view', 'lossy-edit'], convert: ['docx'] },
   { name: 'csv', type: 'CELL', mime: ['text/csv'], actions: ['view', 'lossy-edit'], convert: ['xlsx'] },
   { name: 'rtf', type: 'WORD', mime: ['text/rtf'], actions: ['view', 'lossy-edit'], convert: ['docx'] },
+  { name: 'odt', type: 'WORD', mime: ['application/vnd.oasis.opendocument.text'], actions: ['view', 'lossy-edit', 'auto-convert'], convert: ['docx', 'pdf'] },
+  { name: 'ods', type: 'CELL', mime: ['application/vnd.oasis.opendocument.spreadsheet'], actions: ['view', 'lossy-edit', 'auto-convert'], convert: ['xlsx', 'pdf'] },
+  { name: 'odp', type: 'SLIDE', mime: ['application/vnd.oasis.opendocument.presentation'], actions: ['view', 'lossy-edit', 'auto-convert'], convert: ['pptx', 'pdf'] },
 ];
+const OO_PDF = { name: 'pdf', type: 'PDF', mime: ['application/pdf'], actions: ['view', 'edit', 'comment', 'fill', 'encrypt'], convert: ['docx'] };
+const formatsOf = (state: MockState) => (state.onlyOffice?.pdf ? [...OO_FORMATS, OO_PDF] : OO_FORMATS);
+/** What `prepare?parentNodeRef=…&new=<mime>` creates (plugin 8.4.0): the file name, in the repository's language (English here). */
+const OO_NEW: Record<string, { name: string; ext: string }> = {
+  [DOCX]: { name: 'Document', ext: 'docx' }, [XLSX]: { name: 'Spreadsheet', ext: 'xlsx' },
+  [PPTX]: { name: 'Presentation', ext: 'pptx' }, 'application/pdf': { name: 'PDF Form', ext: 'pdf' },
+};
+const MIME_OF_TARGET: Record<string, string> = { docx: DOCX, xlsx: XLSX, pptx: PPTX };
+const HTML_ERROR = (status: number) => ({ status, contentType: 'text/html', body: `<html><body><h1>HTTP Status ${status}</h1></body></html>` });
 const LOSSY_EDIT: Record<string, boolean> = { rtf: false, csv: true, txt: true };
 const DOCUMENT_TYPE = { WORD: 'word', CELL: 'cell', SLIDE: 'slide' };
 
@@ -873,24 +894,31 @@ const DOCUMENT_TYPE = { WORD: 'word', CELL: 'cell', SLIDE: 'slide' };
  */
 function onlyOfficeResponse(route: Route, state: MockState, user: string, nodes: MockNode[], opsOf: (n: MockNode) => string[]) {
   const url = new URL(route.request().url());
+  const temporary = url.pathname.match(/^\/alfresco\/s\/slingshot\/node\/content\/workspace\/SpacesStore\/[^/]+\/([^/]+)$/);
+  if (state.onlyOffice && temporary) return convertedFile(route, state, decodeURIComponent(temporary[1]));
   if (!url.pathname.startsWith(PLUGIN)) return null;
-  (state.pluginRequests ??= []).push(url.pathname.slice(PLUGIN.length) + url.search);
+  // A POST with its body (download-as): `download-as [{"nodeRef":…,"outputType":"docx"}]`.
+  (state.pluginRequests ??= []).push(url.pathname.slice(PLUGIN.length) + url.search + (route.request().method() === 'POST' ? ` ${route.request().postData()}` : ''));
   if (!state.onlyOffice) return route.fulfill(json({ status: { code: 404, name: 'Not Found' } }, 404));
   if (url.pathname === `${PLUGIN}onlyoffice-settings`) {
     return route.fulfill(json({
       convertOriginal: false, previewEnabled: false,
       editableFormats: LOSSY_EDIT,
-      supportedFormats: OO_FORMATS,
+      supportedFormats: formatsOf(state),
     }));
   }
+  // The page may have given up (cancelled) while it was held: nothing to answer then.
+  if (url.pathname === `${PLUGIN}download-as` && route.request().method() === 'POST') return convertResponse(route, state, nodes).catch(() => {});
   if (url.pathname !== `${PLUGIN}prepare`) return route.fulfill(json({}, 404));
   if (!route.request().headers().authorization?.startsWith('Basic ')) return route.fulfill(json({ error: 'Unauthorized' }, 401));
+  const parentRef = url.searchParams.get('parentNodeRef');
+  if (parentRef) return createResponse(route, state, user, nodes, opsOf, parentRef, url.searchParams.get('new') ?? '');
   if (state.onlyOffice.failPrepare) return route.fulfill(json({ error: 'Failed' }, state.onlyOffice.failPrepare));
   const nodeRef = url.searchParams.get('nodeRef') ?? '';
   const node = nodes.find((n) => `workspace://SpacesStore/${n.id}` === nodeRef);
   if (!node) return route.fulfill(json({}, 404));
   if (state.unreadable?.includes(node.id)) return route.fulfill(json({ error: 'User have no read access' }, 403));
-  const format = OO_FORMATS.find((f) => f.name === node.name.split('.').pop()?.toLowerCase());
+  const format = formatsOf(state).find((f) => f.name === node.name.split('.').pop()?.toLowerCase());
   if (!format) return route.fulfill(json({ error: 'File type is not supported' }, 500));
   const editing = !!node.aspects?.includes('od:editingInOnlyofficeDocs') && !!node.locked;
   const mode = opsOf(node).includes('update') && (format.actions.includes('edit') || LOSSY_EDIT[format.name]) && (!node.locked || editing) ? 'edit' : 'view';
@@ -926,6 +954,64 @@ function onlyOfficeResponse(route: Route, state: MockState, user: string, nodes:
     historyInfoUrl: `parashift/onlyoffice/history/info?nodeRef=${nodeRef}`, historyDataUrl: `parashift/onlyoffice/history/data?nodeRef=${nodeRef}`,
     favorite: `parashift/onlyoffice/editor-api/favorite?nodeRef=${nodeRef}`,
   }));
+}
+
+/**
+ * `prepare?parentNodeRef=<folder>&new=<mime>` (plugin 8.4.0): creates a blank document and answers `{"nodeRef"}`. The plugin names
+ * it itself; the number added when the name is taken is the mock's own (the format was not probed). Without `create` on the
+ * folder the script throws: 500 with an HTML page, and nothing is created.
+ */
+function createResponse(route: Route, state: MockState, user: string, nodes: MockNode[], opsOf: (n: MockNode) => string[], parentRef: string, mime: string) {
+  const parent = nodes.find((n) => `workspace://SpacesStore/${n.id}` === parentRef);
+  if (!parent?.isFolder) return route.fulfill(json({}, 404));
+  const spec = OO_NEW[mime];
+  if (!spec || state.onlyOffice?.failCreate) return route.fulfill(HTML_ERROR(state.onlyOffice?.failCreate ?? 500));
+  if (!opsOf(parent).includes('create')) return route.fulfill(HTML_ERROR(500));
+  const taken = (name: string) => nodes.some((n) => n.parentId === parent.id && n.name.toLowerCase() === name.toLowerCase());
+  let name = `${spec.name}.${spec.ext}`;
+  for (let i = 1; taken(name); i++) name = `${spec.name} (${i}).${spec.ext}`;
+  const doc: MockNode = { id: `created-${nodes.length}-${Date.now()}`, name, parentId: parent.id, isFolder: false, mime, size: 5000, version: '1.0', creator: user, modifier: user };
+  nodes.push(doc);
+  return route.fulfill(json({ nodeRef: `workspace://SpacesStore/${doc.id}` }));
+}
+
+/** The temporary node's id (a uuid, as the repository's) and the title as the plugin encodes it (as the real plugin does: a space is %20, hex is lower case, and ( ) ~ ! * stay raw). */
+const TEMP_NODE = '5c2f1d9e-7a3b-4c68-9d10-2e4f6a8b0c13';
+const pluginEncode = (name: string) => encodeURIComponent(name).replace(/'/g, '%27').replace(/%[0-9A-F]{2}/g, (hex) => hex.toLowerCase());
+
+/**
+ * `POST download-as` `[{nodeRef, outputType}]` (plugin 8.4.0): needs read only. A conversion the format's `convert` list does not
+ * have is 500 with an HTML page (the document server's "'endConvert' is false or 'fileUrl' is empty"); else 200 with the
+ * temporary file's address, relative to `/alfresco/s/` (see `convertedFile`).
+ */
+async function convertResponse(route: Route, state: MockState, nodes: MockNode[]) {
+  if (!route.request().headers().authorization?.startsWith('Basic ')) return route.fulfill(json({ error: 'Unauthorized' }, 401));
+  const [{ nodeRef, outputType }] = route.request().postDataJSON() as { nodeRef: string; outputType: string }[];
+  await state.onlyOffice?.convertHold;
+  if (route.request().failure()) return;
+  const node = nodes.find((n) => `workspace://SpacesStore/${n.id}` === nodeRef);
+  if (!node) return route.fulfill(json({}, 404));
+  if (state.unreadable?.includes(node.id)) return route.fulfill(json({ error: 'User have no read access' }, 403));
+  const ext = node.name.split('.').pop()?.toLowerCase();
+  const format = formatsOf(state).find((f) => f.name === ext);
+  if (state.onlyOffice?.failConvert || !format?.convert.includes(outputType)) {
+    return route.fulfill({ ...HTML_ERROR(500), body: "<html><body>'endConvert' is false or 'fileUrl' is empty</body></html>" });
+  }
+  const base = node.name.slice(0, node.name.lastIndexOf('.'));
+  return route.fulfill(json({ downloadUrl: state.onlyOffice?.downloadUrl ?? `slingshot/node/content/workspace/SpacesStore/${TEMP_NODE}/${pluginEncode(`${base}.${outputType}`)}` }));
+}
+
+/** The temporary converted file: the target's content type with a charset, as an attachment; its text names the file. */
+function convertedFile(route: Route, state: MockState, name: string) {
+  if (!route.request().headers().authorization?.startsWith('Basic ')) return route.fulfill(json({ error: 'Unauthorized' }, 401));
+  const target = name.split('.').pop() ?? '';
+  const { converted } = state.onlyOffice ?? {};
+  if (converted) return route.fulfill({ status: converted.status ?? 200, contentType: converted.contentType, body: converted.body, ...(converted.location && { headers: { Location: converted.location } }) });
+  return route.fulfill({
+    status: 200,
+    headers: { 'Content-Type': `${MIME_OF_TARGET[target]};charset=UTF-8`, 'Content-Disposition': `attachment; filename="${name}"` },
+    body: `converted to ${name}`,
+  });
 }
 
 /**
@@ -1239,6 +1325,26 @@ function writeResponse(
     };
     nodes.push(folder);
     return route.fulfill(entry(folder, 201));
+  }
+  // A new version from the request body (js-api cannot send one): `majorVersion`, `comment` and `name` in the query, as ACS 26.1.
+  // A new `name` renames the node (409 when taken), the content type gives the mimetype.
+  const content = url.pathname.match(/\/nodes\/([^/]+)\/content$/);
+  if (content && method === 'PUT') {
+    const node = find(content[1]);
+    const bytes = request.postDataBuffer() ?? Buffer.alloc(0);
+    log(url.pathname + url.search);
+    state.writes!.at(-1)!.body = JSON.stringify({ contentType: request.headers()['content-type'], size: bytes.length, text: bytes.toString('utf8') });
+    if (!node || node.isFolder) return route.fulfill(notFound(content[1]));
+    if (!opsOf(node).includes('update')) return route.fulfill(forbidden());
+    // As ACS 26.1 answers a content PUT (its numbers differ from a rename's and an upload's).
+    if (lockedFor(node)) return route.fulfill(apiError(409, `11050045 Cannot perform operation since the node (id:${node.id}) is locked.`));
+    const name = url.searchParams.get('name') ?? node.name;
+    const refusal = nameRefusal(name);
+    if (refusal) return route.fulfill(refusal);
+    if (sibling(node.parentId, name, node.id)) return route.fulfill(apiError(409, `11050014 Name already exists in target parent: ${name}`));
+    addVersion(state, node, user, { major: url.searchParams.get('majorVersion') === 'true', comment: url.searchParams.get('comment') ?? undefined, size: bytes.length, content: bytes, name });
+    node.mime = (request.headers()['content-type'] ?? node.mime)?.split(';')[0];
+    return route.fulfill(entry(node));
   }
   const one = url.pathname.match(/\/nodes\/([^/]+)$/);
   if (one && method === 'PUT') {
@@ -1656,7 +1762,7 @@ function multipart(request: ReturnType<Route['request']>) {
   return { fields, file };
 }
 
-const MIME_BY_EXTENSION: Record<string, string> = { txt: 'text/plain', pdf: 'application/pdf', png: 'image/png', docx: DOCX };
+const MIME_BY_EXTENSION: Record<string, string> = { txt: 'text/plain', pdf: 'application/pdf', png: 'image/png', docx: DOCX, xlsx: XLSX, pptx: PPTX };
 
 /**
  * A multipart upload as ACS 26.1 answers it: a name taken in any letter case is 409 "<name> already

@@ -11,7 +11,8 @@ import { getFormsConfig } from './forms/formsConfig';
 import { CancelCheckOutDialog, CheckInDialog, CheckOutDialog, UnlockAction } from './checkout/CheckoutDialogs';
 import { mayCancelCheckOut, mayCheckIn, mayCheckOut, mayUnlock } from './checkout/checkoutRules';
 import { contentUrl } from './api/content';
-import { mayEditOnline } from './onlineEdit/rules';
+import { ConvertDialog } from './onlineEdit/ConvertDialog';
+import { convertWays, mayEditOnline, newDocumentPath, type ConvertTarget, type CreateType } from './onlineEdit/rules';
 import type { AppNode } from './api/nodes';
 import type { Messages } from './i18n/en';
 import type { Translate } from './i18n';
@@ -49,11 +50,26 @@ export type DocumentAction = {
 const isFile = (node: AppNode) => node.isFile;
 const always = () => true;
 
+// Create > Document, Spreadsheet, ...: a blank document made by the OnlyOffice plugin, opened in the editor in a new tab.
+const createOnline = (type: CreateType, label: keyof Messages): DocumentAction => ({
+  id: `create-${type}`, label, placements: ['create'], requires: 'create',
+  // The plugin must be there, and edit this format.
+  isAvailable: (_, u) => !!u.editableFormats?.has(type),
+  href: (folder) => newDocumentPath(folder.id, type),
+  newTab: true,
+});
+
 export const coreDocumentActions: DocumentAction[] = [
+  createOnline('docx', 'actionCreateDocument'),
+  createOnline('xlsx', 'actionCreateSpreadsheet'),
+  createOnline('pptx', 'actionCreatePresentation'),
+  createOnline('pdf', 'actionCreatePdfForm'),
   { id: 'newFolder', label: 'actionNewFolder', placements: ['create'], requires: 'create', isAvailable: always, dialog: NewFolderDialog },
   { id: 'view', label: 'actionView', placements: ['row', 'panel'], isAvailable: isFile, href: (n) => `/document/${n.id}` },
   // Online editing with the OnlyOffice plugin, offered when `onlineEdit.enabled` and the plugin knows the format: see README "Online editing".
   { id: 'editOnline', label: 'actionEditOnline', placements: ['row', 'panel'], isAvailable: (n, u) => mayEditOnline(n, u.editableFormats), href: (n) => `/edit/${n.id}`, newTab: true },
+  // Convert format with the plugin's document server: see README "Online editing".
+  { id: 'convert', label: 'actionConvert', placements: ['row', 'panel'], isAvailable: (n, u) => !!convertWays(n, u.convertFormats, u.parentCanCreate), dialog: ConvertDialog },
   { id: 'download', label: 'actionDownload', placements: ['row', 'panel'], isAvailable: isFile, href: (n) => contentUrl(n.id, true) },
   { id: 'downloadZip', label: 'actionDownloadZip', placements: ['row', 'panel'], isAvailable: (n) => n.isFolder && !isSiteLibrary(n), dialog: DownloadDialog },
   // One checked document downloads directly, anything else as a zip.
@@ -82,6 +98,10 @@ export interface ActionUser {
   mayFile?: boolean;
   /** The extensions the OnlyOffice plugin edits (`useEditableFormats`); null or left out: no Edit online. */
   editableFormats?: ReadonlySet<string> | null;
+  /** What the plugin converts, by extension (`useConvertFormats`); null or left out: no Convert format. */
+  convertFormats?: ReadonlyMap<string, ConvertTarget> | null;
+  /** Whether the user may add documents to the folder the node is in; undefined when that is not known. */
+  parentCanCreate?: boolean;
 }
 
 const allActions = () => [...coreDocumentActions, ...(custom.documentActions ?? [])];

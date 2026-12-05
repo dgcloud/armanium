@@ -12,15 +12,22 @@ import { useDocumentTitle } from './PageHeading';
 
 const EDITOR_ID = 'online-editor';
 
-/** A centred message with a way back to the document. */
-function EditorMessage({ id, title, text, role }: { id: string; title: keyof Messages; text?: keyof Messages; role: 'alert' | 'status' }) {
+/** A centred message with a way back: to the document (`to` left out), or where `to` says. */
+export function EditorMessage({ id, to = `/document/${id}`, back = 'editorBack', title, text, role }: {
+  id?: string;
+  to?: string;
+  back?: keyof Messages;
+  title: keyof Messages;
+  text?: keyof Messages;
+  role: 'alert' | 'status';
+}) {
   const t = useT();
   return (
     <main className="editor-message">
       <div className="state-message" role={role}>
         <h1>{t(title)}</h1>
         {text && <p className="muted">{t(text)}</p>}
-        <Link to={`/document/${id}`}>{t('editorBack')}</Link>
+        <Link to={to}>{t(back)}</Link>
       </div>
     </main>
   );

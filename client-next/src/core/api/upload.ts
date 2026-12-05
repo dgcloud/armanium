@@ -1,5 +1,5 @@
 import type { Node } from '@alfresco/js-api';
-import { apis } from './client';
+import { apis, ticketFetch } from './client';
 import { mapNode, NODE_INCLUDE, type AppNode } from './nodes';
 import type { VersionInput } from './versions';
 
@@ -51,6 +51,14 @@ export async function getChildByName(folderId: string, name: string): Promise<Ap
   return mapNode(res.entry);
 }
 
+/** Makes the document versionable (its current content becomes 1.0) when it is not; resolves to the node. */
+async function ensureVersionable(nodeId: string): Promise<Node> {
+  const { entry } = await apis.nodes.getNode(nodeId, { include: ['aspectNames'] });
+  const aspects = entry.aspectNames ?? [];
+  if (!aspects.includes('cm:versionable')) await apis.nodes.updateNode(nodeId, { aspectNames: [...aspects, 'cm:versionable'] });
+  return entry;
+}
+
 const abortError = () => new DOMException('The operation was aborted.', 'AbortError');
 
 /**
@@ -66,9 +74,7 @@ export function uploadNewVersion(node: AppNode, file: File, input: VersionInput,
   let request: UploadRequest | null = null;
   let aborted = false;
   const done = (async () => {
-    const { entry } = await apis.nodes.getNode(node.id, { include: ['aspectNames'] });
-    const aspects = entry.aspectNames ?? [];
-    if (!aspects.includes('cm:versionable')) await apis.nodes.updateNode(node.id, { aspectNames: [...aspects, 'cm:versionable'] });
+    const entry = await ensureVersionable(node.id);
     if (aborted) throw abortError();
     request = uploadFile(entry.parentId ?? '', file, entry.name, 'version', onProgress, input);
     return request.done;
@@ -80,4 +86,22 @@ export function uploadNewVersion(node: AppNode, file: File, input: VersionInput,
       request?.abort();
     },
   };
+}
+
+/**
+ * A converted file as a new minor version of `node`, under the new `name` (PUT /nodes/{id}/content: js-api cannot
+ * send a file there, so fetch does). Checked on ACS 26.1: `name` renames the node and the new version has the
+ * content type's mimetype, the older versions keep their name and format; 409 when the name is taken in the folder
+ * or the node is locked (both probed: 409 "11050014 Name already exists in target parent" and 409 "11050045 Cannot perform operation since the node (id:…) is locked."). A document that was never versioned is made
+ * versionable first, as for `uploadNewVersion`. `signal` stops the request.
+ */
+export async function uploadConvertedVersion(node: AppNode, content: Blob, name: string, mimeType: string, comment: string, signal: AbortSignal): Promise<void> {
+  if (!node.aspectNames.includes('cm:versionable')) await ensureVersionable(node.id);
+  const query = new URLSearchParams({ majorVersion: 'false', name, comment });
+  await ticketFetch(`/alfresco/api/-default-/public/alfresco/versions/1/nodes/${encodeURIComponent(node.id)}/content?${query}`, {
+    method: 'PUT',
+    body: content,
+    headers: { 'Content-Type': mimeType },
+    signal,
+  });
 }

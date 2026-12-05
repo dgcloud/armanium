@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AppNode } from '../api/nodes';
 import { getDocumentActions } from '../documentActions';
-import { editableExtensions, editorConfigFor, extensionOf, mayEditOnline, type DocEditorConfig } from './rules';
+import { CREATE_MIME, convertedName, convertTargets, convertWays, editableExtensions, editorConfigFor, extensionOf, isCreateType, mayEditOnline, newDocumentPath, type DocEditorConfig } from './rules';
 
 const doc = (over: Partial<AppNode> = {}): AppNode => ({
   id: 'd', name: 'a.docx', title: '', description: '', isFolder: false, isFile: true, mimeType: null, sizeInBytes: 1,
@@ -74,6 +74,110 @@ describe('Edit online', () => {
   it('never offers Unlock beside it on a document open in the editor', () => {
     const ids = getDocumentActions(doc({ ...EDITING, lockOwner: 'ann' }), 'row', { id: 'ann', isAdmin: true, editableFormats: FORMATS }).map((a) => a.id);
     expect(ids).toEqual(['view', 'editOnline', 'download']); // copy needs a destination (mayFile), not given here
+  });
+});
+
+// The settings as the plugin lists the formats for conversion (8.4.0), cut down.
+const CONVERTIBLE = {
+  supportedFormats: [
+    { name: 'odt', type: 'WORD', actions: ['view', 'lossy-edit'], convert: ['docx', 'pdf'] },
+    { name: 'DOC', type: 'WORD', actions: ['view', 'auto-convert'], convert: ['docx'] },
+    { name: 'docx', type: 'WORD', actions: ['view', 'edit'], convert: ['docx', 'pdf'] },
+    { name: 'ods', type: 'CELL', actions: ['view'], convert: ['xlsx'] },
+    { name: 'odp', type: 'SLIDE', actions: ['view'], convert: ['pptx'] },
+    { name: 'pdf', type: 'PDF', actions: ['view', 'edit'], convert: ['docx'] },
+    { name: 'ott', type: 'WORD', actions: ['view'], convert: ['pdf'] },
+    { name: 'xls', type: 'CELL', actions: ['view'] },
+    { name: 'png', actions: [] },
+  ],
+};
+const TARGETS = convertTargets(CONVERTIBLE);
+
+describe('convert targets', () => {
+  it('follow the format\'s type, and only when its convert list names that target', () => {
+    expect([...TARGETS]).toEqual([['odt', 'docx'], ['doc', 'docx'], ['ods', 'xlsx'], ['odp', 'pptx']]);
+  });
+  it('are none for a target format itself, a PDF, an unknown type or without settings', () => {
+    expect(TARGETS.has('docx')).toBe(false);
+    expect(TARGETS.has('pdf')).toBe(false);
+    expect(TARGETS.has('ott')).toBe(false);
+    expect(convertTargets({}).size).toBe(0);
+  });
+  it('give the new name: the last extension is replaced, a name without one is not converted', () => {
+    expect(convertedName('a.b.ODT', 'docx')).toBe('a.b.docx');
+    expect(convertedName('Budget 2024.ods', 'xlsx')).toBe('Budget 2024.xlsx');
+    expect(convertedName('README', 'docx')).toBeNull();
+    expect(convertedName('.odt', 'docx')).toBeNull();
+    expect(convertWays(doc({ name: 'README' }), new Map([['', 'docx']]))).toBeNull();
+  });
+});
+
+describe('Convert format', () => {
+  const odt = (over: Partial<AppNode> = {}) => doc({ name: 'report.odt', ...over });
+  it('offers both ways to a user who may update the file and add to its folder, the target by type', () => {
+    expect(convertWays(odt(), TARGETS, true)).toEqual({ target: 'docx', version: true, document: true });
+    expect(convertWays(odt({ name: 'Sheet.ODS' }), TARGETS, true)).toMatchObject({ target: 'xlsx' });
+    expect(convertWays(odt({ name: 'slides.odp' }), TARGETS, true)).toMatchObject({ target: 'pptx' });
+  });
+  it('offers one way when the user may do only one, and none when neither', () => {
+    expect(convertWays(odt({ allowableOperations: ['delete'] }), TARGETS, true)).toEqual({ target: 'docx', version: false, document: true });
+    expect(convertWays(odt(), TARGETS, false)).toEqual({ target: 'docx', version: true, document: false });
+    expect(convertWays(odt({ allowableOperations: [] }), TARGETS, false)).toBeNull();
+  });
+  it('does not offer the new document while the folder\'s permissions are not known: unknown is not allowed', () => {
+    expect(convertWays(odt({ allowableOperations: [] }), TARGETS, undefined)).toBeNull();
+    expect(convertWays(odt(), TARGETS, undefined)).toEqual({ target: 'docx', version: true, document: false });
+    expect(convertWays(odt({ allowableOperations: [], parentId: null }), TARGETS, true)).toBeNull();
+  });
+  it('is not offered for a format that is not converted, a folder, or while the settings are unknown', () => {
+    expect(convertWays(doc({ name: 'a.docx' }), TARGETS, true)).toBeNull();
+    expect(convertWays(doc({ name: 'a.xls' }), TARGETS, true)).toBeNull();
+    expect(convertWays(odt({ isFile: false, isFolder: true }), TARGETS, true)).toBeNull();
+    expect(convertWays(odt(), null, true)).toBeNull();
+    expect(convertWays(odt(), undefined, true)).toBeNull();
+  });
+  it('is not offered for a file locked in any way, a checked-out original or a working copy', () => {
+    expect(convertWays(odt({ isLocked: true, lockOwner: 'ann', lockType: 'WRITE_LOCK' }), TARGETS, true)).toBeNull();
+    expect(convertWays(odt({ isLocked: true, lockOwner: 'carl', lockType: 'READ_ONLY_LOCK', checkedOut: true }), TARGETS, true)).toBeNull();
+    expect(convertWays(odt({ ...EDITING }), TARGETS, true)).toBeNull();
+    expect(convertWays(odt({ name: 'report (Working Copy).odt', workingCopy: true }), TARGETS, true)).toBeNull();
+    // The editor's lock ran out: a normal file with the plugin's aspect left over.
+    expect(convertWays(odt({ ...EDITING, isLocked: false }), TARGETS, true)).not.toBeNull();
+  });
+  it('is a row and panel action, offered with the plugin\'s formats and the folder\'s permission', () => {
+    for (const placement of ['row', 'panel'] as const) {
+      const ids = (user: object) => getDocumentActions(odt(), placement, { id: 'ann', ...user }).map((a) => a.id);
+      expect(ids({ convertFormats: TARGETS, parentCanCreate: true })).toContain('convert');
+      expect(ids({ convertFormats: TARGETS })).toContain('convert'); // update is enough, the folder is not known
+      expect(ids({})).not.toContain('convert');
+      expect(ids({ convertFormats: TARGETS, parentCanCreate: false })).toContain('convert'); // update is enough
+    }
+    expect(getDocumentActions(odt({ allowableOperations: [] }), 'row', { id: 'ann', convertFormats: TARGETS, parentCanCreate: false }).map((a) => a.id)).not.toContain('convert');
+    expect(getDocumentActions(odt(), 'versions', { id: 'ann', convertFormats: TARGETS }).map((a) => a.id)).not.toContain('convert');
+  });
+});
+
+describe('Create options', () => {
+  const folder = doc({ id: 'f1', name: 'Folder', isFolder: true, isFile: false, allowableOperations: ['create', 'update', 'delete'] });
+  const created = (node: AppNode, user: object) => getDocumentActions(node, 'create', { id: 'ann', ...user }).map((a) => a.id);
+  it('offer the documents the plugin edits, before the folder, in a folder the user may add to', () => {
+    expect(created(folder, { editableFormats: new Set(['docx', 'xlsx', 'pptx', 'pdf']) })).toEqual(['create-docx', 'create-xlsx', 'create-pptx', 'create-pdf', 'newFolder']);
+    expect(created(folder, { editableFormats: new Set(['docx', 'pptx']) })).toEqual(['create-docx', 'create-pptx', 'newFolder']);
+  });
+  it('are not offered with online editing off or the plugin missing, nor without create permission', () => {
+    expect(created(folder, {})).toEqual(['newFolder']);
+    expect(created(folder, { editableFormats: null })).toEqual(['newFolder']);
+    expect(created({ ...folder, allowableOperations: ['update'] }, { editableFormats: new Set(['docx']) })).toEqual([]);
+  });
+  it('open the page that creates, in a new tab, naming the folder and the type', () => {
+    const [action] = getDocumentActions(folder, 'create', { id: 'ann', editableFormats: new Set(['xlsx']) });
+    expect(action && 'href' in action && [action.href(folder), action.newTab]).toEqual(['/edit/new?parent=f1&type=xlsx', true]);
+    expect(newDocumentPath('a b', 'pdf')).toBe('/edit/new?parent=a%20b&type=pdf');
+  });
+  it('know their types and mimetypes', () => {
+    expect(['docx', 'xlsx', 'pptx', 'pdf'].every(isCreateType)).toBe(true);
+    for (const bad of [null, '', 'odt', 'constructor', 'DOCX']) expect(isCreateType(bad)).toBe(false);
+    expect(CREATE_MIME.pdf).toBe('application/pdf');
   });
 });
 

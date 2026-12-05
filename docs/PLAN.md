@@ -71,7 +71,7 @@ Hardening is better done once these are in, so they come before M7.
 
 1. ~~**Online editing (OnlyOffice/Euroffice).**~~ Done: the repository's OnlyOffice plugin, switched by `onlineEdit.enabled` in
    `app.config.json` (off by default, on in the local stack); "Edit online" opens `/edit/<id>` in a new tab; a document
-   open in the editor reads "Being edited online" with no Unlock (see `client-next/README.md`, Online editing). The plugin itself is not shipped: installing it is part of the installation.
+   open in the editor reads "Being edited online" with no Unlock (see `client-next/README.md`, Online editing). Also "Convert format" (new version or new document) and Create > Document, Spreadsheet, Presentation, PDF form. The plugin itself is not shipped: installing it is part of the installation.
 2. **Trashcan.** Own section at the bottom of the left panel, with information on restoring. A filter or
    button lists the deleted items, to restore or delete permanently; restore can take another location.
 3. **Site administration.**

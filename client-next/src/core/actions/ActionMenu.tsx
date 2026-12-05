@@ -4,7 +4,7 @@ import { Button, Menu, MenuItem, MenuTrigger, Popover } from 'react-aria-compone
 import type { AppNode } from '../api/nodes';
 import { useAuth } from '../auth/AuthContext';
 import { actionLabel, getDocumentActions, type ActionPlacement, type DocumentAction } from '../documentActions';
-import { useEditableFormats, useLinkedNode, useMayFile } from '../hooks/queries';
+import { useConvertFormats, useEditableFormats, useLinkedNode, useMayFile, useParentCanCreate } from '../hooks/queries';
 import { useT } from '../i18n';
 import { refreshOnFocus } from '../onlineEdit/refreshOnFocus';
 import { appHref } from '../routerLocation';
@@ -20,7 +20,9 @@ export function useActions(node: AppNode, placement: ActionPlacement, withLinked
   const mayFile = useMayFile();
   const linked = useLinkedNode(node, withLinked);
   const editableFormats = useEditableFormats();
-  const actions = getDocumentActions(node, placement, { id: user?.id ?? null, isAdmin: user?.isAdmin, mayFile, linked: linked.data, editableFormats });
+  const convertFormats = useConvertFormats();
+  const parentCanCreate = useParentCanCreate(node);
+  const actions = getDocumentActions(node, placement, { id: user?.id ?? null, isAdmin: user?.isAdmin, mayFile, linked: linked.data, editableFormats, convertFormats, parentCanCreate });
   return Object.assign(actions, { loading: linked.isLoading });
 }
 

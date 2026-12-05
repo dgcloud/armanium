@@ -571,7 +571,50 @@ setting for it (and the browser must be able to reach that address).
   minutes every focus of that window refetches the document, the lists of its folder and the search results. The lock
   goes about ten seconds after the editor closes, so the first focus after closing can still show it; the next focus,
   or any normal refetch, shows the document free.
-- **Not included:** creating a new document, the version history inside the editor, Save as, inserting from the
+- **Convert format.** "Convert format" in the row menu and the details panel, for a file the plugin converts: by the
+  format's `type` in the plugin's settings WORD to docx, CELL to xlsx, SLIDE to pptx, when its `convert` list names that
+  target (`convertTargets`; so odt, doc, rtf, txt and ods, xls, odp, ppt but not docx, xlsx or pdf). Not offered for a
+  document that is locked in any way (also open in the editor), a checked-out original or a working copy. The document
+  server converts and the client stores the result: `POST .../download-as` (read permission is enough) answers with a
+  temporary file, which is fetched as a Blob; the dialog then stores it one of two ways, each shown only if the user
+  may do it (with one left there is no choice, only the explanation):
+  - **As a new version of this document** (needs `update`; the default): `PUT /nodes/{id}/content?majorVersion=false&name=<basename>.<target>&comment=Converted from <EXT>`
+    with the target's content type. The node is renamed and gets the new format; the version history is kept, the old
+    versions keep their name and format. A document that was never versioned is made versionable first, so its old
+    content is version 1.0. A name that is taken in the folder is refused (409): the dialog says so and suggests the
+    other way.
+  - **As a new document in the same folder** (needs `create` in the folder): the ordinary upload with `autoRename`
+    (`report.docx`, or `report-1.docx` when taken); the original is left as it is. The folder's permission is its
+    `allowableOperations` (`useParentCanCreate`): a folder the view shows is read already, otherwise (the document page)
+    the folder is read through the node query once Convert format could be offered for the file (never for each row of a
+    list). Unknown is not allowed: while it loads, and when it cannot be read, only the new version way is offered (and
+    with no `update` either, no action). A permission that changes meanwhile is a 403 told in the dialog.
+
+  The temporary file's address comes from the server's answer and is used as a path, so it is allowed, not cleaned
+  (`convertedFilePath`): only `slingshot/node/content/workspace/SpacesStore/<uuid>/<name>` passes (at most 2000 characters),
+  the name being what the plugin writes (a space is `%20`, hex in lower case, letters, digits and `. - _ ~ ! ( ) *` raw, `%XX` of the
+  UTF-8 for the rest, so no raw `/ \ ; ? #`; a raw `'` and `+` are also let through, and read by the server as themselves), without
+  control characters and not `.` or `..` in any encoding. The address is fetched as given, never decoded or encoded again. Anything else fails the conversion before any request: `..;`
+  (the server strips `;params` per segment and then resolves `..`), `..`, absolute and protocol-relative addresses. The
+  address is also resolved against `/alfresco/s/` and must stay on this origin under the content path. The file is read
+  without following redirects. It must have the target's media type (compared for equality, the plugin adds
+  `;charset=UTF-8`) and a body. Any failure of that read but a 401 (403, 404, 5xx, network, redirect) is a failed
+  conversion, never "not allowed" or "gone" for the document. The calls to the plugin and the content PUT are made with
+  `ticketFetch` (api/client.ts): a 401 ends the session as for js-api (login page, then the app's usual landing page).
+
+  Nothing is written until the conversion has succeeded; Cancel or Escape during the conversion stops it. Conversion
+  failures (the document server answers 500 with an HTML page, never shown), a lock or a refused permission meanwhile
+  and a lost connection are messages in the dialog. Not converted to PDF, and no batch conversion from the selection bar.
+- **Create.** With online editing on, the toolbar's Create menu has Document, Spreadsheet, Presentation and PDF form
+  (each only when the plugin edits that format) before New folder, for a user with `create` in the folder. Each is a
+  link in a new tab to `/edit/new?parent=<folder id>&type=docx|xlsx|pptx|pdf`. That page calls the plugin's
+  `GET .../prepare?parentNodeRef=...&new=<mimetype>` once (it creates a blank document with a name of the plugin's
+  choice: "Document.docx", numbered when taken), then replaces its address with `/edit/<new id>`, so a reload or Back
+  opens the document and never creates another. The call is made once per page life however often the page renders
+  (strict-mode effects included); only a reload before the answer came can create twice. An unknown type or no folder
+  is the "could not be opened" message and the plugin is not called; a refusal (no permission: 500) is "The document
+  could not be created" with a link back to the folder. The original tab refreshes the folder's lists on its next focus.
+- **Not included:** the version history inside the editor, Save as, inserting from the
   repository, comparing or mail merge, sharing and favourite from the editor, and a view-only mode for users who
   cannot edit (they have no action).
 

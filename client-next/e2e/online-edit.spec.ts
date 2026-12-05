@@ -108,7 +108,8 @@ test.describe('the switch', () => {
 
   test('a user who may not update does not get the action', async ({ page }) => {
     await open(page, fixtures(), '/browse/lib?sel=budget', { config: ON, user: 'rita' });
-    await expect(details(page).getByRole('list', { name: 'Document actions' })).toHaveCount(0);
+    // The panel's actions have rendered (the reader's Download) before the absence of Edit online means anything.
+    await expect(details(page).getByRole('list', { name: 'Document actions' }).getByRole('link', { name: 'Download' })).toBeVisible();
     await expect(editLink(page)).toHaveCount(0);
     expect(await menuOf(page, 'budget.xlsx')).toEqual(['View', 'Download']);
   });
@@ -351,6 +352,20 @@ test.describe('the editor page', () => {
     await expect(stubEditor(page)).toHaveCount(1);
     await expect(heading(page)).toHaveCount(1);
     expect(errors).toEqual([]);
+  });
+
+  test('a 401 ends the session like any other call: the login page, the ticket gone, no failure message', async ({ page }) => {
+    const s = fixtures();
+    let asked = false;
+    await page.route('**/onlyoffice/prepare*', (route) => {
+      asked = true;
+      return route.fulfill({ status: 401, contentType: 'application/json', body: '{}' });
+    });
+    await open(page, s, '/edit/budget', { config: ON });
+    await expect.poll(() => asked).toBe(true);
+    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'The document could not be opened for editing' })).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem('acn.ticket'))).toBeNull();
   });
 
   test('a document that does not exist (404)', async ({ page }) => {
