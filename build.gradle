@@ -24,6 +24,9 @@ subprojects {
     }
 }
 
+// Optional OnlyOffice integration (gradle.properties: onlyOfficeEnabled).
+ext.onlyOfficeEnabled = project.property('onlyOfficeEnabled').toString().toBoolean()
+
 // --- docker-compose command (legacy v1 binary is what is installed) ----------
 ext.dockerComposeCmd = 'docker-compose'
 ext.composeFile = file('docker/docker-compose.yml')
@@ -89,6 +92,9 @@ tasks.register('generateComposeEnv') {
         CONTENT_APP_VERSION  : project.property('contentAppVersion'),
         CONTROL_CENTER_VERSION: project.property('controlCenterVersion'),
         PROXY_VERSION        : project.property('proxyVersion'),
+        ONLYOFFICE_VERSION_SERVER : project.property('onlyOfficeVersionServer'),
+        // Starts the document server (compose profile) only when the integration is enabled.
+        COMPOSE_PROFILES     : rootProject.ext.onlyOfficeEnabled ? 'onlyoffice' : '',
         REPOSITORY_IMAGE     : project.property('repositoryImage'),
         SHARE_IMAGE          : project.property('shareImageName'),
         CLIENT_IMAGE         : project.property('clientImage'),

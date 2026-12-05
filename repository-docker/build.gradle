@@ -12,6 +12,8 @@ plugins {
 repositories {
     // Resolve locally built artifacts first when iterating on internal modules.
     // mavenLocal()
+    // The locally built OnlyOffice plugin is installed there.
+    if (rootProject.ext.onlyOfficeEnabled) { mavenLocal() }
     mavenCentral()
     // Alfresco public artifacts (the base repository WAR lives here).
     maven { url 'https://artifacts.alfresco.com/nexus/content/groups/public/' }
@@ -34,6 +36,20 @@ dependencies {
     alfrescoAmp "org.alfresco:alfresco-share-services:${alfrescoShareServicesVersion}@amp"
     // alfrescoAmp "se.loftux.alfresco.i18n:repository-sv-se:${svLangVersion}@amp"
     alfrescoSM "org.orderofthebee.support-tools:support-tools-repo:$supportToolsVersion"
+
+    // Optional: the OnlyOffice plugin, built locally (see README.md, "Online editing (OnlyOffice)").
+    if (rootProject.ext.onlyOfficeEnabled) {
+        alfrescoSM("com.onlyoffice.alfresco:onlyoffice-integration-platform-jar:$onlyOfficeVersion") {
+            exclude group: 'com.fasterxml.jackson.core', module: 'jackson-annotations'
+            exclude group: 'com.fasterxml.jackson.core', module: 'jackson-databind'
+            exclude group: 'com.fasterxml.jackson.core', module: 'jackson-core'
+        }
+        // Same Jackson version as the WAR (see gradle.properties).
+        alfrescoSM('com.fasterxml.jackson.dataformat:jackson-dataformat-properties') {
+            version { strictly project.property('repoJacksonVersion') }
+            transitive = false
+        }
+    }
 }
 
 dockerBuild {

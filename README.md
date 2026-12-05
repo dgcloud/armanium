@@ -166,6 +166,30 @@ For the standalone (`docker run`) workflow use `docker/run/reload-repository.sh`
 
 ---
 
+## Online editing (OnlyOffice), optional
+
+The client's "Edit online" needs the OnlyOffice plugin in the repository and a document server. Neither is
+shipped with this project, and the plugin is not in any public artifact repository, so the local stack leaves
+both out unless you turn them on:
+
+1. Build the plugin from https://github.com/ONLYOFFICE/onlyoffice-alfresco (version `onlyOfficeVersion` in
+   `gradle.properties`) and install it into your local Maven repository (`~/.m2`), following that project's own
+   build instructions. The artifacts used are `com.onlyoffice.alfresco:onlyoffice-integration-platform-jar` and
+   `com.onlyoffice.alfresco:onlyoffice-integration-share-jar`.
+2. Set `onlyOfficeEnabled=true`, either per command (`-PonlyOfficeEnabled=true`) or once in
+   `~/.gradle/gradle.properties`. The repository and Share images then include the plugin, and the generated
+   `docker/.env` gets `COMPOSE_PROFILES=onlyoffice`, which starts the `onlyoffice` document server
+   (http://localhost:8088).
+3. `./gradlew composeUp` (or `reloadRepository` and `reloadShare` on a running stack).
+4. As an administrator open http://localhost:8080/alfresco/s/onlyoffice/onlyoffice-config and set: the document
+   server address as the browser reaches it, the address the repository uses to reach it (`http://onlyoffice`),
+   the repository address the document server uses (`http://alfresco:8080/alfresco`), and the JWT secret from
+   `docker/docker-compose.yml`.
+
+The client side is always built in; it is switched with `onlineEdit.enabled` in `app.config.json` (on in
+`docker/client/app.config.json`). Without the plugin the action is simply not offered.
+See `client-next/README.md`, "Online editing".
+
 ## What the samples do
 
 - **`repository/`** defines a `loftux:classified` aspect (a `Classification` list property and a

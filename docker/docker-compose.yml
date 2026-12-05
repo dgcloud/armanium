@@ -169,6 +169,18 @@ services:
       # Selects the sample forms config (Manage aspects, loftux groups) for the mock content model.
       - ./client/app.config.json:/usr/share/nginx/html/app.config.json:ro
 
+  # OnlyOffice document server: started only with the compose profile "onlyoffice"
+  # (COMPOSE_PROFILES in the generated .env, from onlyOfficeEnabled in gradle.properties).
+  onlyoffice:
+    profiles: ["onlyoffice"]
+    image: onlyoffice/documentserver:${ONLYOFFICE_VERSION_SERVER}
+    #image: ghcr.io/euro-office/documentserver:latest
+    restart: unless-stopped
+    ports:
+      - "8088:80"
+    environment:
+      - JWT_SECRET=topsecret
+
 volumes:
   postgres-data:
   solr-data:
