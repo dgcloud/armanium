@@ -59,11 +59,44 @@ axe-core check (Playwright, mocked backend) of the views it touched.
 | M4 | Configurable forms | Model fetch + cache (types, aspects, parent types), forms config file (`forms.config.json`, sample with every key), Properties tab with groups and auto groups, widgets per data type, validation (model constraints and config checks), edit properties, multilingual (mltext) fields, manage aspects (add/remove from a configured list), markdown descriptions (page heading, list tooltips), edit site name and description |
 | M5 | Permissions | Permissions tab on folders and documents for every reader: inheritance, local and inherited entries with user/group names (site groups and Everyone named without a request), roles en/sv, Denied marked; with `updatePermissions`: change role, remove, inheritance toggle (off asks first), add user or group (people query, group search without site groups, Everyone and the current site's groups offered); each change re-reads and writes at once |
 | M6 | Mobile | Done. Layouts below 768px per `design/README.md` (see `client-next/README.md`, Mobile layout): shell (header, drawer, bottom nav Browse/Search/Favourites), browse (compact list, two-column grid, details sheet, selection), upload FAB and sheet, Favourites page; document page (full-width preview on a dark backdrop, Back, a bar with Download, Favourite, Details and More in place of the bottom nav, details sheet); search page (own field with scope chips, hit cards, Filter sheet, details sheet). Recent and Share are not included |
-| M7 | Hardening | Full WCAG 2.1 AA pass (keyboard, screen reader, contrast), customer-fork guide, config reference |
+| M7 | Hardening | After the items under Before M7. Full WCAG 2.1 AA pass (keyboard, screen reader, contrast), customer-fork guide, config reference |
 
 Order rationale: read-only first, forms after write
 operations so save/error handling already exists, mobile after the desktop components
 are stable.
+
+## Before M7 (in this order)
+
+Hardening is better done once these are in, so they come before M7.
+
+1. **Online editing (OnlyOffice/Euroffice).** The repository plugin is the standard one: installing it is
+   part of the installation instructions, it is a dependency of this project for development only and is
+   not shipped. "Edit online" is offered only when the configuration says the editor is there (a URL or a
+   flag, whichever fits). Editing opens in a new browser tab.
+2. **Trashcan.** Own section at the bottom of the left panel, with information on restoring. A filter or
+   button lists the deleted items, to restore or delete permanently; restore can take another location.
+3. **Site administration.**
+   - Create site: a small plus icon next to the sites heading, shown only to members of a configurable
+     group (default `ALFRESCO_ADMINISTRATORS`), although the repository lets anyone create a site. The
+     site short name is asked for (Share requires it) even if this client never shows it. No site templates.
+   - Manage members, for site managers: add, remove, change site role. An icon next to the pen icon that
+     edits site info.
+   - Editing title and description also switches between Public and Private; Moderated is skipped.
+4. **Delete version.** A button in the version list; the current version cannot be deleted. Find out which
+   permission the repository requires.
+5. **Shared Files and My Files.** Shown above the sites list when enabled in `app.config.json` (may be on by
+   default). Review how search handles them (scope).
+6. **Login with OpenID Connect / OAuth2.**
+
+## Ideas (nice to have, to be decided later)
+
+- Listings: a status indicator (icon or text) from a property value, configurable.
+- Listings: configurable columns and properties, for the list and/or the thumbnail view, per node type or
+  aspect (applies when the node matches).
+- Folder rules: a management UI for the repository's folder rules. Does it fit in the right panel?
+- Drag and drop in the UI: move files and folders.
+- Image management: resize, crop, view EXIF metadata.
+- Dashboard: a front page for the user with widgets.
 
 ## Testing
 
@@ -83,8 +116,9 @@ are stable.
 
 ## Deferred (not in first release)
 
-OpenID Connect, share links (Dela), workflows and tasks, Edit in Office, more languages,
-bulk property update (selection bar), create with type.
+Share links (Dela), workflows and tasks, Edit in Office, more languages,
+bulk property update (selection bar), create with type. OpenID Connect and online editing are now
+planned, see Before M7.
 
 Todo:
 
