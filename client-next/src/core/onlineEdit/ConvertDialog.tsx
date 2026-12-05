@@ -9,20 +9,10 @@ import { useConvertFormats, useParentCanCreate, queryKeys } from '../hooks/queri
 import { useT } from '../i18n';
 import type { Messages } from '../i18n/en';
 import { useNotify } from '../notifications';
-import { convertError, type ConvertError } from './convertErrors';
+import { convertError, ERROR_TEXT, type ConvertError } from './convertErrors';
 import { CONVERT_MIME, convertedName, convertWays, extensionOf, type ConvertTarget } from './rules';
 
 const FORMAT: Record<ConvertTarget, keyof Messages> = { docx: 'convertFormatDocx', xlsx: 'convertFormatXlsx', pptx: 'convertFormatPptx' };
-
-const ERROR_TEXT: Record<ConvertError, keyof Messages> = {
-  conversion: 'convertErrorConversion',
-  duplicate: 'convertErrorDuplicate',
-  locked: 'errorLockedFile',
-  forbidden: 'convertErrorForbidden',
-  notFound: 'errorNotFound',
-  network: 'convertErrorNetwork',
-  failed: 'errorFailed',
-};
 
 type Way = 'version' | 'document';
 

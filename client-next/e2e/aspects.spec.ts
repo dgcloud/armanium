@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { axe, dir, file, mockBackend, signIn, type MockNode, type MockState } from './helpers';
+import { axe, dir, file, mockBackend, panelAction, panelHasItem, panelMore, signIn, type MockNode, type MockState } from './helpers';
 
 // Manage aspects, with the sample forms config (public/forms.config.sample.json) and an aspect the repository does not know.
 const SAMPLE = JSON.parse(readFileSync(new URL('../public/forms.config.sample.json', import.meta.url), 'utf8'));
@@ -15,7 +15,7 @@ const notices = (page: Page) => page.getByRole('region', { name: /^(Notification
 const more = (page: Page, name: string) => page.getByRole('button', { name: `More actions for ${name}`, exact: true });
 const menuItems = (page: Page) => page.getByRole('menu').getByRole('menuitem');
 const groupHeadings = (page: Page) => details(page).getByRole('tabpanel').locator('.prop-group > h4');
-const panelAction = (page: Page, name = 'Manage aspects…') => details(page).getByRole('button', { name });
+const panelHasAspects = (page: Page) => panelHasItem(page, 'Manage aspects…');
 const node = (s: MockState, id: string) => s.nodes!.find((n) => n.id === id)!;
 const puts = (s: MockState, id: string) => s.writes!.filter((w) => w.method === 'PUT' && w.path.endsWith(`/nodes/${id}`)).map((w) => JSON.parse(w.body!));
 
@@ -58,9 +58,9 @@ test.describe('where it is offered', () => {
     await expect(menuItems(page).filter({ hasText: 'Manage aspects…' })).toHaveCount(1);
     await page.keyboard.press('Escape');
     await page.goto('/browse/lib?sel=report');
-    await expect(panelAction(page)).toBeVisible();
+    await expect.poll(() => panelHasAspects(page)).toBe(true);
     await page.goto('/document/report');
-    await expect(panelAction(page)).toBeVisible();
+    await expect.poll(() => panelHasAspects(page)).toBe(true);
   });
 
   test('not without update permission, and not on a node locked by someone else', async ({ page }) => {
@@ -70,7 +70,7 @@ test.describe('where it is offered', () => {
     await page.keyboard.press('Escape');
     await page.goto('/browse/lib?sel=minutes');
     await expect(details(page).getByRole('heading', { name: 'minutes.docx' })).toBeVisible();
-    await expect(panelAction(page)).toHaveCount(0);
+    await expect.poll(() => panelHasAspects(page)).toBe(false);
   });
 });
 
@@ -101,7 +101,7 @@ test('add: one PUT with the fresh list plus the new aspects; the Properties tab 
 test('remove: the dialog names the aspects and the values that go, and asks once more; then one PUT', async ({ page }) => {
   const s = await open(page, '/browse/beta?sel=adoc');
   await expect(groupHeadings(page)).toHaveText(['Summary', 'General', 'Dublin Core', 'Identification']);
-  await panelAction(page).click();
+  await panelAction(page, 'Manage aspects…');
   await expect(box(page, 'Dublin Core')).toBeChecked();
   await expect(box(page, 'Identification')).toBeChecked();
   await box(page, 'Dublin Core').uncheck();
@@ -128,7 +128,7 @@ test('remove: the dialog names the aspects and the values that go, and asks once
   expect(puts(s, 'adoc')).toEqual([{ aspectNames: ['cm:author', 'cm:titled', 'cm:auditable'] }]);
   await expect(groupHeadings(page)).toHaveText(['Summary', 'General']);
   expect(node(s, 'adoc').props).toEqual({});
-  await expect(panelAction(page)).toBeFocused();
+  await expect(panelMore(page)).toBeFocused();
 });
 
 test('a stale panel never drops an aspect someone else added meanwhile', async ({ page }) => {
@@ -136,7 +136,7 @@ test('a stale panel never drops an aspect someone else added meanwhile', async (
   await expect(groupHeadings(page)).toHaveText(['Summary', 'General', 'Dublin Core', 'Identification']);
   // Someone else adds an aspect the panel does not know about.
   node(s, 'adoc').aspects!.push('loftux:classified');
-  await panelAction(page).click();
+  await panelAction(page, 'Manage aspects…');
   await box(page, 'Measures').check();
   await dialog(page).getByRole('button', { name: 'Save' }).click();
   await expect(dialog(page)).toHaveCount(0);
@@ -148,7 +148,7 @@ test('a stale panel never drops an aspect someone else added meanwhile', async (
 
 test('a mandatory aspect of the type is shown checked and cannot be removed', async ({ page }) => {
   const s = await open(page, '/browse/beta?sel=lcase');
-  await panelAction(page).click();
+  await panelAction(page, 'Manage aspects…');
   const retention = box(page, /^Retention/);
   await expect(retention).toBeChecked();
   await expect(retention).toBeDisabled();
@@ -161,7 +161,7 @@ test('a mandatory aspect of the type is shown checked and cannot be removed', as
 
 test('a refusal keeps the dialog and the choice, says why and refreshes the view', async ({ page }) => {
   const s = await open(page, '/browse/beta?sel=adoc');
-  await panelAction(page).click();
+  await panelAction(page, 'Manage aspects…');
   await box(page, 'Measures').check();
   node(s, 'adoc').locked = true;
   await dialog(page).getByRole('button', { name: 'Save' }).click();
@@ -175,7 +175,7 @@ test('a refusal keeps the dialog and the choice, says why and refreshes the view
   await expect(dialog(page).getByRole('alert')).toHaveCount(0);
   await dialog(page).getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog(page)).toHaveCount(0);
-  await expect(panelAction(page)).toHaveCount(0);
+  await expect.poll(() => panelHasAspects(page)).toBe(false);
 });
 
 test('a refusal without a reason the client knows (400) keeps the dialog too', async ({ page }) => {
@@ -183,7 +183,7 @@ test('a refusal without a reason the client knows (400) keeps the dialog too', a
   await page.route('**/nodes/adoc?*', (route) => (route.request().method() === 'PUT'
     ? route.fulfill({ status: 400, json: { error: { statusCode: 400, briefSummary: '11030000 Unknown aspect: loftux:measures' } } })
     : route.fallback()));
-  await panelAction(page).click();
+  await panelAction(page, 'Manage aspects…');
   await box(page, 'Measures').check();
   await dialog(page).getByRole('button', { name: 'Save' }).click();
   await expect(dialog(page).getByRole('alert')).toHaveText('The repository did not accept the change. Check the aspects and try again.');
@@ -194,7 +194,7 @@ test('a refusal without a reason the client knows (400) keeps the dialog too', a
 test('Swedish: titles, warning and button in Swedish', async ({ page }) => {
   await open(page, '/browse/beta?sel=adoc');
   await page.getByRole('radio', { name: 'Svenska' }).click();
-  await panelAction(page, 'Hantera aspekter…').click();
+  await panelAction(page, 'Hantera aspekter…');
   await expect(dialog(page).getByRole('heading')).toHaveText('Hantera aspekter för ”case2.txt”');
   await expect(dialog(page).locator('label')).toHaveText(['Dublin Core', 'Identifiering', 'Mått', 'Gallring']);
   await box(page, 'Identifiering').uncheck();
@@ -208,13 +208,13 @@ for (const language of ['en', 'sv']) {
   test(`axe: the dialog with the warning, and a mandatory aspect (${language})`, async ({ page }) => {
     await open(page, '/browse/beta?sel=adoc');
     if (language === 'sv') await page.getByRole('radio', { name: 'Svenska' }).click();
-    await panelAction(page, language === 'sv' ? 'Hantera aspekter…' : 'Manage aspects…').click();
+    await panelAction(page, language === 'sv' ? 'Hantera aspekter…' : 'Manage aspects…');
     await boxes(page).first().uncheck();
     await dialog(page).locator('button[type="submit"]').click();
     await expect(dialog(page).getByRole('alert')).toBeVisible();
     expect((await axe(page)).violations).toEqual([]);
     await page.goto('/browse/beta?sel=lcase');
-    await panelAction(page, language === 'sv' ? 'Hantera aspekter…' : 'Manage aspects…').click();
+    await panelAction(page, language === 'sv' ? 'Hantera aspekter…' : 'Manage aspects…');
     await expect(boxes(page).last()).toBeDisabled();
     expect((await axe(page)).violations).toEqual([]);
   });

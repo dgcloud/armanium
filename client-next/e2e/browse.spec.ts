@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { axe, login } from './helpers';
+import { axe, login, panelAction } from './helpers';
 
 const tree = (page: import('@playwright/test').Page) => page.getByRole('tree', { name: 'Folders' });
 const item = (page: import('@playwright/test').Page, name: string) =>
@@ -282,7 +282,7 @@ test('deleting a favourite on a page not loaded yet: the count drops without a r
   // The document's own isFavorite says it is one; it is not in the first page of 25.
   await expect(panel.getByRole('button', { name: 'Remove from favourites' })).toBeVisible();
   const before = requests.length;
-  await panel.getByRole('button', { name: 'Delete' }).click();
+  await panelAction(page, 'Delete');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
   await expect(toggle).toContainText('29');
   await page.waitForTimeout(500);

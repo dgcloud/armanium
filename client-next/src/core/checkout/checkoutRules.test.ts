@@ -53,11 +53,11 @@ describe('checkout rules', () => {
 
   // state × user → the row menu (copy and move: the user has somewhere to put them).
   const TABLE: [keyof typeof STATES, keyof typeof USERS, string[]][] = [
-    ['none', 'owner', ['view', 'download', 'newVersion', 'checkOut', 'copy', 'move', 'delete']],
-    ['none', 'other', ['view', 'download', 'newVersion', 'checkOut', 'copy', 'move', 'delete']],
-    ['expiredLock', 'other', ['view', 'download', 'newVersion', 'checkOut', 'copy', 'move', 'delete']],
+    ['none', 'owner', ['view', 'download', 'checkOut', 'newVersion', 'copy', 'move', 'delete']],
+    ['none', 'other', ['view', 'download', 'checkOut', 'newVersion', 'copy', 'move', 'delete']],
+    ['expiredLock', 'other', ['view', 'download', 'checkOut', 'newVersion', 'copy', 'move', 'delete']],
     // Lock only: the owner keeps what the write lock allows and gets Unlock; an administrator only Unlock.
-    ['writeLock', 'owner', ['view', 'download', 'newVersion', 'unlock', 'copy', 'move', 'delete']],
+    ['writeLock', 'owner', ['view', 'download', 'unlock', 'newVersion', 'copy', 'move', 'delete']],
     ['writeLock', 'other', ['view', 'download', 'copy']],
     ['writeLock', 'manager', ['view', 'download', 'unlock', 'copy']],
     ['writeLock', 'admin', ['view', 'download', 'unlock', 'copy']],
@@ -69,7 +69,7 @@ describe('checkout rules', () => {
     ['editingOnline', 'other', ['view', 'download', 'copy']],
     ['editingOnline', 'manager', ['view', 'download', 'copy']],
     ['editingOnline', 'admin', ['view', 'download', 'copy']],
-    ['expiredEditing', 'other', ['view', 'download', 'newVersion', 'checkOut', 'copy', 'move', 'delete']],
+    ['expiredEditing', 'other', ['view', 'download', 'checkOut', 'newVersion', 'copy', 'move', 'delete']],
     // Checked-out original: no new version, rename, move, delete, lock or unlock; cancel for owner and administrator.
     ['checkedOut', 'owner', ['view', 'download', 'cancelCheckOut', 'copy']],
     ['checkedOut', 'other', ['view', 'download', 'copy']],

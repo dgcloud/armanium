@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AppNode } from './api/nodes';
-import { getDocumentActions, getSelectionActions, type ActionPlacement } from './documentActions';
+import { coreDocumentActions, getDocumentActions, getSelectionActions, type ActionPlacement } from './documentActions';
 
 const doc = (over: Partial<AppNode> = {}): AppNode => ({
   id: 'd', name: 'a.txt', title: '', description: '', isFolder: false, isFile: true, mimeType: 'text/plain', sizeInBytes: 1,
@@ -15,8 +15,8 @@ const lockedBy = (owner: string, lockType = 'WRITE_LOCK') => ({ isLocked: true, 
 describe('version actions', () => {
   // checkOut: offered on every unlocked document the user may change (M3b, see checkoutRules.test.ts).
   it('offers Upload new version in the row menu, the quick actions and the Versions tab with update permission', () => {
-    expect(ids(doc(), 'row')).toEqual(['view', 'download', 'newVersion', 'checkOut', 'delete']);
-    expect(ids(doc(), 'panel')).toEqual(['view', 'download', 'newVersion', 'checkOut', 'delete']);
+    expect(ids(doc(), 'row')).toEqual(['view', 'download', 'checkOut', 'newVersion', 'delete']);
+    expect(ids(doc(), 'panel')).toEqual(['view', 'download', 'checkOut', 'newVersion', 'delete']);
     expect(ids(doc(), 'versions')).toEqual(['newVersion']);
     expect(ids(doc({ allowableOperations: ['delete'] }), 'versions')).toEqual([]);
   });
@@ -26,7 +26,7 @@ describe('version actions', () => {
   });
   // unlock: the lock owner may always unlock a lock-only document (M3b).
   it('under the own write lock offers everything; locked by another user or read-only, nothing that changes', () => {
-    expect(ids(doc(lockedBy('ann')), 'row')).toEqual(['view', 'download', 'newVersion', 'unlock', 'delete']);
+    expect(ids(doc(lockedBy('ann')), 'row')).toEqual(['view', 'download', 'unlock', 'newVersion', 'delete']);
     expect(ids(doc(lockedBy('ann')), 'versions')).toEqual(['newVersion']);
     for (const placement of ['row', 'panel'] as const) {
       expect(ids(doc(lockedBy('bob')), placement)).toEqual(['view', 'download']);
@@ -66,12 +66,22 @@ describe('selection bar', () => {
     expect(bar([])).toEqual({ offered: [], unavailable: [] });
   });
   it('copy and move are in the row menu only for users who may add items somewhere', () => {
-    expect(getDocumentActions(doc(), 'row', { id: 'ann', mayFile: true }).map((a) => a.id)).toEqual(['view', 'download', 'newVersion', 'checkOut', 'copy', 'move', 'delete']);
+    expect(getDocumentActions(doc(), 'row', { id: 'ann', mayFile: true }).map((a) => a.id)).toEqual(['view', 'download', 'checkOut', 'newVersion', 'copy', 'move', 'delete']);
     expect(getDocumentActions(doc({ allowableOperations: [] }), 'row', { id: 'ann', mayFile: true }).map((a) => a.id)).toEqual(['view', 'download', 'copy']);
   });
   it('customer actions can join the bar', () => {
     const custom = { id: 'audit', label: 'actionView' as const, placements: ['selection' as const], requires: 'update' as const, isAvailable: () => true, run: () => {} };
     expect(getSelectionActions([doc(), doc({ id: 'd2', allowableOperations: [] })], { id: 'ann' }, [custom]).unavailable.map((u) => u.blocked)).toEqual([1]);
     expect(getSelectionActions([doc()], { id: 'ann' }, [custom]).offered.map((a) => a.id)).toEqual(['audit']);
+  });
+});
+
+describe('registry order', () => {
+  it('is the order of the row menu and the panel\'s More menu: related actions together', () => {
+    const order = (placement: ActionPlacement) => coreDocumentActions.filter((a) => (a.placements ?? ['panel']).includes(placement)).map((a) => a.id);
+    expect(order('row')).toEqual(['view', 'download', 'downloadZip', 'downloadAs', 'editOnline', 'checkOut', 'checkIn', 'cancelCheckOut', 'unlock', 'newVersion', 'convert', 'copy', 'move', 'manageAspects', 'delete']);
+    expect(order('panel')).toEqual(order('row'));
+    expect(order('create')).toEqual(['newFolder', 'create-docx', 'create-xlsx', 'create-pptx', 'create-pdf']);
+    expect(order('selection')).toEqual(['downloadSelection', 'copy', 'move', 'delete']);
   });
 });

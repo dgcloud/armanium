@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { login, mockBackend, signIn, type MockState } from './helpers';
+import { login, mockBackend, panelMenuItems, signIn, type MockState } from './helpers';
 import { checkView, expectNoOverflow, expectTouchTargets, focusRingContrast } from './mobile-helpers';
 
 // The document page in the mobile layout (below 768px): full-width preview, Back, the bar with Download,
@@ -9,7 +9,7 @@ test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, timezoneId: 'U
 const main = (page: Page) => page.getByRole('main');
 const heading = (page: Page) => main(page).getByRole('heading', { level: 1 });
 const bar = (page: Page) => page.getByRole('group', { name: /^(Document actions|Dokumentåtgärder)$/ });
-const more = (page: Page) => bar(page).getByRole('button', { name: /^(More|Mer)$/ });
+const more = (page: Page) => bar(page).getByRole('button', { name: /^(More|Mer)…$/ });
 const info = (page: Page) => bar(page).getByRole('button', { name: /^(Details|Detaljer)$/ });
 const sheet = (page: Page) => page.getByRole('dialog', { name: /^(Details|Detaljer)$/ });
 const menu = (page: Page) => page.getByRole('menu');
@@ -116,7 +116,7 @@ test('the preview takes the full width and the height between the name and the b
   await expect(page.getByRole('complementary')).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0);
   await expect(bar(page).getByRole('link')).toHaveText(['Download']);
-  await expect(bar(page).getByRole('button')).toHaveText(['Favourite', 'Details', 'More']);
+  await expect(bar(page).getByRole('button')).toHaveText(['Favourite', 'Details', 'More…']);
   const barBox = await box(bar(page));
   expect(barBox.y + barBox.height).toBeCloseTo(844, 0);
 
@@ -171,11 +171,12 @@ for (const user of ['admin', 'rita']) {
     const quick = panel.getByRole('list', { name: 'Document actions' });
     await expect(quick.getByRole('link', { name: 'Download' })).toBeVisible();
     await expect(panel.getByText('Annual report')).toBeVisible();
-    const desktop = (await quick.getByRole('listitem').allTextContents()).filter((a) => a !== 'Download');
+    // The panel keeps Download as a link; the rest is in its More menu.
+    const desktop = (await panelMenuItems(page)) ?? [];
     if (await panel.getByRole('button', { name: 'Edit properties' }).count()) desktop.unshift('Edit properties');
     if (await main(page).getByRole('link', { name: 'Show in folder' }).count()) desktop.push('Show in folder');
     expect(desktop).toEqual(
-      user === 'admin' ? ['Edit properties', 'Upload new version', 'Check out', 'Copy to…', 'Move to…', 'Delete', 'Show in folder'] : ['Show in folder'],
+      user === 'admin' ? ['Edit properties', 'Check out', 'Upload new version', 'Copy to…', 'Move to…', 'Delete', 'Show in folder'] : ['Show in folder'],
     );
 
     await page.setViewportSize({ width: 390, height: 844 });

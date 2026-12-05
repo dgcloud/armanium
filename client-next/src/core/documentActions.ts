@@ -12,7 +12,8 @@ import { CancelCheckOutDialog, CheckInDialog, CheckOutDialog, UnlockAction } fro
 import { mayCancelCheckOut, mayCheckIn, mayCheckOut, mayUnlock } from './checkout/checkoutRules';
 import { contentUrl } from './api/content';
 import { ConvertDialog } from './onlineEdit/ConvertDialog';
-import { convertWays, mayEditOnline, newDocumentPath, type ConvertTarget, type CreateType } from './onlineEdit/rules';
+import { DownloadAsDialog } from './onlineEdit/DownloadAsDialog';
+import { convertWays, downloadAsFormats, mayEditOnline, newDocumentPath, type ConvertTarget, type CreateType } from './onlineEdit/rules';
 import type { AppNode } from './api/nodes';
 import type { Messages } from './i18n/en';
 import type { Translate } from './i18n';
@@ -59,31 +60,32 @@ const createOnline = (type: CreateType, label: keyof Messages): DocumentAction =
   newTab: true,
 });
 
+// The order is the row menu's and the details panel's More menu: related actions together.
 export const coreDocumentActions: DocumentAction[] = [
+  { id: 'newFolder', label: 'actionNewFolder', placements: ['create'], requires: 'create', isAvailable: always, dialog: NewFolderDialog },
   createOnline('docx', 'actionCreateDocument'),
   createOnline('xlsx', 'actionCreateSpreadsheet'),
   createOnline('pptx', 'actionCreatePresentation'),
   createOnline('pdf', 'actionCreatePdfForm'),
-  { id: 'newFolder', label: 'actionNewFolder', placements: ['create'], requires: 'create', isAvailable: always, dialog: NewFolderDialog },
   { id: 'view', label: 'actionView', placements: ['row', 'panel'], isAvailable: isFile, href: (n) => `/document/${n.id}` },
-  // Online editing with the OnlyOffice plugin, offered when `onlineEdit.enabled` and the plugin knows the format: see README "Online editing".
-  { id: 'editOnline', label: 'actionEditOnline', placements: ['row', 'panel'], isAvailable: (n, u) => mayEditOnline(n, u.editableFormats), href: (n) => `/edit/${n.id}`, newTab: true },
-  // Convert format with the plugin's document server: see README "Online editing".
-  { id: 'convert', label: 'actionConvert', placements: ['row', 'panel'], isAvailable: (n, u) => !!convertWays(n, u.convertFormats, u.parentCanCreate), dialog: ConvertDialog },
   { id: 'download', label: 'actionDownload', placements: ['row', 'panel'], isAvailable: isFile, href: (n) => contentUrl(n.id, true) },
   { id: 'downloadZip', label: 'actionDownloadZip', placements: ['row', 'panel'], isAvailable: (n) => n.isFolder && !isSiteLibrary(n), dialog: DownloadDialog },
   // One checked document downloads directly, anything else as a zip.
   { id: 'downloadSelection', label: 'actionDownload', placements: ['selection'], isAvailable: always, dialog: DownloadDialog },
-  // Offered when the forms config lists aspects users may add (`aspects.addable`).
-  { id: 'manageAspects', label: 'actionManageAspects', placements: ['row', 'panel'], requires: 'update', isAvailable: () => getFormsConfig().aspects.addable.length > 0, dialog: AspectsDialog },
-  { id: 'newVersion', label: 'actionNewVersion', placements: ['row', 'panel', 'versions'], requires: 'update', isAvailable: isFile, dialog: NewVersionDialog },
+  // Download as, Edit online and Convert format use the OnlyOffice plugin, offered when `onlineEdit.enabled` and the plugin knows the format: see README "Online editing".
+  { id: 'downloadAs', label: 'actionDownloadAs', placements: ['row', 'panel'], isAvailable: (n, u) => !!downloadAsFormats(n, u.downloadAsFormats), dialog: DownloadAsDialog },
+  { id: 'editOnline', label: 'actionEditOnline', placements: ['row', 'panel'], isAvailable: (n, u) => mayEditOnline(n, u.editableFormats), href: (n) => `/edit/${n.id}`, newTab: true },
   // Check out, check in and the rest: see README "Check out, locks and working copies".
   { id: 'checkOut', label: 'actionCheckOut', placements: ['row', 'panel'], isAvailable: mayCheckOut, dialog: CheckOutDialog },
   { id: 'checkIn', label: 'actionCheckIn', placements: ['row', 'panel', 'versions'], isAvailable: mayCheckIn, dialog: CheckInDialog },
   { id: 'cancelCheckOut', label: 'actionCancelCheckOut', placements: ['row', 'panel'], isAvailable: mayCancelCheckOut, dialog: CancelCheckOutDialog },
   { id: 'unlock', label: 'actionUnlock', placements: ['row', 'panel'], isAvailable: mayUnlock, dialog: UnlockAction },
+  { id: 'newVersion', label: 'actionNewVersion', placements: ['row', 'panel', 'versions'], requires: 'update', isAvailable: isFile, dialog: NewVersionDialog },
+  { id: 'convert', label: 'actionConvert', placements: ['row', 'panel'], isAvailable: (n, u) => !!convertWays(n, u.convertFormats, u.parentCanCreate), dialog: ConvertDialog },
   { id: 'copy', label: 'actionCopy', placements: ['row', 'panel', 'selection'], needsDestination: true, isAvailable: (n) => !isSiteLibrary(n) && !n.workingCopy, dialog: CopyDialog },
   { id: 'move', label: 'actionMove', placements: ['row', 'panel', 'selection'], requires: 'delete', needsDestination: true, isAvailable: always, dialog: MoveDialog },
+  // Offered when the forms config lists aspects users may add (`aspects.addable`).
+  { id: 'manageAspects', label: 'actionManageAspects', placements: ['row', 'panel'], requires: 'update', isAvailable: () => getFormsConfig().aspects.addable.length > 0, dialog: AspectsDialog },
   { id: 'delete', label: 'actionDelete', placements: ['row', 'panel', 'selection'], requires: 'delete', isAvailable: always, dialog: DeleteDialog },
 ];
 
@@ -100,6 +102,8 @@ export interface ActionUser {
   editableFormats?: ReadonlySet<string> | null;
   /** What the plugin converts, by extension (`useConvertFormats`); null or left out: no Convert format. */
   convertFormats?: ReadonlyMap<string, ConvertTarget> | null;
+  /** What the plugin writes documents to, by extension (`useDownloadAsFormats`); null or left out: no Download as. */
+  downloadAsFormats?: ReadonlyMap<string, readonly string[]> | null;
   /** Whether the user may add documents to the folder the node is in; undefined when that is not known. */
   parentCanCreate?: boolean;
 }

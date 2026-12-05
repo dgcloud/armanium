@@ -260,12 +260,14 @@ test('details sheet: same content as the panel, an action dialog that fits, a pr
   await info.click();
   await expect(sheet(page).getByRole('heading', { name: 'report.pdf' })).toBeVisible();
   await expect(sheet(page).getByRole('tab')).toHaveText(['Properties', 'Permissions', 'Versions', /^Comments/]);
-  await expect(sheet(page).getByRole('list', { name: 'Document actions' }).getByRole('button')).not.toHaveCount(0);
+  await expect(sheet(page).getByRole('list', { name: 'Document actions' }).getByRole('link', { name: 'Download' })).toBeVisible();
   const sheetBox = await box(sheet(page));
   expect(sheetBox.height).toBeGreaterThan(844 * 0.8);
 
   // An action's dialog fits the screen; Cancel returns to the sheet.
-  await sheet(page).getByRole('button', { name: 'Delete' }).click();
+  const sheetMore = sheet(page).getByRole('button', { name: 'More…', exact: true });
+  await sheetMore.click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
   const confirm = page.getByRole('alertdialog', { name: 'Delete “report.pdf”?' });
   await expect(confirm).toBeVisible();
   const dialogBox = await box(confirm);
@@ -274,7 +276,7 @@ test('details sheet: same content as the panel, an action dialog that fits, a pr
   expect(dialogBox.y + dialogBox.height).toBeLessThanOrEqual(844);
   await confirm.getByRole('button', { name: 'Cancel' }).click();
   await expect(confirm).toHaveCount(0);
-  await expect(sheet(page).getByRole('button', { name: 'Delete' })).toBeFocused();
+  await expect(sheetMore).toBeFocused();
 
   // Edit and save the properties.
   await sheet(page).getByRole('button', { name: 'Edit properties' }).click();

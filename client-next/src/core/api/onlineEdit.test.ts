@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { onUnauthorized } from './client';
-import { convertedContent, createDocument, prepareEditor, prepareFailure } from './onlineEdit';
+import { convertedContent, createDocument, downloadedAs, prepareEditor, prepareFailure } from './onlineEdit';
 
 const failed = (status: number, body: string) => Object.assign(new Error(body), { status });
 
@@ -215,6 +215,46 @@ describe('convertedContent', () => {
     await expect(convertedContent('n1', 'docx')).rejects.toMatchObject({ status: 500 });
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')));
     await expect(convertedContent('n1', 'docx')).rejects.toMatchObject({ status: 500 });
+  });
+
+  it('a download-as answer that is not a JSON object (an HTML page, null, empty) is a failed conversion, not a lost connection', async () => {
+    for (const body of ['<html><body>OK</body></html>', 'null', '', '[]', '"text"']) {
+      const fetchMock = vi.fn(async () => new Response(body));
+      vi.stubGlobal('fetch', fetchMock);
+      await expect(convertedContent('n1', 'docx')).rejects.toMatchObject({ status: 500 });
+      await expect(downloadedAs('n1', 'pdf')).rejects.toMatchObject({ status: 500 });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    }
+  });
+});
+
+describe('downloadedAs', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('asks download-as for the output type and gives the bytes under the name in the answer, whatever their type (a zip for an image)', async () => {
+    const fetchMock = plugin(`${STORE}/My%20report%20%c3%a5.zip`, new Response('zipped', { headers: { 'Content-Type': 'application/zip;charset=UTF-8' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { blob, name } = await downloadedAs('n1', 'png');
+    expect([await blob.text(), name]).toEqual(['zipped', 'My report å.zip']);
+    const [[, init], [file, fileInit]] = fetchMock.mock.calls as unknown as [string, RequestInit][];
+    expect(init).toMatchObject({ method: 'POST', body: '[{"nodeRef":"workspace://SpacesStore/n1","outputType":"png"}]' });
+    expect(file).toBe(`${CONTENT}workspace/SpacesStore/${UUID}/My%20report%20%c3%a5.zip`);
+    expect(fileInit.redirect).toBe('error');
+  });
+
+  it('refuses an address of another shape without a second request, and an empty file', async () => {
+    const fetchMock = plugin('slingshot/node/content/../../../x');
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(downloadedAs('n1', 'pdf')).rejects.toMatchObject({ status: 500 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.stubGlobal('fetch', plugin(`${STORE}/a.pdf`, new Response('', { headers: { 'Content-Type': 'application/pdf' } })));
+    await expect(downloadedAs('n1', 'pdf')).rejects.toMatchObject({ status: 500 });
+  });
+
+  it('keeps a 401 and a stopped request as they are', async () => {
+    onUnauthorized(() => {});
+    vi.stubGlobal('fetch', plugin(`${STORE}/a.pdf`, new Response('', { status: 401 })));
+    await expect(downloadedAs('n1', 'pdf')).rejects.toMatchObject({ status: 401 });
   });
 });
 

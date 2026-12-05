@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Tab, TabList, TabPanel, Tabs, ToggleButton, type Key } from 'react-aria-components';
 import { isNotFoundOrForbidden } from '../api/client';
 import type { AppNode } from '../api/nodes';
-import { useActions } from '../actions/ActionMenu';
+import { ActionMenu, useActions } from '../actions/ActionMenu';
 import { useRunAction } from '../actions/ActionHost';
 import { actionLabel, type ActionPlacement } from '../documentActions';
 import type { Messages } from '../i18n/en';
@@ -79,13 +79,20 @@ function useOpenTab(nodeId: string) {
   return { selectedKey: tab, onSelectionChange: setTab };
 }
 
+/** What stays a button in the panel's quick actions; everything else offered goes into the More menu. */
+const QUICK = ['view', 'download', 'downloadZip'];
+
 /** The panel's quick actions (or those at `placement`); none at all when the user may do nothing here. */
 function Actions({ node, omit, label, placement = 'panel' }: { node: AppNode; omit?: string; label: keyof Messages; placement?: ActionPlacement }) {
   const t = useT();
   const run = useRunAction();
   const qc = useQueryClient();
-  const actions = useActions(node, placement).filter((a) => a.id !== omit);
-  if (actions.length === 0) return null;
+  const offered = useActions(node, placement).filter((a) => a.id !== omit);
+  // Only the panel is crowded: the Versions tab's actions stay plain buttons.
+  const grouped = placement === 'panel';
+  const actions = grouped ? offered.filter((a) => QUICK.includes(a.id)) : offered;
+  const more = grouped ? offered.filter((a) => !QUICK.includes(a.id)) : [];
+  if (offered.length === 0) return null;
   return (
     <ul className="quick-actions" aria-label={t(label)}>
       {actions.map((a) => {
@@ -108,6 +115,13 @@ function Actions({ node, omit, label, placement = 'panel' }: { node: AppNode; om
           </li>
         );
       })}
+      {more.length > 0 && (
+        <li>
+          <ActionMenu node={node} placement={placement} adjust={(shown) => shown.filter((a) => !QUICK.includes(a.id) && a.id !== omit)} className="btn">
+            {t('moreActions')}
+          </ActionMenu>
+        </li>
+      )}
     </ul>
   );
 }

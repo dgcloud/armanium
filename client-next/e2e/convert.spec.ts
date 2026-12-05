@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { axe, file, mockBackend, mockDocumentServer, signIn, type MockState } from './helpers';
+import { axe, file, mockBackend, mockDocumentServer, panelAction, panelHasItem, panelMenuItems, signIn, type MockState } from './helpers';
 
 // Convert format with the OnlyOffice plugin: when it is offered, the dialog and its two ways (a new version of the
 // document, a new document next to it), what is sent, and each way it can fail. The plugin's `download-as` and the
@@ -55,7 +55,8 @@ async function open(page: Page, s: MockState, path = '/browse/lib', { config = O
 /** The radio's input sits under its label: the label is what is clicked. */
 const chooseDocument = (page: Page) => dialog(page).locator('label.radio').filter({ hasText: 'As a new document' }).click();
 
-const moreActions = (page: Page, name: string) => page.getByRole('button', { name: `More actions for ${name}`, exact: true });
+// In the list: the details panel has a More button of that name too.
+const moreActions = (page: Page, name: string) => page.getByRole('main').getByRole('button', { name: `More actions for ${name}`, exact: true });
 
 /** The names of a row menu's items, with the menu closed again. */
 async function menuOf(page: Page, name: string) {
@@ -92,13 +93,13 @@ test.describe('where it is offered', () => {
 
   test('on: files of a format the plugin converts, in the row menu and the details panel; not other formats', async ({ page }) => {
     await open(page, fixtures(), '/browse/lib?sel=repo');
-    await expect(details(page).getByRole('button', { name: 'Convert format' })).toBeVisible();
+    await expect.poll(() => panelMenuItems(page)).toContain('Convert format');
     for (const name of ['report.odt', 'sheet.ods', 'slides.odp', 'a.b.ODT', 'plain.odt']) expect(await menuOf(page, name)).toContain('Convert format');
     // docx, xlsx and pdf have nothing to convert to; an image is not a document the plugin knows.
     for (const name of ['taken.docx', 'budget.xlsx', 'report.pdf', 'photo.png']) expect(await menuOf(page, name)).not.toContain('Convert format');
     // A text file the plugin edits as well as converts (txt, in the mock).
     await page.goto('/browse/alpha?sel=notes');
-    await expect(details(page).getByRole('button', { name: 'Convert format' })).toBeVisible();
+    await expect.poll(() => panelMenuItems(page)).toContain('Convert format');
   });
 
   test('not for a document locked in any way, a checked-out original or a working copy; for one whose editor lock ran out', async ({ page }) => {
@@ -131,14 +132,13 @@ test.describe('where it is offered', () => {
   test('a reader (no update, no create) does not get it', async ({ page }) => {
     await open(page, fixtures(), '/browse/lib', { user: 'rita' });
     await expect(moreActions(page, 'report.odt')).toBeVisible();
-    expect(await menuOf(page, 'report.odt')).toEqual(['View', 'Download']);
+    expect(await menuOf(page, 'report.odt')).toEqual(['View', 'Download', 'Download as…']);
   });
 });
 
 // The document page does not show the folder, so its permissions are read when Convert format could be offered. Unknown is not allowed.
 test.describe('on the document page (the folder is not cached)', () => {
   const panelActions = (page: Page) => details(page).getByRole('list', { name: 'Document actions' });
-  const convert = (page: Page) => panelActions(page).getByRole('button', { name: 'Convert format' });
   const folderRead = (page: Page) => page.waitForResponse((r) => /\/nodes\/lib\?/.test(r.url()));
 
   test('a reader (no update on the file, no create in the folder) does not get it, once the folder is read', async ({ page }) => {
@@ -147,7 +147,7 @@ test.describe('on the document page (the folder is not cached)', () => {
     await open(page, s, '/document/repo', { user: 'rita' });
     await expect(panelActions(page).getByRole('link', { name: 'Download' })).toBeVisible();
     await read;
-    await expect(convert(page)).toHaveCount(0);
+    await expect.poll(() => panelHasItem(page, 'Convert format')).toBe(false);
     expect(requests(s, 'download-as')).toEqual([]);
   });
 
@@ -155,7 +155,7 @@ test.describe('on the document page (the folder is not cached)', () => {
     const s = fixtures();
     s.ops = { repo: ['delete'], lib: ['create'] };
     await open(page, s, '/document/repo');
-    await convert(page).click();
+    await panelAction(page, 'Convert format');
     await expect(dialog(page)).toBeVisible();
     await expect(dialog(page).getByRole('radiogroup')).toHaveCount(0);
     await expect(dialog(page)).toContainText('The result is stored as a new document in the same folder. This document is left as it is.');
@@ -171,7 +171,7 @@ test.describe('on the document page (the folder is not cached)', () => {
     const read = folderRead(page);
     await open(page, s, '/document/repo');
     await read;
-    await convert(page).click();
+    await panelAction(page, 'Convert format');
     await expect(dialog(page).getByRole('radiogroup')).toHaveCount(0);
     await expect(dialog(page)).toContainText('The result is stored as a new version of this document.');
   });
@@ -191,9 +191,9 @@ test.describe('on the document page (the folder is not cached)', () => {
     await settings;
     // Two frames: what the settings answer changed has been rendered, so the absence below is not just "too early".
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    await expect(convert(page)).toHaveCount(0);
+    await expect.poll(() => panelHasItem(page, 'Convert format')).toBe(false);
     release();
-    await expect(convert(page)).toBeVisible();
+    await expect.poll(() => panelHasItem(page, 'Convert format')).toBe(true);
   });
 });
 
@@ -306,7 +306,7 @@ test.describe('as a new version', () => {
   test('the details panel shows the converted document and its version history', async ({ page }) => {
     const s = fixtures();
     await open(page, s, '/browse/lib?sel=repo');
-    await details(page).getByRole('button', { name: 'Convert format' }).click();
+    await panelAction(page, 'Convert format');
     await convertButton(page).click();
     await expect(page.getByRole('status').filter({ hasText: 'was converted' })).toBeVisible();
     await expect(details(page).getByRole('heading', { name: 'report.docx' })).toBeVisible();
@@ -703,7 +703,7 @@ test.describe('by keyboard and in Swedish', () => {
     const s = fixtures();
     await open(page, s);
     await page.getByRole('radio', { name: 'Svenska' }).click();
-    await moreActions(page, 'report.odt').or(page.getByRole('button', { name: 'Fler åtgärder för report.odt', exact: true })).click();
+    await moreActions(page, 'report.odt').or(page.getByRole('main').getByRole('button', { name: 'Fler åtgärder för report.odt', exact: true })).click();
     await page.getByRole('menuitem', { name: 'Konvertera format', exact: true }).click();
     await expect(dialog(page)).toContainText('Konvertera ”report.odt” till formatet Word-dokument (.docx).');
     await expect(dialog(page).getByRole('radiogroup', { name: 'Spara det konverterade dokumentet' })).toBeVisible();
@@ -720,7 +720,7 @@ test.describe('by keyboard and in Swedish', () => {
     s.onlyOffice = { failConvert: 500 };
     await open(page, s);
     await page.getByRole('radio', { name: 'Svenska' }).click();
-    await page.getByRole('button', { name: 'Fler åtgärder för report.odt', exact: true }).click();
+    await page.getByRole('main').getByRole('button', { name: 'Fler åtgärder för report.odt', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Konvertera format', exact: true }).click();
     await convertButton(page).click();
     await expect(dialog(page).getByRole('alert')).toHaveText('Dokumentservern kunde inte konvertera ”report.odt”. Inget har ändrats.');

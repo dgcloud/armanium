@@ -82,32 +82,53 @@ export function convertedFilePath(downloadUrl: unknown): string | null {
 }
 
 /**
- * The document converted by the document server (needs read only): `download-as` answers with a temporary file's
- * address, relative to `/alfresco/s/`, which is then read (a redirect is not followed). A conversion the server cannot
- * do is 500 with an HTML page. Anything but the converted file (an address of another shape, any failure of the read
- * but a 401, another media type, an empty body) is a failed conversion (500), and nothing is stored. The Blob is the
- * converted file with the target's type; `signal` stops either request.
+ * Asks `download-as` for the document in `outputType` (needs read only) and reads the file it points to (a redirect is
+ * not followed). `download-as` answers a conversion the server cannot do with 500 and an HTML page, and a 200 whose body
+ * is not a JSON object (an HTML page, `null`, nothing) is a failed conversion too. Anything but the file (an address of
+ * another shape, any failure of the read but a 401, an empty body) is a failed conversion (500), and nothing is stored.
+ * `signal` stops either request.
  */
-export async function convertedContent(nodeId: string, outputType: ConvertTarget, signal?: AbortSignal): Promise<Blob> {
+async function fetchConverted(nodeId: string, outputType: string, signal?: AbortSignal) {
   const answer = await ticketFetch(`${PLUGIN}/download-as`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify([{ nodeRef: nodeRef(nodeId), outputType }]),
     signal,
   });
-  const path = convertedFilePath((JSON.parse(await answer.text()) as { downloadUrl?: unknown }).downloadUrl);
+  let given: { downloadUrl?: unknown } | null = null;
+  try {
+    given = JSON.parse(await answer.text());
+  } catch {
+    // Not JSON: handled below.
+  }
+  const path = convertedFilePath(given && typeof given === 'object' ? given.downloadUrl : undefined);
   if (!path) throw badConversion('download-as gave no usable downloadUrl');
   try {
     const file = await ticketFetch(path, { signal, redirect: 'error' });
     const blob = await file.blob();
-    // The real answer: the target's type with ";charset=UTF-8".
-    const type = file.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
-    if (type !== CONVERT_MIME[outputType] || !blob.size) throw badConversion('the converted file is not the document');
-    return new Blob([blob], { type: CONVERT_MIME[outputType] });
+    if (!blob.size) throw badConversion('the converted file is empty');
+    return { path, blob, type: file.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() };
   } catch (failure) {
     // The session ended (401) or the user stopped it: as they are. Whatever else the file's address says is no business
     // of the node (not "not allowed", not "gone"): the conversion failed.
     if (signal?.aborted || (failure as { status?: number }).status === 401) throw failure;
     throw (failure as { status?: number }).status === 500 ? failure : badConversion('the converted file could not be read');
   }
+}
+
+/** The document converted to `outputType` by the document server, as a Blob with that format's type; the real answer's type is that with ";charset=UTF-8". */
+export async function convertedContent(nodeId: string, outputType: ConvertTarget, signal?: AbortSignal): Promise<Blob> {
+  const { blob, type } = await fetchConverted(nodeId, outputType, signal);
+  if (type !== CONVERT_MIME[outputType]) throw badConversion('the converted file is not the document');
+  return new Blob([blob], { type: CONVERT_MIME[outputType] });
+}
+
+/**
+ * The document in another format, to save on the user's machine (Download as). The plugin decides the file's name and
+ * type (an image format comes as a zip of images, pdfa as .pdf), so the name is the one in the address and the type is
+ * not compared with the format.
+ */
+export async function downloadedAs(nodeId: string, outputType: string, signal?: AbortSignal): Promise<{ blob: Blob; name: string }> {
+  const { path, blob } = await fetchConverted(nodeId, outputType, signal);
+  return { blob, name: decodeURIComponent(path.slice(path.lastIndexOf('/') + 1)) };
 }

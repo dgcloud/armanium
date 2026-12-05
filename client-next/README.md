@@ -282,8 +282,12 @@ Actions on documents and folders are entries of one registry, `coreDocumentActio
 Each declares where it is offered (`placements`: the toolbar's Create menu, a row's ⋯ menu, the details
 panel, the Versions tab, the `selection` bar) and the repository permission it `requires`; it is either a link
 (`href`), a function (`run`) or a `dialog` component (it gets `node`, all `nodes` acted on, `onClose`, `onDone`).
-Core actions: New folder, View, Download, Download as zip, Upload new version, Check out, Check in,
-Cancel check-out, Unlock, Copy to…, Move to…, Delete. There is no Rename action: the name is changed with the other
+Core actions, in the registry's order (which is the order of the row menu and of the panel's More menu, related actions
+together): View, Download, Download as zip, Download as…, Edit online, Check out, Check in, Cancel check-out, Unlock,
+Upload new version, Convert format, Copy to…, Move to…, Manage aspects…, Delete; the Create menu has New folder first.
+The details panel keeps only View, Download and Download as zip as buttons; every other action it offers (the customer's
+too) is in one **More** menu after them (an `ActionMenu` with no `aria-label`, so its name is its visible text, "More…" / "Mer…", WCAG 2.5.3; the row buttons are "More actions for <name>"), which is left out when it
+would be empty. The Versions tab's actions stay plain buttons. There is no Rename action: the name is changed with the other
 properties (Properties tab, Edit properties). `isAvailable(node, user)` gets the user too (id, `isAdmin`, and
 the other half of a check-out when it has been read), for actions that depend on who it is.
 `needsDestination` (Copy, Move) offers an action only to users with a site role above consumer
@@ -545,7 +549,7 @@ setting for it (and the browser must be able to reach that address).
   `GET /alfresco/s/parashift/onlyoffice/onlyoffice-settings` once (kept for an hour) to learn the editable formats; if
   that fails (404: the plugin is not installed) the action is left out and nothing is shown. The requests go through
   the same-origin `/alfresco/s/...` path with the session ticket in the `Authorization` header, like the CMIS calls.
-- **The action.** "Edit online" in the row menu, the details panel and the mobile document bar's More menu, for a file
+- **The action.** "Edit online" in the row menu, the details panel's More menu and the mobile document bar's More menu, for a file
   whose extension has the `edit` action in the plugin's settings (or `lossy-edit`, for txt and csv, when the plugin's
   settings switch it on), when the user has `update` on it and it is either free or already open in the editor
   (co-editing). It is a real link (`target="_blank"`, `rel="noopener noreferrer"`) to `/edit/<id>` under the app's base
@@ -571,7 +575,7 @@ setting for it (and the browser must be able to reach that address).
   minutes every focus of that window refetches the document, the lists of its folder and the search results. The lock
   goes about ten seconds after the editor closes, so the first focus after closing can still show it; the next focus,
   or any normal refetch, shows the document free.
-- **Convert format.** "Convert format" in the row menu and the details panel, for a file the plugin converts: by the
+- **Convert format.** "Convert format" in the row menu and the details panel's More menu, for a file the plugin converts: by the
   format's `type` in the plugin's settings WORD to docx, CELL to xlsx, SLIDE to pptx, when its `convert` list names that
   target (`convertTargets`; so odt, doc, rtf, txt and ods, xls, odp, ppt but not docx, xlsx or pdf). Not offered for a
   document that is locked in any way (also open in the editor), a checked-out original or a working copy. The document
@@ -605,8 +609,20 @@ setting for it (and the browser must be able to reach that address).
   Nothing is written until the conversion has succeeded; Cancel or Escape during the conversion stops it. Conversion
   failures (the document server answers 500 with an HTML page, never shown), a lock or a refused permission meanwhile
   and a lost connection are messages in the dialog. Not converted to PDF, and no batch conversion from the selection bar.
-- **Create.** With online editing on, the toolbar's Create menu has Document, Spreadsheet, Presentation and PDF form
-  (each only when the plugin edits that format) before New folder, for a user with `create` in the folder. Each is a
+- **Download as.** "Download as…" in the row menu and the details panel, for a file whose format has a non-empty `convert`
+  list in the plugin's settings (`downloadAsTargets`, read from the same settings request as the other actions). It needs
+  read access only and stores nothing, so a reader gets it too, and a locked document keeps it. The dialog offers that
+  list as one choice (formats in upper case, `pdfa` as "PDF/A"; PDF is the default when listed, else the first); an image
+  format (bmp, gif, jpg, png) shows that the images come as a zip file, one image per page. Download sends the same
+  `POST .../download-as` as Convert format, checks the answered address with `convertedFilePath` (same rules), fetches the
+  file with `ticketFetch` without following redirects and saves it through an object URL and a download link under the
+  name in that address: the plugin decides it (`.zip` for the images, `.pdf` for PDF/A). The content type is not compared
+  with the format (it does not follow from it, e.g. PDF/A is `application/pdf`, an image is `application/zip`), only a
+  body is required. Failures are the dialog's messages as for Convert format; Cancel or Escape stops the request. A
+  `download-as` answer that is not a JSON object (an HTML page, `null`, nothing) is a failed conversion for both actions,
+  not a lost connection.
+- **Create.** With online editing on, the toolbar's Create menu has New folder first, then Document, Spreadsheet,
+  Presentation and PDF form (each only when the plugin edits that format), for a user with `create` in the folder. Each is a
   link in a new tab to `/edit/new?parent=<folder id>&type=docx|xlsx|pptx|pdf`. That page calls the plugin's
   `GET .../prepare?parentNodeRef=...&new=<mimetype>` once (it creates a blank document with a name of the plugin's
   choice: "Document.docx", numbered when taken), then replaces its address with `/edit/<new id>`, so a reload or Back

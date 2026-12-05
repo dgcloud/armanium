@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AppNode } from '../api/nodes';
 import { getDocumentActions } from '../documentActions';
-import { CREATE_MIME, convertedName, convertTargets, convertWays, editableExtensions, editorConfigFor, extensionOf, isCreateType, mayEditOnline, newDocumentPath, type DocEditorConfig } from './rules';
+import { CREATE_MIME, convertedName, downloadAsFormats, downloadAsLabel, downloadAsTargets, IMAGE_FORMATS, convertTargets, convertWays, editableExtensions, editorConfigFor, extensionOf, isCreateType, mayEditOnline, newDocumentPath, type DocEditorConfig } from './rules';
 
 const doc = (over: Partial<AppNode> = {}): AppNode => ({
   id: 'd', name: 'a.docx', title: '', description: '', isFolder: false, isFile: true, mimeType: null, sizeInBytes: 1,
@@ -73,7 +73,7 @@ describe('Edit online', () => {
   });
   it('never offers Unlock beside it on a document open in the editor', () => {
     const ids = getDocumentActions(doc({ ...EDITING, lockOwner: 'ann' }), 'row', { id: 'ann', isAdmin: true, editableFormats: FORMATS }).map((a) => a.id);
-    expect(ids).toEqual(['view', 'editOnline', 'download']); // copy needs a destination (mayFile), not given here
+    expect(ids).toEqual(['view', 'download', 'editOnline']); // copy needs a destination (mayFile), not given here
   });
 });
 
@@ -157,12 +157,47 @@ describe('Convert format', () => {
   });
 });
 
+describe('Download as', () => {
+  const settings = { supportedFormats: [
+    { name: 'docx', actions: ['view', 'edit'], convert: ['pdf', 'pdfa', 'png'] },
+    { name: 'ODT', actions: ['view'], convert: ['pdf'] },
+    { name: 'xls', actions: ['view'], convert: [] },
+    { name: 'djvu', actions: ['view'] },
+  ] };
+  const targets = downloadAsTargets(settings);
+  it('lists the target formats of each format that has any, by extension in lower case', () => {
+    expect([...targets]).toEqual([['docx', ['pdf', 'pdfa', 'png']], ['odt', ['pdf']]]);
+    expect(downloadAsTargets({}).size).toBe(0);
+  });
+  it('is for a file of such a format, whatever the user may do with it', () => {
+    expect(downloadAsFormats(doc({ allowableOperations: [] }), targets)).toEqual(['pdf', 'pdfa', 'png']);
+    expect(downloadAsFormats(doc({ name: 'a.ODT' }), targets)).toEqual(['pdf']);
+    expect(downloadAsFormats(doc({ name: 'a.xls' }), targets)).toBeUndefined();
+    expect(downloadAsFormats(doc({ name: 'a.djvu' }), targets)).toBeUndefined();
+    expect(downloadAsFormats(doc({ name: 'a.docx', isFile: false, isFolder: true }), targets)).toBeUndefined();
+    expect(downloadAsFormats(doc(), null)).toBeUndefined();
+  });
+  it('is a row and panel action for a reader too, only with the plugin\'s formats', () => {
+    for (const placement of ['row', 'panel'] as const) {
+      const ids = (user: object, node = doc({ allowableOperations: [] })) => getDocumentActions(node, placement, { id: 'rita', ...user }).map((a) => a.id);
+      expect(ids({ downloadAsFormats: targets })).toContain('downloadAs');
+      expect(ids({})).not.toContain('downloadAs');
+      expect(ids({ downloadAsFormats: targets }, doc({ name: 'a.xls' }))).not.toContain('downloadAs');
+    }
+    expect(getDocumentActions(doc(), 'versions', { id: 'ann', downloadAsFormats: targets }).map((a) => a.id)).not.toContain('downloadAs');
+  });
+  it('shows formats in upper case, pdfa as PDF/A, and knows the image formats', () => {
+    expect(['pdf', 'pdfa', 'docx', 'jpg'].map(downloadAsLabel)).toEqual(['PDF', 'PDF/A', 'DOCX', 'JPG']);
+    expect(IMAGE_FORMATS).toEqual(['bmp', 'gif', 'jpg', 'png']);
+  });
+});
+
 describe('Create options', () => {
   const folder = doc({ id: 'f1', name: 'Folder', isFolder: true, isFile: false, allowableOperations: ['create', 'update', 'delete'] });
   const created = (node: AppNode, user: object) => getDocumentActions(node, 'create', { id: 'ann', ...user }).map((a) => a.id);
-  it('offer the documents the plugin edits, before the folder, in a folder the user may add to', () => {
-    expect(created(folder, { editableFormats: new Set(['docx', 'xlsx', 'pptx', 'pdf']) })).toEqual(['create-docx', 'create-xlsx', 'create-pptx', 'create-pdf', 'newFolder']);
-    expect(created(folder, { editableFormats: new Set(['docx', 'pptx']) })).toEqual(['create-docx', 'create-pptx', 'newFolder']);
+  it('offer New folder first, then the documents the plugin edits, in a folder the user may add to', () => {
+    expect(created(folder, { editableFormats: new Set(['docx', 'xlsx', 'pptx', 'pdf']) })).toEqual(['newFolder', 'create-docx', 'create-xlsx', 'create-pptx', 'create-pdf']);
+    expect(created(folder, { editableFormats: new Set(['docx', 'pptx']) })).toEqual(['newFolder', 'create-docx', 'create-pptx']);
   });
   it('are not offered with online editing off or the plugin missing, nor without create permission', () => {
     expect(created(folder, {})).toEqual(['newFolder']);
@@ -170,7 +205,7 @@ describe('Create options', () => {
     expect(created({ ...folder, allowableOperations: ['update'] }, { editableFormats: new Set(['docx']) })).toEqual([]);
   });
   it('open the page that creates, in a new tab, naming the folder and the type', () => {
-    const [action] = getDocumentActions(folder, 'create', { id: 'ann', editableFormats: new Set(['xlsx']) });
+    const action = getDocumentActions(folder, 'create', { id: 'ann', editableFormats: new Set(['xlsx']) }).find((a) => a.id === 'create-xlsx');
     expect(action && 'href' in action && [action.href(folder), action.newTab]).toEqual(['/edit/new?parent=f1&type=xlsx', true]);
     expect(newDocumentPath('a b', 'pdf')).toBe('/edit/new?parent=a%20b&type=pdf');
   });

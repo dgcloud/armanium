@@ -343,6 +343,8 @@ export interface MockState {
   };
   /** Filled by the mock: the path (after the plugin's) and query of each request to the plugin, installed or not. */
   pluginRequests?: string[];
+  /** Filled by the mock: the outputType that each temporary converted file (by its name in the address) was made for. */
+  pluginOutputs?: Record<string, string>;
 }
 
 export interface MockComment {
@@ -864,8 +866,8 @@ export const DOCUMENT_SERVER = 'http://docs.example.test';
 /** A cut-down list of the 86 formats: edit, lossy edit (txt and csv switched on, rtf off) and view only. */
 const OO_FORMATS = [
   { name: 'doc', type: 'WORD', mime: ['application/msword'], actions: ['view', 'auto-convert'], convert: ['docx'] },
-  { name: 'docx', type: 'WORD', mime: [DOCX], actions: ['view', 'edit', 'review', 'comment'], convert: ['pdf'] },
-  { name: 'xlsx', type: 'CELL', mime: [XLSX], actions: ['view', 'edit', 'review', 'comment'], convert: ['pdf'] },
+  { name: 'docx', type: 'WORD', mime: [DOCX], actions: ['view', 'edit', 'review', 'comment'], convert: ['bmp', 'epub', 'gif', 'html', 'jpg', 'md', 'odt', 'pdf', 'pdfa', 'png', 'txt'] },
+  { name: 'xlsx', type: 'CELL', mime: [XLSX], actions: ['view', 'edit', 'review', 'comment'], convert: ['pdf', 'pdfa'] },
   { name: 'pptx', type: 'SLIDE', mime: [PPTX], actions: ['view', 'edit', 'review', 'comment'], convert: ['pdf'] },
   { name: 'txt', type: 'WORD', mime: ['text/plain'], actions: ['view', 'lossy-edit'], convert: ['docx'] },
   { name: 'csv', type: 'CELL', mime: ['text/csv'], actions: ['view', 'lossy-edit'], convert: ['xlsx'] },
@@ -873,6 +875,8 @@ const OO_FORMATS = [
   { name: 'odt', type: 'WORD', mime: ['application/vnd.oasis.opendocument.text'], actions: ['view', 'lossy-edit', 'auto-convert'], convert: ['docx', 'pdf'] },
   { name: 'ods', type: 'CELL', mime: ['application/vnd.oasis.opendocument.spreadsheet'], actions: ['view', 'lossy-edit', 'auto-convert'], convert: ['xlsx', 'pdf'] },
   { name: 'odp', type: 'SLIDE', mime: ['application/vnd.oasis.opendocument.presentation'], actions: ['view', 'lossy-edit', 'auto-convert'], convert: ['pptx', 'pdf'] },
+  // A format the plugin shows but writes to nothing else: no Download as.
+  { name: 'xps', type: 'WORD', mime: ['application/vnd.ms-xpsdocument'], actions: ['view'], convert: [] },
 ];
 const OO_PDF = { name: 'pdf', type: 'PDF', mime: ['application/pdf'], actions: ['view', 'edit', 'comment', 'fill', 'encrypt'], convert: ['docx'] };
 const formatsOf = (state: MockState) => (state.onlyOffice?.pdf ? [...OO_FORMATS, OO_PDF] : OO_FORMATS);
@@ -881,7 +885,16 @@ const OO_NEW: Record<string, { name: string; ext: string }> = {
   [DOCX]: { name: 'Document', ext: 'docx' }, [XLSX]: { name: 'Spreadsheet', ext: 'xlsx' },
   [PPTX]: { name: 'Presentation', ext: 'pptx' }, 'application/pdf': { name: 'PDF Form', ext: 'pdf' },
 };
-const MIME_OF_TARGET: Record<string, string> = { docx: DOCX, xlsx: XLSX, pptx: PPTX };
+/** What download-as makes of each outputType (plugin 8.4.0, probed): the file's extension and content type do not follow from it (pdfa is a .pdf, an image is a .zip). */
+const OUTPUT: Record<string, { ext: string; type: string }> = {
+  docx: { ext: 'docx', type: `${DOCX};charset=UTF-8` }, xlsx: { ext: 'xlsx', type: `${XLSX};charset=UTF-8` }, pptx: { ext: 'pptx', type: `${PPTX};charset=UTF-8` },
+  pdf: { ext: 'pdf', type: 'application/pdf;charset=UTF-8' }, pdfa: { ext: 'pdf', type: 'application/pdf' },
+  png: { ext: 'zip', type: 'application/zip;charset=UTF-8' }, jpg: { ext: 'zip', type: 'application/zip;charset=UTF-8' },
+  gif: { ext: 'zip', type: 'application/zip;charset=UTF-8' }, bmp: { ext: 'zip', type: 'application/zip;charset=UTF-8' },
+  odt: { ext: 'odt', type: 'application/vnd.oasis.opendocument.text;charset=UTF-8' }, txt: { ext: 'txt', type: 'text/plain;charset=UTF-8' },
+  md: { ext: 'md', type: 'text/x-markdown;charset=UTF-8' }, html: { ext: 'html', type: 'text/html;charset=UTF-8' },
+  epub: { ext: 'epub', type: 'application/octet-stream;charset=UTF-8' },
+};
 const HTML_ERROR = (status: number) => ({ status, contentType: 'text/html', body: `<html><body><h1>HTTP Status ${status}</h1></body></html>` });
 const LOSSY_EDIT: Record<string, boolean> = { rtf: false, csv: true, txt: true };
 const DOCUMENT_TYPE = { WORD: 'word', CELL: 'cell', SLIDE: 'slide' };
@@ -994,22 +1007,24 @@ async function convertResponse(route: Route, state: MockState, nodes: MockNode[]
   if (state.unreadable?.includes(node.id)) return route.fulfill(json({ error: 'User have no read access' }, 403));
   const ext = node.name.split('.').pop()?.toLowerCase();
   const format = formatsOf(state).find((f) => f.name === ext);
-  if (state.onlyOffice?.failConvert || !format?.convert.includes(outputType)) {
+  const output = OUTPUT[outputType];
+  if (state.onlyOffice?.failConvert || !output || !format?.convert.includes(outputType)) {
     return route.fulfill({ ...HTML_ERROR(500), body: "<html><body>'endConvert' is false or 'fileUrl' is empty</body></html>" });
   }
   const base = node.name.slice(0, node.name.lastIndexOf('.'));
-  return route.fulfill(json({ downloadUrl: state.onlyOffice?.downloadUrl ?? `slingshot/node/content/workspace/SpacesStore/${TEMP_NODE}/${pluginEncode(`${base}.${outputType}`)}` }));
+  const name = `${base}.${output.ext}`;
+  (state.pluginOutputs ??= {})[name] = outputType;
+  return route.fulfill(json({ downloadUrl: state.onlyOffice?.downloadUrl ?? `slingshot/node/content/workspace/SpacesStore/${TEMP_NODE}/${pluginEncode(name)}` }));
 }
 
 /** The temporary converted file: the target's content type with a charset, as an attachment; its text names the file. */
 function convertedFile(route: Route, state: MockState, name: string) {
   if (!route.request().headers().authorization?.startsWith('Basic ')) return route.fulfill(json({ error: 'Unauthorized' }, 401));
-  const target = name.split('.').pop() ?? '';
   const { converted } = state.onlyOffice ?? {};
   if (converted) return route.fulfill({ status: converted.status ?? 200, contentType: converted.contentType, body: converted.body, ...(converted.location && { headers: { Location: converted.location } }) });
   return route.fulfill({
     status: 200,
-    headers: { 'Content-Type': `${MIME_OF_TARGET[target]};charset=UTF-8`, 'Content-Disposition': `attachment; filename="${name}"` },
+    headers: { 'Content-Type': OUTPUT[state.pluginOutputs?.[name] ?? '']?.type ?? 'application/octet-stream', 'Content-Disposition': `attachment; filename="${name}"` },
     body: `converted to ${name}`,
   });
 }
@@ -2142,3 +2157,32 @@ export async function signIn(page: Page, user: string) {
 
 export const axe = (page: Page) =>
   new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+
+/** The details panel's More menu button: its name is its visible text, "More…" / "Mer…" (WCAG 2.5.3), unlike the row buttons' "More actions for <name>". */
+export const panelMore = (page: Page) => page.getByRole('complementary').locator('ul.quick-actions').getByRole('button', { name: /^(More|Mer)…$/ });
+
+/** Opens the details panel's More menu and picks `item` (its name, with or without "(opens in a new tab)"). */
+export async function panelAction(page: Page, item: string) {
+  await panelMore(page).click();
+  const name = new RegExp(`^${item.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\(.*\\))?$`);
+  await page.getByRole('menuitem', { name }).click();
+}
+
+/** The names of the More menu's items, in order, with the menu closed again; null when the panel has no More button. */
+export async function panelMenuItems(page: Page) {
+  if ((await panelMore(page).count()) === 0) return null;
+  await panelMore(page).click();
+  const items = await page.getByRole('menu').getByRole('menuitem').allTextContents();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  return items;
+}
+
+/** Whether the panel's More menu has `item`: the menu is left open when it has, closed when not (also when there is no More button). */
+export async function panelHasItem(page: Page, item: string | RegExp) {
+  if ((await panelMore(page).count()) === 0) return false;
+  await panelMore(page).click();
+  const has = (await page.getByRole('menuitem', { name: item }).count()) > 0;
+  if (!has) await page.keyboard.press('Escape');
+  return has;
+}

@@ -1,7 +1,18 @@
 import { httpStatus } from '../api/client';
 import { writeError } from '../actions/errors';
+import type { Messages } from '../i18n/en';
 
 export type ConvertError = 'conversion' | 'duplicate' | 'locked' | 'forbidden' | 'notFound' | 'network' | 'failed';
+
+export const ERROR_TEXT: Record<ConvertError, keyof Messages> = {
+  conversion: 'convertErrorConversion',
+  duplicate: 'convertErrorDuplicate',
+  locked: 'errorLockedFile',
+  forbidden: 'convertErrorForbidden',
+  notFound: 'errorNotFound',
+  network: 'convertErrorNetwork',
+  failed: 'errorFailed',
+};
 
 /**
  * Why a conversion did not end in a stored document. `step`: `convert` is the document server's part (read the

@@ -19,7 +19,7 @@ import { getNode, listChildren, PAGE_SIZE, type AppNode, type ChildKind, type Pa
 import { listVersions, VERSIONS_PAGE_SIZE } from '../api/versions';
 import { getLinkedNode } from '../api/checkout';
 import { getOnlineEditSettings } from '../api/onlineEdit';
-import { convertTarget, convertTargets, editableExtensions, type ConvertTarget, type OnlineEditSettings } from '../onlineEdit/rules';
+import { convertTarget, convertTargets, downloadAsTargets, editableExtensions, type ConvertTarget, type OnlineEditSettings } from '../onlineEdit/rules';
 import { can } from '../actions/permissions';
 import { COMMENTS_PAGE_SIZE, listComments } from '../api/comments';
 import { findSites, getDocumentLibraryId, getSite, listMySites, listSites, MY_SITES_PAGE_SIZE, SITES_PAGE_SIZE, WRITER_ROLES, type AppSite } from '../api/sites';
@@ -293,6 +293,9 @@ export const useEditableFormats = (): ReadonlySet<string> | null => useOnlineEdi
 
 /** The extensions the plugin converts, with what they are converted to. */
 export const useConvertFormats = (): ReadonlyMap<string, ConvertTarget> | null => useOnlineEditSettings(convertTargets);
+
+/** The extensions the plugin writes to other formats (Download as), with those formats. */
+export const useDownloadAsFormats = (): ReadonlyMap<string, readonly string[]> | null => useOnlineEditSettings(downloadAsTargets);
 
 /**
  * Whether the user may add documents to the folder a node is in; undefined while that is not known (loading, or the folder

@@ -49,7 +49,9 @@ invented sample data.
   When ≥1 row is checked the toolbar becomes a dark selection bar (download, copy, move, delete, clear).
 - **Right panel** (document functions):
   - One document: header (type, name, size, version, favourite), quick actions
-    (Visa, Ladda ner, Redigera, Dela, Mer), tabs **Egenskaper / Behörigheter / Versioner / Kommentarer** (Properties / Permissions / Versions / Comments; Egenskaper replaces Detaljer).
+    (Visa, Ladda ner, Ladda ner som zip for a folder, then one **Mer** menu with every other action the user may do, in
+    the order of the row menu: Ladda ner som…, Redigera online, Checka ut, Ladda upp ny version, Konvertera format,
+    Kopiera till…, Flytta till…, Hantera aspekter…, Ta bort; no Mer when nothing is left), tabs **Egenskaper / Behörigheter / Versioner / Kommentarer** (Properties / Permissions / Versions / Comments; Egenskaper replaces Detaljer).
     Behörigheter: the read tab of `Dokumentvy.dc.html`; with the right to change, a role select and a remove button per
     row, the inheritance checkbox (off asks first) and *Lägg till person eller grupp* (dialog: role, search, suggestions).
     Properties tab starts with a read-only summary, then the groups from the forms config; view mode and edit mode

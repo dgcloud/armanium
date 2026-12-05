@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { pdf } from './fixtures/make-fixtures.mjs';
-import { axe, file, historyOf, login, mockBackend, signIn, type MockState } from './helpers';
+import { axe, file, historyOf, login, mockBackend, panelAction, panelHasItem, panelMenuItems, panelMore, signIn, type MockState } from './helpers';
 
 const main = (page: Page) => page.getByRole('main');
 const table = (page: Page) => page.locator('table.doc-table');
@@ -96,7 +96,7 @@ test.describe('version history', () => {
     await expect(labels(page)).toHaveText(['1.2', '1.1', '1.0']);
     await expect(history(page).getByRole('link')).toHaveText(['Download', 'Download', 'Download']);
     await expect(details(page).getByRole('tabpanel').getByRole('button')).toHaveCount(0);
-    await page.getByRole('button', { name: 'More actions for report.pdf' }).click();
+    await page.getByRole('main').getByRole('button', { name: 'More actions for report.pdf' }).click();
     await expect(menuItems(page)).toHaveText(['View', 'Download']);
     expect(s.writes).toEqual([]);
   });
@@ -106,7 +106,7 @@ test.describe('upload new version', () => {
   test('minor by default from the quick actions, with a comment: history, details, list row and size follow', async ({ page }) => {
     const s = state();
     await login(page, s, '/browse/lib?sel=report');
-    await details(page).getByRole('list', { name: 'Document actions' }).getByRole('button', { name: 'Upload new version' }).click();
+    await panelAction(page, 'Upload new version');
     await expect(dialog(page).getByRole('heading')).toHaveText('Upload new version of “report.pdf”');
     await expect(fileField(page)).toBeFocused();
     await expect(dialog(page).getByRole('radiogroup', { name: 'Version type' })).toBeVisible();
@@ -125,7 +125,7 @@ test.describe('upload new version', () => {
     await expect(notices(page).getByRole('status')).toHaveText('Version 1.3 of “report.pdf” was uploaded.');
     expect(uploads(s)).toEqual([{ filedata: 'report-v2.pdf', name: 'report.pdf', overwrite: 'true', majorVersion: 'false', comment: 'Figures for Q4' }]);
     // Focus is back on the control that opened the dialog.
-    await expect(details(page).getByRole('button', { name: 'Upload new version' })).toBeFocused();
+    await expect(panelMore(page)).toBeFocused();
     await expect(details(page).locator('.details-title .muted')).toHaveText(/v1\.3$/);
     await expect(row(page, 'report.pdf').getByRole('gridcell').nth(3)).toHaveText('1.3');
     await expect(row(page, 'report.pdf')).not.toContainText('2 MB');
@@ -138,14 +138,14 @@ test.describe('upload new version', () => {
   test('major from the row menu and from the Versions tab; a file of another type is warned about', async ({ page }) => {
     const s = state();
     await login(page, s, '/browse/lib?sel=budget');
-    await page.getByRole('button', { name: 'More actions for budget.xlsx' }).click();
+    await page.getByRole('main').getByRole('button', { name: 'More actions for budget.xlsx' }).click();
     await page.getByRole('menuitem', { name: 'Upload new version' }).click();
     await fileField(page).setInputFiles(txt('budget-2025.xlsx'));
     await radioLabels(page).filter({ hasText: 'Major version (2.0)' }).click();
     await expect(dialog(page).getByRole('radio', { name: 'Major version (2.0)' })).toBeChecked();
     await dialog(page).getByRole('button', { name: 'Upload' }).click();
     await expect(notices(page).getByRole('status')).toHaveText('Version 2.0 of “budget.xlsx” was uploaded.');
-    await expect(page.getByRole('button', { name: 'More actions for budget.xlsx' })).toBeFocused();
+    await expect(page.getByRole('main').getByRole('button', { name: 'More actions for budget.xlsx' })).toBeFocused();
 
     await openVersions(page);
     await expect(labels(page)).toHaveText(['2.0', '1.0']);
@@ -172,7 +172,7 @@ test.describe('upload new version', () => {
     let release!: () => void;
     const s = state({ uploadHold: new Promise<void>((r) => (release = r)) });
     await login(page, s, '/browse/lib?sel=report');
-    await details(page).getByRole('button', { name: 'Upload new version' }).click();
+    await panelAction(page, 'Upload new version');
     await fileField(page).setInputFiles({ name: 'big.pdf', mimeType: 'application/pdf', buffer: pdf(3, 200) });
     await dialog(page).getByRole('button', { name: 'Upload' }).click();
     const bar = dialog(page).getByRole('progressbar', { name: 'Uploading big.pdf' });
@@ -191,7 +191,7 @@ test.describe('upload new version', () => {
   test('a never-versioned document keeps its content as 1.0 and gets 1.1; also from the upload conflict dialog', async ({ page }) => {
     const s = state({ extraNodes: [file('plain', 'plain.txt', 'alpha', { mime: 'text/plain', size: 5 })] });
     await login(page, s, '/browse/alpha?sel=notes');
-    await details(page).getByRole('button', { name: 'Upload new version' }).click();
+    await panelAction(page, 'Upload new version');
     await expect(radioLabels(page)).toHaveText(['Minor version (1.1)', 'Major version (2.0)']);
     await fileField(page).setInputFiles(txt('notes.txt'));
     await dialog(page).getByRole('button', { name: 'Upload' }).click();
@@ -214,7 +214,7 @@ test.describe('upload new version', () => {
     const s = state();
     await login(page, s, '/browse/lib?sel=report');
     const tryUpload = async () => {
-      await details(page).getByRole('list', { name: 'Document actions' }).getByRole('button', { name: 'Upload new version' }).click();
+      await panelAction(page, 'Upload new version');
       await fileField(page).setInputFiles(txt('report.pdf'));
       await dialog(page).getByRole('button', { name: 'Upload' }).click();
       await expect(dialog(page)).toHaveCount(0);
@@ -222,20 +222,21 @@ test.describe('upload new version', () => {
     s.ops = { report: [] };
     await tryUpload();
     await expect(notices(page).getByRole('alert')).toHaveText('You are not allowed to change “report.pdf” (any more). The view has been updated.');
-    await expect(details(page).getByRole('button', { name: 'Upload new version' })).toHaveCount(0);
+    await expect.poll(() => panelHasItem(page, 'Upload new version')).toBe(false);
 
     s.ops = {};
     await page.reload();
-    await expect(details(page).getByRole('button', { name: 'Upload new version' })).toBeVisible();
+    await expect.poll(() => panelHasItem(page, 'Upload new version')).toBe(true);
+    await page.keyboard.press('Escape');
     node(s, 'report').locked = true;
     await tryUpload();
     await expect(notices(page).getByRole('alert').last()).toHaveText('“report.pdf” is locked. The view has been updated.');
     await expect(details(page).getByText('Locked by Carl Creator')).toBeVisible();
-    await expect(details(page).getByRole('button', { name: 'Upload new version' })).toHaveCount(0);
+    await expect.poll(() => panelHasItem(page, 'Upload new version')).toBe(false);
 
     node(s, 'report').locked = false;
     await page.reload();
-    await details(page).getByRole('list', { name: 'Document actions' }).getByRole('button', { name: 'Upload new version' }).click();
+    await panelAction(page, 'Upload new version');
     s.nodes!.splice(s.nodes!.indexOf(node(s, 'report')), 1);
     await fileField(page).setInputFiles(txt('report.pdf'));
     await dialog(page).getByRole('button', { name: 'Upload' }).click();
@@ -309,7 +310,7 @@ test('the open document shows the new content after a new version and after a re
   const s = state();
   await login(page, s, '/document/report');
   await expect(preview(page).getByText('of 3')).toBeVisible();
-  await details(page).getByRole('button', { name: 'Upload new version' }).click();
+  await panelAction(page, 'Upload new version');
   await fileField(page).setInputFiles({ name: 'report.pdf', mimeType: 'application/pdf', buffer: pdf(5) });
   await dialog(page).getByRole('button', { name: 'Upload' }).click();
   await expect(preview(page).getByText('of 5')).toBeVisible();
@@ -325,7 +326,7 @@ test('the open document shows the new content after a new version and after a re
   await page.getByRole('button', { name: 'Grid view' }).click();
   const thumb = main(page).locator('.doc-card').filter({ hasText: 'photo.png' }).locator('img');
   const before = await thumb.getAttribute('src');
-  await details(page).getByRole('button', { name: 'Upload new version' }).click();
+  await panelAction(page, 'Upload new version');
   await fileField(page).setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from('png') });
   await dialog(page).getByRole('button', { name: 'Upload' }).click();
   await expect(notices(page).getByRole('status').last()).toContainText('Version 1.1 of “photo.png”');
@@ -340,7 +341,7 @@ test('after a new version the preview waits for the re-created rendition instead
   await expect(preview(page).getByText('of 3')).toBeVisible();
   // The repository is re-creating the pdf rendition: its content is missing for a moment.
   s.renditionFailures = 2;
-  await details(page).getByRole('button', { name: 'Upload new version' }).click();
+  await panelAction(page, 'Upload new version');
   await fileField(page).setInputFiles(txt('minutes.docx', 'new text'));
   await dialog(page).getByRole('button', { name: 'Upload' }).click();
   await expect(notices(page).getByRole('status').last()).toContainText('Version 2.1 of “minutes.docx”');
@@ -370,11 +371,11 @@ test.describe('locked by another user', () => {
     await expect(badge.locator('.visually-hidden')).toHaveText('Locked by Carl Creator');
     await expect(details(page).locator('.lock-badge')).toHaveText('Locked by Carl Creator');
     // Copying leaves the locked document as it is; the site manager may unlock it (M3b), nothing else.
-    await expect(details(page).getByRole('list', { name: 'Document actions' }).getByRole('button')).toHaveText(['Unlock', 'Copy to…']);
+    await expect.poll(() => panelMenuItems(page)).toEqual(['Unlock', 'Copy to…']);
     await openVersions(page);
     await expect(labels(page)).toHaveText(['2.0', '1.2', '1.1', '1.0']);
     await expect(details(page).getByRole('tabpanel').getByRole('button')).toHaveCount(0);
-    await page.getByRole('button', { name: 'More actions for minutes.docx' }).click();
+    await page.getByRole('main').getByRole('button', { name: 'More actions for minutes.docx' }).click();
     await expect(menuItems(page)).toHaveText(['View', 'Download', 'Unlock', 'Copy to…']);
     await page.keyboard.press('Escape');
 
@@ -406,7 +407,7 @@ test.describe('locked by another user', () => {
     await signIn(page, 'admin');
     await expect(row(page, 'minutes.docx').locator('.visually-hidden')).toHaveText('Locked by you');
     await expect(details(page).locator('.lock-badge')).toHaveText('Locked by you');
-    await expect(details(page).getByRole('list', { name: 'Document actions' }).getByRole('button')).toHaveText(['Upload new version', 'Unlock', 'Copy to…', 'Move to…', 'Delete']);
+    await expect.poll(() => panelMenuItems(page)).toEqual(['Unlock', 'Upload new version', 'Copy to…', 'Move to…', 'Delete']);
     await openVersions(page);
     await expect(history(page).getByRole('button')).toHaveText(['Revert', 'Revert', 'Revert']);
   });
@@ -498,7 +499,7 @@ test('the Revert dialog gives focus back to its button while an earlier dialog s
       await route.fallback();
     },
   );
-  await details(page).getByRole('button', { name: 'Upload new version' }).click();
+  await panelAction(page, 'Upload new version');
   await fileField(page).setInputFiles({ name: 'report.pdf', mimeType: 'application/pdf', buffer: pdf(3) });
   await dialog(page).getByRole('button', { name: 'Upload' }).click();
   await expect(notices(page).getByRole('status')).toHaveText('Version 1.3 of “report.pdf” was uploaded.');

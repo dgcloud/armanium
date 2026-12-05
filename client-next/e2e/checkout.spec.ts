@@ -1,13 +1,11 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
-import { axe, dir, file, historyOf, login, mockBackend, signIn, type MockNode, type MockState } from './helpers';
+import { axe, dir, file, historyOf, login, mockBackend, panelAction, panelMenuItems, panelMore, signIn, type MockNode, type MockState } from './helpers';
 
 const main = (page: Page) => page.getByRole('main');
 const table = (page: Page) => page.locator('table.doc-table');
 const row = (page: Page, name: string) => table(page).getByRole('row', { name: new RegExp(name.replace(/[.()]/g, '\\$&')) });
 const rowNames = (page: Page) => table(page).getByRole('rowheader').locator('.doc-name-text');
 const details = (page: Page) => page.getByRole('complementary');
-const panelActions = (page: Page) => details(page).getByRole('list', { name: 'Document actions' }).getByRole('button');
-const svActions = (page: Page) => details(page).getByRole('list', { name: 'Dokumentåtgärder' }).getByRole('button');
 const svNotices = (page: Page) => page.getByRole('region', { name: 'Aviseringar' });
 const notices = (page: Page) => page.getByRole('region', { name: 'Notifications' });
 const dialog = (page: Page) => page.getByRole('dialog').or(page.getByRole('alertdialog'));
@@ -28,7 +26,7 @@ const keepUnknown = (version: string) =>
   `Version ${version} of “report.pdf” was saved. It is not known whether the document is still checked out: check the document.`;
 
 async function openMenu(page: Page, name: string) {
-  await page.getByRole('button', { name: `More actions for ${name}`, exact: true }).click();
+  await main(page).getByRole('button', { name: `More actions for ${name}`, exact: true }).click();
   await expect(page.getByRole('menu')).toBeVisible();
 }
 
@@ -39,6 +37,17 @@ async function tabTo(page: Page, target: Locator, max = 60) {
     await page.keyboard.press('Tab');
   }
   await expect(target).toBeFocused();
+}
+
+/** Picks `item` in the details panel's More menu: by pointer, or Tab to the button, Enter and the arrow keys. */
+async function chooseInPanel(page: Page, item: string, how: 'keyboard' | 'pointer') {
+  if (how === 'pointer') return panelAction(page, item);
+  await tabTo(page, panelMore(page));
+  await page.keyboard.press('Enter');
+  const target = page.getByRole('menuitem', { name: item, exact: true });
+  for (let i = 0; i < 12 && !(await target.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('ArrowDown');
+  await expect(target).toBeFocused();
+  await page.keyboard.press('Enter');
 }
 
 /** A document checked out by carl (another user), with its working copy, in the demo site's library. */
@@ -64,7 +73,7 @@ test.describe('lock only', () => {
   test('check out as lock only: badge, a new version on the locked document, unlock', async ({ page }) => {
     const s = state();
     await login(page, s, '/browse/lib?sel=report');
-    await panelActions(page).filter({ hasText: 'Check out' }).click();
+    await panelAction(page, 'Check out');
     await expect(dialog(page).getByRole('heading')).toHaveText('Check out “report.pdf”');
     const choice = dialog(page).getByRole('radiogroup', { name: 'How to check out' });
     await expect(choice.getByRole('radio')).toHaveCount(2);
@@ -81,18 +90,18 @@ test.describe('lock only', () => {
     await expect(details(page).locator('.lock-badge')).toHaveText('Locked by you');
     await expect(details(page).locator('.working-copy-badge')).toHaveCount(0);
     // The write lock lets its owner go on: a new version on the document itself.
-    await expect(panelActions(page)).toHaveText(['Upload new version', 'Unlock', 'Copy to…', 'Move to…', 'Delete']);
-    await panelActions(page).filter({ hasText: 'Upload new version' }).click();
+    await expect.poll(() => panelMenuItems(page)).toEqual(['Unlock', 'Upload new version', 'Copy to…', 'Move to…', 'Delete']);
+    await panelAction(page, 'Upload new version');
     await dialog(page).getByLabel('File').setInputFiles(txt('report.pdf'));
     await dialog(page).getByRole('button', { name: 'Upload' }).click();
     await expect(notices(page).getByRole('status').locator('.notice').last()).toHaveText('Version 1.3 of “report.pdf” was uploaded.');
     expect(node(s, 'report').locked).toBe(true);
 
-    await panelActions(page).filter({ hasText: 'Unlock' }).click();
+    await panelAction(page, 'Unlock');
     await expect(notices(page).getByRole('status').locator('.notice').last()).toHaveText('“report.pdf” is unlocked.');
     await expect(details(page).locator('.lock-badge')).toHaveCount(0);
     await expect(row(page, 'report.pdf').locator('.lock-badge')).toHaveCount(0);
-    await expect(panelActions(page)).toHaveText(['Upload new version', 'Check out', 'Copy to…', 'Move to…', 'Delete']);
+    await expect.poll(() => panelMenuItems(page)).toEqual(['Check out', 'Upload new version', 'Copy to…', 'Move to…', 'Delete']);
   });
 
   test('another user sees the badge and no change; a site manager and an administrator may unlock', async ({ page }) => {
@@ -102,7 +111,7 @@ test.describe('lock only', () => {
     await page.goto('/browse/lib?sel=minutes');
     await signIn(page, 'cora');
     await expect(details(page).locator('.lock-badge')).toHaveText('Locked by Carl Creator');
-    await expect(panelActions(page)).toHaveText(['Copy to…']);
+    await expect.poll(() => panelMenuItems(page)).toEqual(['Copy to…']);
     await openMenu(page, 'minutes.docx');
     await expect(menuItems(page)).toHaveText(['View', 'Download', 'Copy to…']);
     await page.keyboard.press('Escape');
@@ -112,13 +121,13 @@ test.describe('lock only', () => {
     await page.goto('/browse/lib?sel=minutes');
     await signIn(page, 'rita');
     await expect(details(page).locator('.lock-badge')).toHaveText('Locked by Carl Creator');
-    await expect(panelActions(page)).toHaveCount(0);
+    await expect.poll(() => panelMenuItems(page)).toBeNull();
     // The repository administrator unlocks another user's lock.
     await page.evaluate(() => localStorage.clear());
     await page.goto('/browse/lib?sel=minutes');
     await signIn(page, 'sam');
-    await expect(panelActions(page)).toHaveText(['Unlock', 'Copy to…']);
-    await panelActions(page).filter({ hasText: 'Unlock' }).click();
+    await expect.poll(() => panelMenuItems(page)).toEqual(['Unlock', 'Copy to…']);
+    await panelAction(page, 'Unlock');
     await expect(notices(page).getByRole('status')).toHaveText('“minutes.docx” is unlocked.');
     expect(node(s, 'minutes').locked).toBe(false);
     await expect(details(page).locator('.lock-badge')).toHaveCount(0);
@@ -129,7 +138,7 @@ test.describe('working copy', () => {
   test('check out with a working copy: both badges, both links, no new version on the original, nothing but check in on the copy', async ({ page }) => {
     const s = state();
     await login(page, s, '/browse/lib?sel=report');
-    await panelActions(page).filter({ hasText: 'Check out' }).click();
+    await panelAction(page, 'Check out');
     await dialog(page).getByRole('button', { name: 'Check out' }).click();
     const copy = copyOf(s, 'report')!;
     expect(copy.name).toBe('report (Working Copy).pdf');
@@ -142,7 +151,7 @@ test.describe('working copy', () => {
     await expect(details(page).locator('.lock-badge')).toHaveText('Checked out by you');
     await check(page);
     // The original: a link to the working copy, Cancel check-out, and no change at all.
-    await expect(panelActions(page)).toHaveText(['Cancel check-out', 'Copy to…']);
+    await expect.poll(() => panelMenuItems(page)).toEqual(['Cancel check-out', 'Copy to…']);
     await openMenu(page, 'report.pdf');
     await expect(menuItems(page)).toHaveText(['View', 'Download', 'Cancel check-out', 'Copy to…']);
     await page.keyboard.press('Escape');
@@ -157,7 +166,7 @@ test.describe('working copy', () => {
     await expect(details(page).getByRole('heading', { level: 3 })).toHaveText('report (Working Copy).pdf');
     await expect(details(page).locator('.working-copy-badge')).toHaveText('Working copy');
     await expect(details(page).locator('.checkout-link')).toHaveText('Original: report.pdf');
-    await expect(panelActions(page)).toHaveText(['Check in', 'Cancel check-out']);
+    await expect.poll(() => panelMenuItems(page)).toEqual(['Check in', 'Cancel check-out']);
     await openMenu(page, 'report (Working Copy).pdf');
     await expect(menuItems(page)).toHaveText(['View', 'Download', 'Check in', 'Cancel check-out']);
     await page.keyboard.press('Escape');
@@ -183,12 +192,12 @@ test.describe('working copy', () => {
   test('check in with a new file, major, comment, release: the original gets the version and is free', async ({ page }) => {
     const s = state();
     await login(page, s, '/browse/lib?sel=report');
-    await panelActions(page).filter({ hasText: 'Check out' }).click();
+    await panelAction(page, 'Check out');
     await dialog(page).getByRole('button', { name: 'Check out' }).click();
     await notices(page).getByRole('button', { name: 'Open working copy' }).click();
     const copy = copyOf(s, 'report')!;
     await expect(page).toHaveURL(new RegExp(`/document/${copy.id}$`));
-    await details(page).getByRole('button', { name: 'Check in' }).click();
+    await panelAction(page, 'Check in');
     await expect(dialog(page).getByRole('heading')).toHaveText('Check in “report.pdf”');
     await expect(dialog(page).getByLabel('File')).toHaveAccessibleDescription('Optional. Without a file, the content of the working copy is checked in.');
     await expect(dialog(page).getByRole('radiogroup', { name: 'After the check-in' }).getByRole('radio', { name: 'Release the document' })).toBeChecked();
@@ -212,7 +221,7 @@ test.describe('working copy', () => {
   test('check in and keep it checked out: the selection moves to the new working copy', async ({ page }) => {
     const s = state();
     await login(page, s, '/browse/lib?sel=report');
-    await panelActions(page).filter({ hasText: 'Check out' }).click();
+    await panelAction(page, 'Check out');
     await dialog(page).getByRole('button', { name: 'Check out' }).click();
     const first = copyOf(s, 'report')!;
     await page.goto(`/browse/lib?sel=${first.id}`);
@@ -233,9 +242,9 @@ test.describe('working copy', () => {
   test('cancel the check-out: a warning first; from the working copy the page goes to the original', async ({ page }) => {
     const s = state();
     await login(page, s, '/browse/lib?sel=report');
-    await panelActions(page).filter({ hasText: 'Check out' }).click();
+    await panelAction(page, 'Check out');
     await dialog(page).getByRole('button', { name: 'Check out' }).click();
-    await panelActions(page).filter({ hasText: 'Cancel check-out' }).click();
+    await panelAction(page, 'Cancel check-out');
     const alert = page.getByRole('alertdialog');
     await expect(alert.getByRole('heading')).toHaveText('Cancel the check-out of “report.pdf”?');
     await expect(alert).toContainText('The working copy is deleted and all changes made in it will be lost.');
@@ -246,7 +255,7 @@ test.describe('working copy', () => {
 
     const copy = copyOf(s, 'report')!;
     await page.goto(`/document/${copy.id}`);
-    await details(page).getByRole('button', { name: 'Cancel check-out' }).click();
+    await panelAction(page, 'Cancel check-out');
     await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel check-out' }).click();
     await expect(notices(page).getByRole('status')).toHaveText('The check-out of “report.pdf” was cancelled.');
     await expect(page).toHaveURL(/\/document\/report$/);
@@ -263,10 +272,10 @@ test.describe('working copy', () => {
     await signIn(page, 'cora');
     await expect(details(page).locator('.lock-badge')).toHaveText('Checked out by Carl Creator');
     await expect(details(page).locator('.checkout-link')).toHaveText('Working copy: plan (Working Copy).docx');
-    await expect(panelActions(page)).toHaveText(['Copy to…']);
+    await expect.poll(() => panelMenuItems(page)).toEqual(['Copy to…']);
     await details(page).getByRole('link', { name: 'plan (Working Copy).docx' }).click();
     await expect(details(page).locator('.checkout-link')).toHaveText('Original: plan.docx');
-    await expect(panelActions(page)).toHaveCount(0);
+    await expect.poll(() => panelMenuItems(page)).toBeNull();
     await openMenu(page, 'plan (Working Copy).docx');
     await expect(menuItems(page)).toHaveText(['View', 'Download']);
     await page.keyboard.press('Escape');
@@ -274,11 +283,11 @@ test.describe('working copy', () => {
     await page.evaluate(() => localStorage.clear());
     await page.goto('/browse/lib?sel=plan');
     await signIn(page, 'admin');
-    await expect(panelActions(page)).toHaveText(['Cancel check-out', 'Copy to…']);
+    await expect.poll(() => panelMenuItems(page)).toEqual(['Cancel check-out', 'Copy to…']);
     await page.goto('/browse/lib?sel=plan-wc');
-    await expect(panelActions(page)).toHaveText(['Check in', 'Cancel check-out']);
+    await expect.poll(() => panelMenuItems(page)).toEqual(['Check in', 'Cancel check-out']);
     await page.goto('/browse/lib?sel=plan');
-    await panelActions(page).filter({ hasText: 'Cancel check-out' }).click();
+    await panelAction(page, 'Cancel check-out');
     await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel check-out' }).click();
     await expect(notices(page).getByRole('status')).toHaveText('The check-out of “plan.docx” was cancelled.');
     await expect(row(page, 'plan (Working Copy).docx')).toHaveCount(0);
@@ -291,7 +300,7 @@ test.describe('refusals', () => {
   test('409: locked or checked out by someone else meanwhile', async ({ page }) => {
     const s = state();
     await login(page, s, '/browse/lib?sel=report');
-    await panelActions(page).filter({ hasText: 'Check out' }).click();
+    await panelAction(page, 'Check out');
     Object.assign(node(s, 'report'), { locked: true, lockOwner: 'carl', lockType: 'WRITE_LOCK' });
     await dialog(page).getByRole('button', { name: 'Check out' }).click();
     await expect(notices(page).getByRole('alert')).toHaveText('“report.pdf” is already locked or checked out. The view has been updated.');
@@ -302,23 +311,23 @@ test.describe('refusals', () => {
   test('403: no permission (any more)', async ({ page }) => {
     const s = state();
     await login(page, s, '/browse/lib?sel=report');
-    await panelActions(page).filter({ hasText: 'Check out' }).click();
+    await panelAction(page, 'Check out');
     s.ops = { report: [] };
     await dialog(page).getByRole('button', { name: 'Check out' }).click();
     await expect(notices(page).getByRole('alert')).toHaveText('You are not allowed to change “report.pdf” (any more). The view has been updated.');
-    await expect(panelActions(page)).toHaveText(['Copy to…']);
+    await expect.poll(() => panelMenuItems(page)).toEqual(['Copy to…']);
   });
 
   test('check in refused: the working copy was renamed to a name that is taken', async ({ page }) => {
     const s = state();
     await login(page, s, '/browse/lib?sel=report');
-    await panelActions(page).filter({ hasText: 'Check out' }).click();
+    await panelAction(page, 'Check out');
     await dialog(page).getByRole('button', { name: 'Check out' }).click();
     const copy = copyOf(s, 'report')!;
     // Renamed elsewhere: at check-in the original would become deck.pptx, which exists.
     copy.name = 'deck (Working Copy).pptx';
     await page.goto(`/browse/lib?sel=${copy.id}`);
-    await panelActions(page).filter({ hasText: 'Check in' }).click();
+    await panelAction(page, 'Check in');
     await dialog(page).getByRole('button', { name: 'Check in' }).click();
     await expect(notices(page).getByRole('alert')).toHaveText(
       '“deck (Working Copy).pptx” could not be checked in: the working copy was renamed to a name that already exists in the folder. It is still checked out.',
@@ -330,11 +339,11 @@ test.describe('refusals', () => {
   test('keep it checked out: when the second check-out fails, the version is saved and that is said plainly', async ({ page }) => {
     const s = state();
     await login(page, s, '/browse/lib?sel=report');
-    await panelActions(page).filter({ hasText: 'Check out' }).click();
+    await panelAction(page, 'Check out');
     await dialog(page).getByRole('button', { name: 'Check out' }).click();
     const copy = copyOf(s, 'report')!;
     await page.goto(`/browse/lib?sel=${copy.id}`);
-    await panelActions(page).filter({ hasText: 'Check in' }).click();
+    await panelAction(page, 'Check in');
     await choose(page, 'Keep it checked out');
     s.cmisFailures = { checkOut: 500 };
     await dialog(page).getByRole('button', { name: 'Check in' }).click();
@@ -349,22 +358,22 @@ test.describe('gone meanwhile', () => {
   test('a node that answers 404 shows the not-found state: no stale data, no actions', async ({ page }) => {
     const s = state();
     await login(page, s, '/browse/lib?sel=report');
-    await expect(panelActions(page).first()).toBeVisible();
+    await expect(panelMore(page)).toBeVisible();
     // Deleted elsewhere; the next request for it is 404.
     s.nodes!.splice(s.nodes!.indexOf(node(s, 'report')), 1);
-    await panelActions(page).filter({ hasText: 'Check out' }).click();
+    await panelAction(page, 'Check out');
     await dialog(page).getByRole('button', { name: 'Check out' }).click();
     await expect(notices(page).getByRole('alert')).toContainText('“report.pdf” no longer exists.');
     await expect(details(page).getByText('The selected document does not exist, or you do not have access to it.')).toBeVisible();
     await expect(details(page).getByRole('heading', { name: 'report.pdf' })).toHaveCount(0);
-    await expect(panelActions(page)).toHaveCount(0);
+    await expect.poll(() => panelMenuItems(page)).toBeNull();
 
     // The document page: its panel too.
     s.nodes!.push(file('report', 'report.pdf', 'lib', { mime: 'application/pdf', size: 10, version: '1.0' }));
     await page.goto('/document/report');
     await expect(details(page).getByRole('heading', { name: 'report.pdf' })).toBeVisible();
     s.nodes!.splice(s.nodes!.indexOf(node(s, 'report')), 1);
-    await details(page).getByRole('button', { name: 'Check out' }).click();
+    await panelAction(page, 'Check out');
     await dialog(page).getByRole('button', { name: 'Check out' }).click();
     await expect(main(page).getByRole('heading', { name: 'Not found or no access' })).toBeVisible();
     await expect(details(page).getByText('The selected document does not exist, or you do not have access to it.')).toBeVisible();
@@ -376,7 +385,7 @@ test.describe('gone meanwhile', () => {
     await login(page, s, '/browse/lib?sel=plan-wc');
     await expect(details(page).locator('.checkout-link')).toHaveText('Original: plan.docx');
     releasedElsewhere(s, 'plan-wc');
-    await panelActions(page).filter({ hasText: 'Check in' }).click();
+    await panelAction(page, 'Check in');
     await dialog(page).getByRole('button', { name: 'Check in' }).click();
     await expect(notices(page).getByRole('alert')).toHaveText(
       '“plan.docx” is no longer checked out: it has been checked in, or the check-out was cancelled. The view has been refreshed.',
@@ -392,7 +401,7 @@ test.describe('gone meanwhile', () => {
     await page.goto('/document/plan-wc');
     await expect(main(page).locator('.checkout-link')).toHaveText('Original: plan.docx');
     releasedElsewhere(t, 'plan-wc');
-    await details(page).getByRole('button', { name: 'Cancel check-out' }).click();
+    await panelAction(page, 'Cancel check-out');
     await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel check-out' }).click();
     await expect(notices(page).getByRole('alert')).toContainText('“plan.docx” is no longer checked out');
     await expect(page).toHaveURL(/\/document\/plan$/);
@@ -406,7 +415,7 @@ test.describe('gone meanwhile', () => {
     await login(page, s, '/browse/lib?sel=plan');
     await expect(details(page).locator('.checkout-link')).toHaveText('Working copy: plan (Working Copy).docx');
     releasedElsewhere(s, 'plan-wc');
-    await panelActions(page).filter({ hasText: 'Cancel check-out' }).click();
+    await panelAction(page, 'Cancel check-out');
     await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel check-out' }).click();
     await expect(notices(page).getByRole('alert')).toHaveText(
       '“plan.docx” is no longer checked out: it has been checked in, or the check-out was cancelled. The view has been refreshed.',
@@ -414,7 +423,7 @@ test.describe('gone meanwhile', () => {
     expect(cmisWrites(s).at(-1)).toEqual({ cmisaction: 'cancelCheckOut', objectId: 'plan;pwc', succinct: 'true' });
     await expect(details(page).locator('.lock-badge')).toHaveCount(0);
     await expect(details(page).locator('.checkout-link')).toHaveCount(0);
-    await expect(panelActions(page)).toHaveText(['Upload new version', 'Check out', 'Copy to…', 'Move to…', 'Delete']);
+    await expect.poll(() => panelMenuItems(page)).toEqual(['Check out', 'Upload new version', 'Copy to…', 'Move to…', 'Delete']);
     await expect(row(page, 'plan (Working Copy).docx')).toHaveCount(0);
     // In Swedish.
     const t = state({ extraNodes: CHECKED_OUT });
@@ -423,7 +432,7 @@ test.describe('gone meanwhile', () => {
     await page.getByRole('radio', { name: 'Svenska' }).click();
     await expect(details(page).locator('.checkout-link')).toHaveText('Arbetskopia: plan (Working Copy).docx');
     releasedElsewhere(t, 'plan-wc');
-    await svActions(page).filter({ hasText: 'Avbryt utcheckning' }).click();
+    await panelAction(page, 'Avbryt utcheckning');
     await page.getByRole('alertdialog').getByRole('button', { name: 'Avbryt utcheckning' }).click();
     await expect(svNotices(page).getByRole('alert')).toHaveText(
       '”plan.docx” är inte längre utcheckat: det har checkats in, eller så har utcheckningen avbrutits. Vyn har uppdaterats.',
@@ -435,13 +444,13 @@ test.describe('gone meanwhile', () => {
     const s = state({ extraNodes: CHECKED_OUT.filter((n) => n.id !== 'plan') });
     await login(page, s, '/browse/lib?sel=plan-wc');
     // Not offered up front: an empty link lookup does not prove the original deleted.
-    await expect(panelActions(page)).toHaveText(['Check in', 'Cancel check-out']);
-    await panelActions(page).filter({ hasText: 'Check in' }).click();
+    await expect.poll(() => panelMenuItems(page)).toEqual(['Check in', 'Cancel check-out']);
+    await panelAction(page, 'Check in');
     await dialog(page).getByRole('button', { name: 'Check in' }).click();
     const alertNotice = notices(page).getByRole('alert');
     await expect(alertNotice.locator('p')).toHaveText(`${UNKNOWN} If the original of “plan (Working Copy).docx” has been deleted, you can delete this working copy.`);
     await expect(details(page).locator('.working-copy-badge')).toHaveText('Working copy');
-    await expect(panelActions(page)).toHaveText(['Check in', 'Cancel check-out']);
+    await expect.poll(() => panelMenuItems(page)).toEqual(['Check in', 'Cancel check-out']);
     await alertNotice.getByRole('button', { name: 'Delete working copy' }).click();
     const alert = page.getByRole('alertdialog');
     await expect(alert.getByRole('heading')).toHaveText('Delete the working copy “plan (Working Copy).docx”?');
@@ -475,7 +484,7 @@ test.describe('gone meanwhile', () => {
     await page.evaluate(() => localStorage.clear());
     await page.goto('/browse/lib?sel=plan-wc');
     await signIn(page, 'cora');
-    await panelActions(page).filter({ hasText: 'Cancel check-out' }).click();
+    await panelAction(page, 'Cancel check-out');
     await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel check-out' }).click();
     await expect(notices(page).getByRole('alert')).toHaveText(UNKNOWN);
     await expect(notices(page).getByRole('button', { name: 'Delete working copy' })).toHaveCount(0);
@@ -492,11 +501,11 @@ test.describe('gone meanwhile', () => {
     await page.goto('/browse/lib?sel=plan-wc');
     await signIn(page, 'cora');
     await expect(details(page).locator('.working-copy-badge')).toHaveText('Working copy');
-    await expect(panelActions(page)).toHaveText(['Check in', 'Cancel check-out']);
+    await expect.poll(() => panelMenuItems(page)).toEqual(['Check in', 'Cancel check-out']);
     await openMenu(page, 'plan (Working Copy).docx');
     await expect(menuItems(page)).toHaveText(['View', 'Download', 'Check in', 'Cancel check-out']);
     await page.keyboard.press('Escape');
-    await panelActions(page).filter({ hasText: 'Check in' }).click();
+    await panelAction(page, 'Check in');
     await dialog(page).getByRole('button', { name: 'Check in' }).click();
     await expect(notices(page).getByRole('alert')).toHaveText('You are not allowed to change “plan (Working Copy).docx” (any more). The view has been updated.');
     await expect(notices(page).getByRole('button', { name: 'Delete working copy' })).toHaveCount(0);
@@ -507,11 +516,11 @@ test.describe('gone meanwhile', () => {
   test('a lost answer (500) to a check-in or cancel that went through is reported as done', async ({ page }) => {
     const s = state({ cmisLostAnswers: { checkIn: 500, cancelCheckOut: 500 } });
     await login(page, s, '/browse/lib?sel=report');
-    await panelActions(page).filter({ hasText: 'Check out' }).click();
+    await panelAction(page, 'Check out');
     await dialog(page).getByRole('button', { name: 'Check out' }).click();
     let copy = copyOf(s, 'report')!;
     await page.goto(`/browse/lib?sel=${copy.id}`);
-    await panelActions(page).filter({ hasText: 'Check in' }).click();
+    await panelAction(page, 'Check in');
     await dialog(page).getByRole('button', { name: 'Check in' }).click();
     await expect(notices(page).getByRole('status').locator('.notice').last()).toHaveText('Version 1.3 of “report.pdf” was checked in.');
     await expect(notices(page).getByRole('alert')).toHaveCount(0);
@@ -519,11 +528,11 @@ test.describe('gone meanwhile', () => {
     await expect(details(page).locator('.lock-badge')).toHaveCount(0);
 
     // Keep it checked out: the second check-out follows.
-    await panelActions(page).filter({ hasText: 'Check out' }).click();
+    await panelAction(page, 'Check out');
     await dialog(page).getByRole('button', { name: 'Check out' }).click();
     copy = copyOf(s, 'report')!;
     await page.goto(`/document/${copy.id}`);
-    await details(page).getByRole('button', { name: 'Check in' }).click();
+    await panelAction(page, 'Check in');
     await choose(page, 'Keep it checked out');
     await dialog(page).getByRole('button', { name: 'Check in' }).click();
     await expect(notices(page).getByRole('status').locator('.notice').last()).toHaveText('Version 1.4 of “report.pdf” was checked in. It is still checked out to you.');
@@ -532,7 +541,7 @@ test.describe('gone meanwhile', () => {
     await expect(page).toHaveURL(new RegExp(`/document/${again.id}$`));
 
     // Cancel, from the working copy.
-    await details(page).getByRole('button', { name: 'Cancel check-out' }).click();
+    await panelAction(page, 'Cancel check-out');
     await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel check-out' }).click();
     await expect(notices(page).getByRole('status').locator('.notice').last()).toHaveText('The check-out of “report.pdf” was cancelled.');
     await expect(page).toHaveURL(/\/document\/report$/);
@@ -542,11 +551,11 @@ test.describe('gone meanwhile', () => {
     // A 500 where nothing happened: the working copy is still there, but it may still be checked in: unknown.
     s.cmisLostAnswers = {};
     s.cmisFailures = { checkIn: 500 };
-    await details(page).getByRole('button', { name: 'Check out' }).click();
+    await panelAction(page, 'Check out');
     await dialog(page).getByRole('button', { name: 'Check out' }).click();
     copy = copyOf(s, 'report')!;
     await page.goto(`/browse/lib?sel=${copy.id}`);
-    await panelActions(page).filter({ hasText: 'Check in' }).click();
+    await panelAction(page, 'Check in');
     await dialog(page).getByRole('button', { name: 'Check in' }).click();
     await expect(unknownNotice(page)).toHaveText(UNKNOWN);
     await expect(details(page).locator('.working-copy-badge')).toHaveText('Working copy');
@@ -555,7 +564,7 @@ test.describe('gone meanwhile', () => {
   test("check out answered with the original's properties: the working copy is looked up", async ({ page }) => {
     const s = state({ checkOutAnswer: 'original' });
     await login(page, s, '/browse/lib?sel=report');
-    await panelActions(page).filter({ hasText: 'Check out' }).click();
+    await panelAction(page, 'Check out');
     await dialog(page).getByRole('button', { name: 'Check out' }).click();
     const copy = copyOf(s, 'report')!;
     await expect(notices(page).getByRole('status')).toContainText('“report.pdf” is checked out. Edit the working copy “report (Working Copy).pdf” and check it in.');
@@ -565,7 +574,7 @@ test.describe('gone meanwhile', () => {
     const t = state({ checkOutAnswer: 'originalNoCopy' });
     await mockBackend(page, t);
     await page.goto('/browse/lib?sel=report');
-    await panelActions(page).filter({ hasText: 'Check out' }).click();
+    await panelAction(page, 'Check out');
     await dialog(page).getByRole('button', { name: 'Check out' }).click();
     await expect(notices(page).getByRole('status').locator('.notice').last()).toHaveText('“report.pdf” is checked out. Its working copy could not be found yet; the view has been updated.');
     await expect(notices(page).getByRole('button', { name: 'Open working copy' })).toHaveCount(0);
@@ -577,7 +586,7 @@ test.describe('gone meanwhile', () => {
       extraNodes: [dir('proj', 'Project', 'lib'), ...CHECKED_OUT.map((n) => ({ ...n, parentId: 'proj' }))],
     });
     await login(page, s, '/browse/lib?sel=proj');
-    await details(page).getByRole('list', { name: 'Folder actions' }).getByRole('button', { name: 'Delete' }).click();
+    await panelAction(page, 'Delete');
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
     await expect(notices(page).getByRole('status').locator('.notice').last()).toContainText('“Project” was moved to the trashcan.');
     expect(s.nodes!.some((n) => n.id === 'plan' || n.id === 'plan-wc')).toBe(false);
@@ -587,7 +596,7 @@ test.describe('gone meanwhile', () => {
     expect(node(s, 'plan-wc')).toMatchObject({ workingCopyOf: 'plan' });
     // Delete stays hidden on the checked-out original itself.
     await page.goto('/browse/proj?sel=plan');
-    await expect(panelActions(page)).toHaveText(['Cancel check-out', 'Copy to…']);
+    await expect.poll(() => panelMenuItems(page)).toEqual(['Cancel check-out', 'Copy to…']);
   });
 
   test("comments on a locked document: only the holder of a write lock may add them", async ({ page }) => {
@@ -599,7 +608,7 @@ test.describe('gone meanwhile', () => {
     await expect(details(page).getByRole('tabpanel').getByRole('textbox')).toHaveCount(0);
     // Under the own write lock the box is there, and the comment is saved.
     await page.goto('/browse/lib?sel=report');
-    await panelActions(page).filter({ hasText: 'Check out' }).click();
+    await panelAction(page, 'Check out');
     await choose(page, /^Lock only/);
     await dialog(page).getByRole('button', { name: 'Check out' }).click();
     await expect(details(page).locator('.lock-badge')).toHaveText('Locked by you');
@@ -621,7 +630,7 @@ test.describe('lost answers', () => {
   /** The same, signed in already. */
   async function checkOutAgain(page: Page, s: MockState) {
     await page.goto('/browse/lib?sel=report');
-    await panelActions(page).filter({ hasText: 'Check out' }).click();
+    await panelAction(page, 'Check out');
     await dialog(page).getByRole('button', { name: 'Check out' }).click();
     await expect(details(page).locator('.lock-badge')).toHaveText('Checked out by you');
     const copy = copyOf(s, 'report')!;
@@ -641,7 +650,7 @@ test.describe('lost answers', () => {
   test('check in: busy until the outcome is known, one request and one notice', async ({ page }) => {
     const s = state({ cmisLostAnswers: { checkIn: 500 } });
     await checkOutReport(page, s);
-    await panelActions(page).filter({ hasText: 'Check in' }).click();
+    await panelAction(page, 'Check in');
     const { held, release } = hold();
     await onGet(page, copyOf(s, 'report')!.id, async (route) => {
       await held;
@@ -667,7 +676,7 @@ test.describe('lost answers', () => {
     // The original is never known: its lookup does not answer.
     await page.route((url) => url.pathname.endsWith(`/nodes/${copy.id}/targets`), () => {});
     await page.goto(`/document/${copy.id}`);
-    await details(page).getByRole('button', { name: 'Check in' }).click();
+    await panelAction(page, 'Check in');
     await dialog(page).getByRole('button', { name: 'Check in' }).click();
     await expect(lastStatus(page)).toHaveText('“report (Working Copy).pdf” was checked in.');
     await expect(page).toHaveURL(/\/browse\/lib$/);
@@ -681,7 +690,7 @@ test.describe('lost answers', () => {
     const copy = await checkOutReport(page, s);
     await page.route((url) => url.pathname.endsWith(`/nodes/${copy.id}/targets`), (route) => route.fulfill(answer(500)));
     await page.goto(`/document/${copy.id}`);
-    await details(page).getByRole('button', { name: 'Cancel check-out' }).click();
+    await panelAction(page, 'Cancel check-out');
     await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel check-out' }).click();
     await expect(lastStatus(page)).toHaveText('The check-out of “report (Working Copy).pdf” was cancelled.');
     await expect(page).toHaveURL(/\/browse\/lib$/);
@@ -692,7 +701,7 @@ test.describe('lost answers', () => {
   test('check in: the re-read of the working copy does not answer either: the result is unknown', async ({ page }) => {
     const s = state({ cmisLostAnswers: { checkIn: 500 } });
     const copy = await checkOutReport(page, s);
-    await panelActions(page).filter({ hasText: 'Check in' }).click();
+    await panelAction(page, 'Check in');
     await onGet(page, copy.id, (route) => route.fulfill(answer(503)));
     await dialog(page).getByRole('button', { name: 'Check in' }).click();
     await expect(unknownNotice(page)).toHaveText(UNKNOWN);
@@ -703,7 +712,7 @@ test.describe('lost answers', () => {
   test('cancel: busy until the outcome is known; the re-read does not answer: the result is unknown', async ({ page }) => {
     const s = state({ cmisLostAnswers: { cancelCheckOut: 500 } });
     const copy = await checkOutReport(page, s);
-    await panelActions(page).filter({ hasText: 'Cancel check-out' }).click();
+    await panelAction(page, 'Cancel check-out');
     const alert = page.getByRole('alertdialog');
     const { held, release } = hold();
     await onGet(page, copy.id, async (route) => {
@@ -726,7 +735,7 @@ test.describe('lost answers', () => {
   test('cancel: a 500 where nothing happened (the working copy is still there) is unknown, never a failure', async ({ page }) => {
     const s = state({ cmisFailures: { cancelCheckOut: 500 } });
     await checkOutReport(page, s);
-    await panelActions(page).filter({ hasText: 'Cancel check-out' }).click();
+    await panelAction(page, 'Cancel check-out');
     await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel check-out' }).click();
     await expect(unknownNotice(page)).toHaveText(UNKNOWN);
     await expect(notices(page).getByRole('button', { name: 'Delete working copy' })).toHaveCount(0);
@@ -744,7 +753,7 @@ test.describe('lost answers', () => {
     await mockBackend(page, s);
     await page.goto('/browse/lib?sel=plan-wc');
     await signIn(page, 'cora');
-    await panelActions(page).filter({ hasText: 'Check in' }).click();
+    await panelAction(page, 'Check in');
     await dialog(page).getByRole('button', { name: 'Check in' }).click();
     const notice = notices(page).getByRole('alert');
     await expect(notice.locator('p')).toHaveText(`${UNKNOWN} If the original of “plan (Working Copy).docx” has been deleted, you can delete this working copy.`);
@@ -758,7 +767,7 @@ test.describe('lost answers', () => {
   test('keep it checked out: the second check-out went through but its answer was lost', async ({ page }) => {
     const s = state();
     const copy = await checkOutReport(page, s);
-    await panelActions(page).filter({ hasText: 'Check in' }).click();
+    await panelAction(page, 'Check in');
     await choose(page, 'Keep it checked out');
     s.cmisLostAnswers = { checkOut: 500 };
     await dialog(page).getByRole('button', { name: 'Check in' }).click();
@@ -770,7 +779,7 @@ test.describe('lost answers', () => {
     await expect(page).toHaveURL(new RegExp(`sel=${again.id}$`));
 
     // The original cannot be read afterwards either: the check-in is done, whether it is checked out again is unknown.
-    await panelActions(page).filter({ hasText: 'Check in' }).click();
+    await panelAction(page, 'Check in');
     await choose(page, 'Keep it checked out');
     await onGet(page, 'report', (route) => route.fulfill(answer(503)));
     await dialog(page).getByRole('button', { name: 'Check in' }).click();
@@ -782,7 +791,7 @@ test.describe('lost answers', () => {
   test('the repository finishes after the re-read: unknown, never "could not be saved", and it does complete', async ({ page }) => {
     const s = state();
     let copy = await checkOutReport(page, s);
-    await panelActions(page).filter({ hasText: 'Check in' }).click();
+    await panelAction(page, 'Check in');
     s.cmisLateAnswers = { checkIn: 504 };
     await dialog(page).getByRole('button', { name: 'Check in' }).click();
     await expect(unknownNotice(page)).toHaveText(UNKNOWN);
@@ -794,7 +803,7 @@ test.describe('lost answers', () => {
     // Cancel, the same.
     s.cmisLateAnswers = {};
     copy = await checkOutAgain(page, s);
-    await panelActions(page).filter({ hasText: 'Cancel check-out' }).click();
+    await panelAction(page, 'Cancel check-out');
     s.cmisLateAnswers = { cancelCheckOut: 504 };
     await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel check-out' }).click();
     await expect(unknownNotice(page)).toHaveText(UNKNOWN);
@@ -810,7 +819,7 @@ test.describe('lost answers', () => {
     await expect(main(page).locator('.checkout-link')).toHaveText('Original: report.pdf');
     let first = true;
     await onGet(page, copy.id, (route) => (first ? ((first = false), route.fulfill(answer(503))) : route.fallback()));
-    await details(page).getByRole('button', { name: 'Check in' }).click();
+    await panelAction(page, 'Check in');
     await dialog(page).getByRole('button', { name: 'Check in' }).click();
     await expect(unknownNotice(page)).toHaveText(UNKNOWN);
     await notices(page).getByRole('button', { name: 'Open the original' }).click();
@@ -819,7 +828,7 @@ test.describe('lost answers', () => {
 
     // In the list with the working copy selected: the selection moves to the original.
     copy = await checkOutAgain(page, s);
-    await panelActions(page).filter({ hasText: 'Check in' }).click();
+    await panelAction(page, 'Check in');
     first = true;
     await onGet(page, copy.id, (route) => (first ? ((first = false), route.fulfill(answer(503))) : route.fallback()));
     await dialog(page).getByRole('button', { name: 'Check in' }).click();
@@ -831,7 +840,7 @@ test.describe('lost answers', () => {
   test('keep it checked out: the second step lost, and the document is now checked out by someone else: unknown', async ({ page }) => {
     const s = state();
     await checkOutReport(page, s);
-    await panelActions(page).filter({ hasText: 'Check in' }).click();
+    await panelAction(page, 'Check in');
     await choose(page, 'Keep it checked out');
     // The check-out answers 500; meanwhile carl checked the document out.
     await page.route((url) => url.pathname.endsWith('/cmis/versions/1.1/browser/root'), (route) => {
@@ -851,7 +860,7 @@ test.describe('lost answers', () => {
     const s = state({ extraNodes: CHECKED_OUT.filter((n) => n.id !== 'plan') });
     await login(page, s, '/browse/lib?sel=plan-wc');
     const deleteFromNotice = async (done: boolean) => {
-      await panelActions(page).filter({ hasText: 'Check in' }).click();
+      await panelAction(page, 'Check in');
       await dialog(page).getByRole('button', { name: 'Check in' }).click();
       await notices(page).getByRole('alert').getByRole('button', { name: 'Delete working copy' }).click();
       await page.route((url) => url.pathname.endsWith('/nodes/plan-wc'), (route) => {
@@ -897,7 +906,7 @@ test.describe('focus once the view has settled', () => {
   }
   async function workingCopySelected(page: Page, s: MockState) {
     await login(page, s, '/browse/lib?sel=report');
-    await panelActions(page).filter({ hasText: 'Check out' }).click();
+    await panelAction(page, 'Check out');
     await dialog(page).getByRole('button', { name: 'Check out' }).click();
     await expect(details(page).locator('.lock-badge')).toHaveText('Checked out by you');
     const copy = copyOf(s, 'report')!;
@@ -911,7 +920,7 @@ test.describe('focus once the view has settled', () => {
       const s = state();
       await workingCopySelected(page, s);
       await slowCpu(page);
-      await press(page, panelActions(page).filter({ hasText: 'Cancel check-out' }), how);
+      await chooseInPanel(page, 'Cancel check-out', how);
       await press(page, page.getByRole('alertdialog').getByRole('button', { name: 'Cancel check-out' }), how);
       await expect(notices(page).getByRole('status')).toHaveText('The check-out of “report.pdf” was cancelled.');
       await expect(page).toHaveURL(/sel=report$/);
@@ -926,7 +935,7 @@ test.describe('focus once the view has settled', () => {
         await expect(details(page).locator('.checkout-link')).toHaveText('Original: plan.docx');
         releasedElsewhere(s, 'plan-wc');
         await slowCpu(page);
-        await press(page, panelActions(page).filter({ hasText: action }), how);
+        await chooseInPanel(page, action, how);
         await press(page, dialog(page).getByRole('button', { name: action }), how);
         await expect(notices(page).getByRole('alert')).toContainText('“plan.docx” is no longer checked out');
         await expect(page).toHaveURL(/sel=plan$/);
@@ -938,7 +947,7 @@ test.describe('focus once the view has settled', () => {
     test(`${how}: delete working copy answered 500, not done, ends on its row, still selected`, async ({ page }) => {
       const s = state({ extraNodes: CHECKED_OUT.filter((n) => n.id !== 'plan') });
       await login(page, s, '/browse/lib?sel=plan-wc');
-      await panelActions(page).filter({ hasText: 'Check in' }).click();
+      await panelAction(page, 'Check in');
       await dialog(page).getByRole('button', { name: 'Check in' }).click();
       await page.route((url) => url.pathname.endsWith('/nodes/plan-wc'), (route) =>
         route.request().method() === 'DELETE' ? route.fulfill(answer500) : route.fallback());
@@ -969,7 +978,7 @@ test.describe('focus once the view has settled', () => {
       return () => (release(), page.unroute(lists, handler));
     };
     let release = await holdLists();
-    await panelActions(page).filter({ hasText: 'Cancel check-out' }).click();
+    await panelAction(page, 'Cancel check-out');
     await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel check-out' }).click();
     await expect(notices(page).getByRole('status')).toHaveText('The check-out of “report.pdf” was cancelled.');
     await expect(row(page, 'report.pdf')).toBeFocused();
@@ -983,13 +992,13 @@ test.describe('focus once the view has settled', () => {
 
     // Another dialog opened meanwhile keeps focus in it.
     await page.goto('/browse/lib?sel=report');
-    await panelActions(page).filter({ hasText: 'Check out' }).click();
+    await panelAction(page, 'Check out');
     await dialog(page).getByRole('button', { name: 'Check out' }).click();
     await expect(details(page).locator('.lock-badge')).toHaveText('Checked out by you');
     await page.goto(`/browse/lib?sel=${copyOf(s, 'report')!.id}`);
     await expect(details(page).locator('.checkout-link')).toHaveText('Original: report.pdf');
     release = await holdLists();
-    await panelActions(page).filter({ hasText: 'Cancel check-out' }).click();
+    await panelAction(page, 'Cancel check-out');
     await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel check-out' }).click();
     await expect(notices(page).getByRole('status').locator('.notice').last()).toHaveText('The check-out of “report.pdf” was cancelled.');
     await main(page).getByRole('button', { name: 'Create' }).click();
@@ -1040,8 +1049,7 @@ test('search: badges on the hits, the link in the details', async ({ page }) => 
 test('keyboard only: check out with a working copy, open it, check it in', async ({ page }) => {
   const s = state();
   await login(page, s, '/browse/lib?sel=report');
-  await tabTo(page, panelActions(page).filter({ hasText: 'Check out' }));
-  await page.keyboard.press('Enter');
+  await chooseInPanel(page, 'Check out', 'keyboard');
   // The preselected choice has focus; the arrow keys change it, Tab goes on to the buttons.
   await expect(dialog(page).getByRole('radio', { name: /Lock and create a working copy/ })).toBeFocused();
   await page.keyboard.press('ArrowUp');
@@ -1054,9 +1062,8 @@ test('keyboard only: check out with a working copy, open it, check it in', async
   const link = details(page).getByRole('link', { name: 'report (Working Copy).pdf' });
   await tabTo(page, link);
   await page.keyboard.press('Enter');
-  const checkIn = panelActions(page).filter({ hasText: 'Check in' });
-  await tabTo(page, checkIn);
-  await page.keyboard.press('Enter');
+  await expect(details(page).locator('.working-copy-badge')).toHaveText('Working copy');
+  await chooseInPanel(page, 'Check in', 'keyboard');
   await expect(dialog(page).getByLabel('File')).toBeFocused();
   await tabTo(page, dialog(page).getByRole('textbox', { name: 'Comment' }));
   await page.keyboard.type('By keyboard');
@@ -1074,7 +1081,7 @@ test('Swedish: dialog, working copy named in Swedish, badges and links', async (
   const s = state();
   await login(page, s, '/browse/lib?sel=report');
   await page.getByRole('radio', { name: 'Svenska' }).click();
-  await svActions(page).filter({ hasText: 'Checka ut' }).click();
+  await panelAction(page, 'Checka ut');
   await expect(dialog(page).getByRole('heading')).toHaveText('Checka ut ”report.pdf”');
   await expect(dialog(page).getByRole('radiogroup', { name: 'Hur dokumentet checkas ut' }).getByRole('radio')).toHaveCount(2);
   await expect(dialog(page).getByRole('radio', { name: /Lås och skapa en arbetskopia/ })).toBeChecked();
@@ -1085,22 +1092,22 @@ test('Swedish: dialog, working copy named in Swedish, badges and links', async (
   await expect(details(page).locator('.lock-badge')).toHaveText('Utcheckad av dig');
   await expect(details(page).locator('.checkout-link')).toHaveText('Arbetskopia: report (Arbetskopia).pdf');
   await expect(row(page, 'report (Arbetskopia).pdf').locator('.working-copy-badge')).toHaveText('Arbetskopia');
-  await expect(svActions(page)).toHaveText(['Avbryt utcheckning', 'Kopiera till…']);
+  await expect.poll(() => panelMenuItems(page)).toEqual(['Avbryt utcheckning', 'Kopiera till…']);
   await details(page).getByRole('link', { name: 'report (Arbetskopia).pdf' }).click();
   await expect(details(page).locator('.checkout-link')).toHaveText('Original: report.pdf');
-  await expect(svActions(page)).toHaveText(['Checka in', 'Avbryt utcheckning']);
-  await svActions(page).filter({ hasText: 'Checka in' }).click();
+  await expect.poll(() => panelMenuItems(page)).toEqual(['Checka in', 'Avbryt utcheckning']);
+  await panelAction(page, 'Checka in');
   await expect(dialog(page).getByRole('heading')).toHaveText('Checka in ”report.pdf”');
   await expect(dialog(page).getByRole('radiogroup', { name: 'Efter incheckningen' }).locator('.radio')).toHaveText(['Släpp dokumentet', 'Behåll det utcheckat']);
   await dialog(page).getByRole('button', { name: 'Avbryt' }).click();
-  await svActions(page).filter({ hasText: 'Avbryt utcheckning' }).click();
+  await panelAction(page, 'Avbryt utcheckning');
   await expect(page.getByRole('alertdialog')).toContainText('Arbetskopian tas bort och alla ändringar som gjorts i den går förlorade.');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Avbryt utcheckning' }).click();
   await expect(svNotices(page).getByRole('status').locator('.notice').last()).toHaveText('Utcheckningen av ”report.pdf” har avbrutits.');
-  await svActions(page).filter({ hasText: 'Checka ut' }).click();
+  await panelAction(page, 'Checka ut');
   await choose(page, /Lås bara/);
   await dialog(page).getByRole('button', { name: 'Checka ut' }).click();
   await expect(details(page).locator('.lock-badge')).toHaveText('Låst av dig');
-  await svActions(page).filter({ hasText: 'Lås upp' }).click();
+  await panelAction(page, 'Lås upp');
   await expect(svNotices(page).getByRole('status').locator('.notice').last()).toHaveText('”report.pdf” är upplåst.');
 });

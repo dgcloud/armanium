@@ -36,27 +36,27 @@ async function openMenu(page: Page) {
 }
 
 test.describe('the Create menu', () => {
-  test('on: the four documents, before New folder, no product name; each opens a new tab', async ({ page }) => {
+  test('on: New folder first, then the four documents, no product name; each opens a new tab', async ({ page }) => {
     await open(page, { expired: false, onlyOffice: { pdf: true } }, '/browse/lib');
     await openMenu(page);
     await expect(menuItems(page)).toHaveText([
-      'Document (opens in a new tab)', 'Spreadsheet (opens in a new tab)', 'Presentation (opens in a new tab)', 'PDF form (opens in a new tab)', 'New folder',
+      'New folder', 'Document (opens in a new tab)', 'Spreadsheet (opens in a new tab)', 'Presentation (opens in a new tab)', 'PDF form (opens in a new tab)',
     ]);
     const types = ['docx', 'xlsx', 'pptx', 'pdf'];
     for (const [i, type] of types.entries()) {
-      const item = menuItems(page).nth(i);
+      const item = menuItems(page).nth(i + 1);
       await expect(item).toHaveAttribute('href', `/edit/new?parent=lib&type=${type}`);
       await expect(item).toHaveAttribute('target', '_blank');
       await expect(item).toHaveAttribute('rel', /noopener/);
     }
-    await expect(menuItems(page).nth(4)).not.toHaveAttribute('href', /.*/);
+    await expect(menuItems(page).first()).not.toHaveAttribute('href', /.*/);
     await check(page);
   });
 
   test('only the formats the plugin edits (no pdf in the plugin\'s list: no PDF form)', async ({ page }) => {
     await open(page, { expired: false, onlyOffice: {} }, '/browse/lib');
     await openMenu(page);
-    await expect(menuItems(page)).toHaveText(['Document (opens in a new tab)', 'Spreadsheet (opens in a new tab)', 'Presentation (opens in a new tab)', 'New folder']);
+    await expect(menuItems(page)).toHaveText(['New folder', 'Document (opens in a new tab)', 'Spreadsheet (opens in a new tab)', 'Presentation (opens in a new tab)']);
   });
 
   test('off (as shipped), or the plugin not installed: just New folder, and no request when off', async ({ page }) => {
@@ -85,7 +85,7 @@ test.describe('the Create menu', () => {
     await page.getByRole('radio', { name: 'Svenska' }).click();
     await openMenu(page);
     await expect(menuItems(page)).toHaveText([
-      'Dokument (öppnas i ny flik)', 'Kalkylark (öppnas i ny flik)', 'Presentation (öppnas i ny flik)', 'PDF-formulär (öppnas i ny flik)', 'Ny mapp',
+      'Ny mapp', 'Dokument (öppnas i ny flik)', 'Kalkylark (öppnas i ny flik)', 'Presentation (öppnas i ny flik)', 'PDF-formulär (öppnas i ny flik)',
     ]);
   });
 
@@ -94,7 +94,7 @@ test.describe('the Create menu', () => {
     await open(page, s, '/browse/lib');
     await create(page).focus();
     await page.keyboard.press('Enter');
-    await menuItems(page).nth(1).focus();
+    await menuItems(page).nth(2).focus();
     const opened = page.context().waitForEvent('page');
     await page.keyboard.press('Enter');
     const tab = await opened;
@@ -111,7 +111,7 @@ test.describe('the new tab', () => {
     await expect(table.getByRole('row', { name: /report\.pdf/ })).toBeVisible();
     await openMenu(page);
     const opened = page.context().waitForEvent('page');
-    await menuItems(page).first().click();
+    await menuItems(page).nth(1).click();
     const tab = await opened;
     await expect(stubEditor(tab)).toHaveAttribute('title', 'Stub editor: Document.docx');
     // The address is the document's now, not the page that creates.
@@ -134,7 +134,7 @@ test.describe('the new tab', () => {
     await open(page, s, '/browse/lib');
     await openMenu(page);
     const opened = page.context().waitForEvent('page');
-    await menuItems(page).first().click();
+    await menuItems(page).nth(1).click();
     const tab = await opened;
     await expect(stubEditor(tab)).toHaveCount(1);
     await tab.reload();

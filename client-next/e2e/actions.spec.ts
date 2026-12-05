@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { axe, login, mockBackend, signIn, type MockNode, type MockState } from './helpers';
+import { axe, login, mockBackend, panelAction, panelMenuItems, panelMore, signIn, type MockNode, type MockState } from './helpers';
 
 const main = (page: Page) => page.getByRole('main');
 const table = (page: Page) => page.locator('table.doc-table');
@@ -9,7 +9,7 @@ const folderCards = (page: Page) => main(page).getByRole('region', { name: /^Fol
 const details = (page: Page) => page.getByRole('complementary');
 const tree = (page: Page) => page.getByRole('tree', { name: 'Folders' });
 const notices = (page: Page) => page.getByRole('region', { name: 'Notifications' });
-const more = (page: Page, name: string) => page.getByRole('button', { name: `More actions for ${name}`, exact: true });
+const more = (page: Page, name: string) => main(page).getByRole('button', { name: `More actions for ${name}`, exact: true });
 const createButton = (page: Page) => main(page).getByRole('button', { name: 'Create' });
 const dialog = (page: Page) => page.getByRole('dialog').or(page.getByRole('alertdialog'));
 const menuItems = (page: Page) => page.getByRole('menu').getByRole('menuitem');
@@ -82,12 +82,12 @@ test.describe('what a user may do decides what is offered', () => {
     };
     // Copy needs nothing on the item itself (only a folder to add to); move needs delete.
     // Check out: any unlocked document the user may change; Unlock: a site manager on another user's lock (M3b).
-    expect(await offered('report.pdf')).toEqual(['View', 'Download', 'Upload new version', 'Check out', 'Copy to…']);
+    expect(await offered('report.pdf')).toEqual(['View', 'Download', 'Check out', 'Upload new version', 'Copy to…']);
     expect(await offered('deck.pptx')).toEqual(['View', 'Download', 'Copy to…', 'Move to…', 'Delete']);
     expect(await offered('budget.xlsx')).toEqual(['View', 'Download', 'Copy to…']);
     // Locked by someone else: permission alone is not enough.
     expect(await offered('minutes.docx')).toEqual(['View', 'Download', 'Unlock', 'Copy to…']);
-    expect(await offered('photo.png')).toEqual(['View', 'Download', 'Upload new version', 'Check out', 'Copy to…', 'Move to…', 'Delete']);
+    expect(await offered('photo.png')).toEqual(['View', 'Download', 'Check out', 'Upload new version', 'Copy to…', 'Move to…', 'Delete']);
     expect(await offered('Alpha')).toEqual(['Download as zip', 'Copy to…']);
     expect(await offered('Big')).toEqual(['Download as zip', 'Copy to…', 'Move to…', 'Delete']);
     expect(await offered('Beta')).toEqual(['Download as zip', 'Copy to…']);
@@ -96,7 +96,8 @@ test.describe('what a user may do decides what is offered', () => {
     await expect(details(page).getByText('Locked')).toBeVisible();
     await expect(details(page).getByRole('button', { name: /Edit properties|Delete/ })).toHaveCount(0);
     await page.goto('/browse/lib?sel=report');
-    await expect(details(page).getByRole('list', { name: 'Document actions' }).getByRole('button')).toHaveText(['Upload new version', 'Check out', 'Copy to…']);
+    await expect(details(page).getByRole('list', { name: 'Document actions' }).getByRole('link')).toHaveText(['View', 'Download']);
+    expect(await panelMenuItems(page)).toEqual(['Check out', 'Upload new version', 'Copy to…']);
     // `update` without a lock: the name and properties can be changed in the Properties tab.
     await expect(editProperties(page)).toBeVisible();
     // The site's document library itself is never renamed or deleted, whatever the server allows.
@@ -115,7 +116,7 @@ test.describe('what a user may do decides what is offered', () => {
     await page.reload();
     await openMenu(page, 'minutes.docx');
     // The lock owner may always unlock (M3b).
-    await expect(menuItems(page)).toHaveText(['View', 'Download', 'Upload new version', 'Unlock', 'Copy to…', 'Move to…', 'Delete']);
+    await expect(menuItems(page)).toHaveText(['View', 'Download', 'Unlock', 'Upload new version', 'Copy to…', 'Move to…', 'Delete']);
     minutes.lockType = 'READ_ONLY_LOCK';
     await page.reload();
     await openMenu(page, 'minutes.docx');
@@ -349,7 +350,7 @@ test.describe('delete and undo', () => {
 
   test('deleting the open document, or the folder shown, returns to the folder it was in', async ({ page }) => {
     await login(page, state(), '/document/report');
-    await details(page).getByRole('button', { name: 'Delete' }).click();
+    await panelAction(page, 'Delete');
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
     await expect(page).toHaveURL(/\/browse\/lib$/);
     await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Demo Site');
@@ -359,7 +360,7 @@ test.describe('delete and undo', () => {
     await expect(row(page, 'report.pdf')).toBeVisible();
 
     await page.goto('/browse/beta');
-    await details(page).getByRole('list', { name: 'Folder actions' }).getByRole('button', { name: 'Delete' }).click();
+    await panelAction(page, 'Delete');
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
     await expect(page).toHaveURL(/\/browse\/lib$/);
     await expect(folderCards(page)).toHaveText(['Alpha', 'Big']);
@@ -475,7 +476,7 @@ test('Swedish: Skapa, Ny mapp, Ta bort, Ångra', async ({ page }) => {
   await dialog(page).getByRole('button', { name: 'Avbryt' }).click();
 
   await page.getByRole('button', { name: 'Fler åtgärder för deck.pptx' }).click();
-  await expect(menuItems(page)).toHaveText(['Visa', 'Ladda ner', 'Ladda upp ny version', 'Checka ut', 'Kopiera till…', 'Flytta till…', 'Ta bort']);
+  await expect(menuItems(page)).toHaveText(['Visa', 'Ladda ner', 'Checka ut', 'Ladda upp ny version', 'Kopiera till…', 'Flytta till…', 'Ta bort']);
   await page.getByRole('menuitem', { name: 'Ta bort' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('Dokumentet flyttas till papperskorgen');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Ta bort' }).click();
@@ -502,7 +503,7 @@ for (const language of ['en', 'sv'] as const) {
     await check();
     await page.keyboard.press('Escape');
 
-    await page.getByRole('button', { name: t('More actions for report.pdf', 'Fler åtgärder för report.pdf') }).click();
+    await main(page).getByRole('button', { name: t('More actions for report.pdf', 'Fler åtgärder för report.pdf') }).click();
     await expect(page.getByRole('menu')).toBeVisible();
     await check();
     await page.getByRole('menuitem', { name: t('Move to…', 'Flytta till…') }).click();
@@ -510,7 +511,10 @@ for (const language of ['en', 'sv'] as const) {
     await check();
     await page.keyboard.press('Escape');
 
-    await details(page).getByRole('button', { name: t('Delete', 'Ta bort') }).click();
+    await panelMore(page).click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await check();
+    await page.getByRole('menuitem', { name: t('Delete', 'Ta bort') }).click();
     await expect(page.getByRole('alertdialog')).toBeVisible();
     await check();
     await page.getByRole('alertdialog').getByRole('button', { name: t('Delete', 'Ta bort') }).click();

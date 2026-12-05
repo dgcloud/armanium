@@ -98,6 +98,25 @@ export function convertWays(
   return ways.version || ways.document ? ways : null;
 }
 
+/**
+ * Extension (lower case) -> the formats the plugin's Download as writes it to: the format's `convert` list as the plugin
+ * has it (its entries are not all formats of their own: pdfa, bmp, ...). A format with none is left out.
+ */
+export function downloadAsTargets(settings: OnlineEditSettings): ReadonlyMap<string, readonly string[]> {
+  const targets = new Map<string, readonly string[]>();
+  for (const f of settings.supportedFormats ?? []) if (f.convert?.length) targets.set(f.name.toLowerCase(), f.convert);
+  return targets;
+}
+
+/** The formats Download as offers for a file (it needs read access only and stores nothing), undefined for none. */
+export const downloadAsFormats = (node: Pick<AppNode, 'isFile' | 'name'>, targets: ReadonlyMap<string, readonly string[]> | null | undefined) =>
+  node.isFile ? targets?.get(extensionOf(node.name)) : undefined;
+
+/** The plugin hands an image format one image per page, as a zip file. */
+export const IMAGE_FORMATS: readonly string[] = ['bmp', 'gif', 'jpg', 'png'];
+
+export const downloadAsLabel = (format: string): string => (format === 'pdfa' ? 'PDF/A' : format.toUpperCase());
+
 /** What Create offers besides a folder: the type in the address, and the mimetype the plugin creates it from. */
 export const CREATE_MIME = {
   docx: CONVERT_MIME.docx,

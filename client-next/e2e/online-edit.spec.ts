@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { axe, file, mockBackend, mockDocumentServer, serveUnder, signIn, type MockState } from './helpers';
+import { axe, file, mockBackend, mockDocumentServer, panelHasItem, panelMenuItems, panelMore, serveUnder, signIn, type MockState } from './helpers';
 import { checkView } from './mobile-helpers';
 
 // Edit online with the OnlyOffice plugin: the switch, the action, the editor page in a new tab, the lock the
@@ -12,7 +12,18 @@ const details = (page: Page) => page.getByRole('complementary');
 const table = (page: Page) => page.locator('table.doc-table');
 const row = (page: Page, name: string) => table(page).getByRole('row', { name: new RegExp(name.replace(/[.()]/g, '\\$&')) });
 const menuItems = (page: Page) => page.getByRole('menu').getByRole('menuitem');
-const editLink = (page: Page) => details(page).getByRole('link', { name: /^(Edit online|Redigera online)/ });
+const EDIT = /^(Edit online|Redigera online)/;
+/** The panel's Edit online item: its More menu is opened (and left open). */
+async function editItem(page: Page) {
+  await panelMore(page).click();
+  return page.getByRole('menuitem', { name: EDIT });
+}
+/** Whether the panel offers Edit online, with its menu closed again. */
+async function hasEdit(page: Page) {
+  const has = await panelHasItem(page, EDIT);
+  if (has) await page.keyboard.press('Escape');
+  return has;
+}
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const settingsRequests = (s: MockState) => s.pluginRequests!.filter((r) => r.startsWith('onlyoffice-settings'));
 const check = async (page: Page) => expect((await axe(page)).violations).toEqual([]);
@@ -64,7 +75,7 @@ async function open(page: Page, s: MockState, path: string, { config, user = 'ad
 
 /** The names of a row menu's items, with the menu closed again. */
 async function menuOf(page: Page, name: string) {
-  await page.getByRole('button', { name: `More actions for ${name}`, exact: true }).click();
+  await page.getByRole('main').getByRole('button', { name: `More actions for ${name}`, exact: true }).click();
   const items = await menuItems(page).allTextContents();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
@@ -77,14 +88,14 @@ test.describe('the switch', () => {
     await open(page, s, '/browse/lib?sel=budget');
     await expect(details(page).getByRole('list', { name: 'Document actions' })).toBeVisible();
     expect(await menuOf(page, 'budget.xlsx')).not.toContain('Edit online (opens in a new tab)');
-    await expect(editLink(page)).toHaveCount(0);
+    expect(await hasEdit(page)).toBe(false);
     expect(s.pluginRequests).toEqual([]);
   });
 
   test('on: the settings are read once, and only the plugin\'s editable formats get the action', async ({ page }) => {
     const s = fixtures();
     await open(page, s, '/browse/lib?sel=budget', { config: ON });
-    await expect(editLink(page)).toBeVisible();
+    await expect.poll(() => hasEdit(page)).toBe(true);
     // Edit: xlsx, pptx. Not: pdf (not in the plugin's list), png, a document with a plain lock.
     expect(await menuOf(page, 'budget.xlsx')).toContain('Edit online (opens in a new tab)');
     expect(await menuOf(page, 'deck.pptx')).toContain('Edit online (opens in a new tab)');
@@ -92,7 +103,7 @@ test.describe('the switch', () => {
     expect(settingsRequests(s)).toHaveLength(1);
     // A lossy format the plugin's settings switch on (txt in the mock).
     await page.goto('/browse/alpha?sel=notes');
-    await expect(editLink(page)).toBeVisible();
+    await expect.poll(() => hasEdit(page)).toBe(true);
   });
 
   test('on, but the plugin is not installed: no action, no error shown', async ({ page }) => {
@@ -100,8 +111,8 @@ test.describe('the switch', () => {
     delete s.onlyOffice;
     await open(page, s, '/browse/lib?sel=budget', { config: ON });
     await expect(details(page).getByRole('list', { name: 'Document actions' })).toBeVisible();
-    expect(await menuOf(page, 'budget.xlsx')).toEqual(['View', 'Download', 'Upload new version', 'Check out', 'Copy to…', 'Move to…', 'Delete']);
-    await expect(editLink(page)).toHaveCount(0);
+    expect(await menuOf(page, 'budget.xlsx')).toEqual(['View', 'Download', 'Check out', 'Upload new version', 'Copy to…', 'Move to…', 'Delete']);
+    expect(await hasEdit(page)).toBe(false);
     await expect(page.getByRole('alert')).toHaveCount(0);
     expect(settingsRequests(s)).toHaveLength(1);
   });
@@ -110,8 +121,8 @@ test.describe('the switch', () => {
     await open(page, fixtures(), '/browse/lib?sel=budget', { config: ON, user: 'rita' });
     // The panel's actions have rendered (the reader's Download) before the absence of Edit online means anything.
     await expect(details(page).getByRole('list', { name: 'Document actions' }).getByRole('link', { name: 'Download' })).toBeVisible();
-    await expect(editLink(page)).toHaveCount(0);
-    expect(await menuOf(page, 'budget.xlsx')).toEqual(['View', 'Download']);
+    expect(await hasEdit(page)).toBe(false);
+    expect(await menuOf(page, 'budget.xlsx')).toEqual(['View', 'Download', 'Download as…']);
   });
 });
 
@@ -131,12 +142,12 @@ test.describe('locks', () => {
     await expect(row(page, 'draft.docx').locator('.lock-badge')).toHaveText('Being edited onlineBeing edited online by Carl Creator');
     await expect(row(page, 'mine.docx').locator('.lock-badge')).toHaveText('Being edited onlineBeing edited online by you');
     // The editor's lock is a lock like any other for everything but Edit online: nothing that changes the document.
-    expect(await menuOf(page, 'draft.docx')).toEqual(['View', 'Edit online (opens in a new tab)', 'Download', 'Copy to…']);
-    expect(await menuOf(page, 'mine.docx')).toEqual(['View', 'Edit online (opens in a new tab)', 'Download', 'Copy to…']);
+    expect(await menuOf(page, 'draft.docx')).toEqual(['View', 'Download', 'Download as…', 'Edit online (opens in a new tab)', 'Copy to…']);
+    expect(await menuOf(page, 'mine.docx')).toEqual(['View', 'Download', 'Download as…', 'Edit online (opens in a new tab)', 'Copy to…']);
     await row(page, 'mine.docx').click();
     await expect(details(page).locator('.lock-badge')).toHaveText('Being edited online by you');
-    await expect(details(page).getByRole('list', { name: 'Document actions' }).getByRole('button')).toHaveText(['Copy to…']);
-    await expect(editLink(page)).toBeVisible();
+    expect(await panelMenuItems(page)).toEqual(['Download as…', 'Edit online (opens in a new tab)', 'Copy to…']);
+    await expect.poll(() => hasEdit(page)).toBe(true);
     // Even the administrator gets no Unlock: the plugin releases the lock.
     await check(page);
   });
@@ -144,7 +155,7 @@ test.describe('locks', () => {
   test('the document page and a search hit say it too', async ({ page }) => {
     await open(page, fixtures(), '/document/draft', { config: ON });
     await expect(page.getByRole('main').locator('.lock-badge')).toHaveText('Being edited online by Carl Creator');
-    await expect(editLink(page)).toBeVisible();
+    await expect.poll(() => hasEdit(page)).toBe(true);
     await page.goto('/search?q=draft');
     await expect(page.locator('.hit').filter({ hasText: 'draft.docx' }).locator('.lock-badge')).toHaveText('Being edited onlineBeing edited online by Carl Creator');
   });
@@ -154,9 +165,10 @@ test.describe('locks', () => {
     await page.getByRole('radio', { name: 'Svenska' }).click();
     await expect(details(page).locator('.lock-badge')).toHaveText('Redigeras online av Carl Creator');
     await expect(row(page, 'draft.docx').locator('.lock-badge')).toHaveText('Redigeras onlineRedigeras online av Carl Creator');
-    await expect(editLink(page)).toHaveText('Redigera online (öppnas i ny flik)');
-    await page.getByRole('button', { name: 'Fler åtgärder för draft.docx', exact: true }).click();
-    await expect(menuItems(page)).toHaveText(['Visa', 'Redigera online (öppnas i ny flik)', 'Ladda ner', 'Kopiera till…']);
+    await expect(await editItem(page)).toHaveText('Redigera online (öppnas i ny flik)');
+    await page.keyboard.press('Escape');
+    await page.getByRole('main').getByRole('button', { name: 'Fler åtgärder för draft.docx', exact: true }).click();
+    await expect(menuItems(page)).toHaveText(['Visa', 'Ladda ner', 'Ladda ner som…', 'Redigera online (öppnas i ny flik)', 'Kopiera till…']);
   });
 });
 
@@ -164,7 +176,7 @@ test.describe('opening the editor', () => {
   test('the panel link opens /edit/<id> in a new tab, signed in, with the editor given the config', async ({ page }) => {
     const s = fixtures();
     await open(page, s, '/browse/lib?sel=budget', { config: ON });
-    const link = editLink(page);
+    const link = await editItem(page);
     await expect(link).toHaveAttribute('href', '/edit/budget');
     await expect(link).toHaveAttribute('target', '_blank');
     await expect(link).toHaveAttribute('rel', /noopener/);
@@ -193,7 +205,7 @@ test.describe('opening the editor', () => {
 
   test('the row menu item and the keyboard open it too', async ({ page }) => {
     await open(page, fixtures(), '/browse/lib?sel=report', { config: ON });
-    await page.getByRole('button', { name: 'More actions for deck.pptx', exact: true }).click();
+    await page.getByRole('main').getByRole('button', { name: 'More actions for deck.pptx', exact: true }).click();
     const item = page.getByRole('menuitem', { name: 'Edit online (opens in a new tab)' });
     await expect(item).toHaveAttribute('href', '/edit/deck');
     await expect(item).toHaveAttribute('target', '_blank');
@@ -202,7 +214,10 @@ test.describe('opening the editor', () => {
     await expect(stubEditor(await opened)).toHaveAttribute('title', 'Stub editor: deck.pptx');
     // By keyboard: focus the panel link, press Enter.
     await row(page, 'budget.xlsx').click();
-    await editLink(page).focus();
+    await expect(details(page).getByRole('heading', { name: 'budget.xlsx' })).toBeVisible();
+    await panelMore(page).focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('menuitem', { name: EDIT }).focus();
     const viaKey = page.context().waitForEvent('page');
     await page.keyboard.press('Enter');
     await expect(stubEditor(await viaKey)).toHaveAttribute('title', 'Stub editor: budget.xlsx');
@@ -212,9 +227,9 @@ test.describe('opening the editor', () => {
     const context = page.context();
     await serveUnder(context, '/client/');
     await open(page, fixtures(), '/client/browse/lib?sel=budget', { config: ON });
-    await expect(editLink(page)).toHaveAttribute('href', '/client/edit/budget');
+    await expect(await editItem(page)).toHaveAttribute('href', '/client/edit/budget');
     const opened = context.waitForEvent('page');
-    await editLink(page).click();
+    await page.getByRole('menuitem', { name: EDIT }).click();
     const tab = await opened;
     await expect(tab).toHaveURL(/\/client\/edit\/budget$/);
     await expect(stubEditor(tab)).toHaveAttribute('title', 'Stub editor: budget.xlsx');
@@ -225,7 +240,7 @@ test.describe('opening the editor', () => {
     const s = fixtures();
     await open(page, s, '/browse/lib?sel=draft', { config: ON });
     const opened = page.context().waitForEvent('page');
-    await editLink(page).click();
+    await (await editItem(page)).click();
     const tab = await opened;
     await expect(stubEditor(tab)).toHaveAttribute('title', 'Stub editor: draft.docx');
     expect((await editorConfig(tab)).editorConfig.mode).toBe('edit');
@@ -239,7 +254,7 @@ test.describe('opening the editor', () => {
     await expect(row(page, 'budget.xlsx')).toBeVisible();
     await expect(row(page, 'budget.xlsx').locator('.lock-badge')).toHaveCount(0);
     const opened = page.context().waitForEvent('page');
-    await editLink(page).click();
+    await (await editItem(page)).click();
     const tab = await opened;
     await expect(stubEditor(tab)).toHaveAttribute('title', 'Stub editor: budget.xlsx');
     expect(s.nodes!.find((n) => n.id === 'budget')).toMatchObject({ locked: true, lockOwner: 'admin' });
@@ -248,7 +263,7 @@ test.describe('opening the editor', () => {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect(row(page, 'budget.xlsx').locator('.lock-badge')).toHaveText('Being edited onlineBeing edited online by you');
     await expect(details(page).locator('.lock-badge')).toHaveText('Being edited online by you');
-    await expect(editLink(page)).toBeVisible();
+    await expect.poll(() => hasEdit(page)).toBe(true);
     // The editor is closed and the plugin releases its lock: the next focus shows the document free.
     Object.assign(s.nodes!.find((n) => n.id === 'budget')!, { locked: false, lockOwner: undefined, lockType: undefined });
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -259,9 +274,10 @@ test.describe('opening the editor', () => {
   test('Swedish: the label, the new tab\'s language and Close button', async ({ page }) => {
     await open(page, fixtures(), '/browse/lib?sel=budget', { config: ON });
     await page.getByRole('radio', { name: 'Svenska' }).click();
-    await expect(editLink(page)).toHaveText('Redigera online (öppnas i ny flik)');
+    const edit = await editItem(page);
+    await expect(edit).toHaveText('Redigera online (öppnas i ny flik)');
     const opened = page.context().waitForEvent('page');
-    await editLink(page).click();
+    await edit.click();
     const tab = await opened;
     await expect(stubEditor(tab)).toHaveAttribute('title', 'Stub editor: budget.xlsx');
     const config = await editorConfig(tab);
@@ -276,7 +292,7 @@ test.describe('opening the editor', () => {
     test('the More menu of the document bar has it, and the editor is the mobile one', async ({ page }) => {
       await open(page, fixtures(), '/document/budget', { config: ON });
       await expect(heading(page)).toHaveText('budget.xlsx');
-      await page.getByRole('group', { name: 'Document actions' }).getByRole('button', { name: 'More' }).click();
+      await page.getByRole('group', { name: 'Document actions' }).getByRole('button', { name: 'More…' }).click();
       await checkView(page);
       const item = page.getByRole('menuitem', { name: 'Edit online (opens in a new tab)' });
       await expect(item).toHaveAttribute('href', '/edit/budget');
