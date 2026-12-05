@@ -147,7 +147,7 @@ test('each failure says why; a failed upload can be retried', async ({ page }) =
   await expect(uploads(page).getByRole('status')).toHaveText('“full.txt” was uploaded to “Alpha”.');
   await expect(rowNames(page)).toHaveText(['full.txt', 'notes.txt']);
   // A finished item can be removed on its own; focus moves to the next row's button.
-  await item(page, 'full.txt').getByRole('button', { name: 'Remove full.txt from the list' }).click();
+  await item(page, 'full.txt').getByRole('button', { name: 'Clear full.txt from the list' }).click();
   await expect(item(page, 'full.txt')).toHaveCount(0);
   await expect(item(page, 'lost.txt').getByRole('button', { name: 'Retry upload of lost.txt' })).toBeFocused();
 });
@@ -306,8 +306,8 @@ test.describe('name conflicts: asked once per batch', () => {
     await expect(uploads(page).getByRole('button', { name: 'Choose what to do' })).toBeVisible();
     // No bulk control besides Close: a failed row leaves only by Retry or with the whole popup.
     const names = await uploads(page).getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label') ?? b.textContent));
-    expect(names).toEqual(['Upload list', 'Close uploads', 'Cancel upload of report.pdf', 'Retry upload of bad.txt', 'Remove ok.txt from the list', 'Choose what to do']);
-    await item(page, 'ok.txt').getByRole('button', { name: 'Remove ok.txt from the list' }).click();
+    expect(names).toEqual(['Upload list', 'Close uploads', 'Cancel upload of report.pdf', 'Retry upload of bad.txt', 'Clear ok.txt from the list', 'Choose what to do']);
+    await item(page, 'ok.txt').getByRole('button', { name: 'Clear ok.txt from the list' }).click();
     await uploads(page).getByRole('button', { name: 'Choose what to do' }).click();
     await dialog(page).getByRole('button', { name: 'Skip' }).click();
     await expect(uploads(page).getByRole('alert')).toHaveText('Upload to “Demo Site”: 1 of 3 uploaded, 1 failed, 1 skipped.');

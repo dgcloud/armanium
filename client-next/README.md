@@ -568,7 +568,7 @@ the bottom of the upload popup, in the notice style; so is a batch's name confli
 button. Uploads never add separate notices. **Close** (the popup's ×, "Close uploads") dismisses all of it, keeping
 nothing in the message centre; it is not offered while a file uploads or waits, and a file waiting for a conflict
 choice is given up (as its Cancel would). There is no other bulk dismissal: an uploaded or skipped file can be
-removed from the list on its own (Remove), a failed or cancelled one only retried or closed with the whole popup.
+removed from the list on its own (Clear), a failed or cancelled one only retried or closed with the whole popup.
 A removed file still counts in its batch: the result says what the whole batch did,
 and its folder is refreshed when it uploaded anything, also when the popup was closed before the batch ended.
 Only uploaded files count as uploaded: the summary and the results name the rest ("1 uploaded, 1 failed, 1 skipped";

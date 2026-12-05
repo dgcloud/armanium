@@ -32,7 +32,7 @@ export interface UploadItem<F extends FileLike = File> {
   existing?: AppNode | null;
   /** The document as stored (a new name after auto-rename, the version label). */
   result?: AppNode;
-  /** Removed from the list by the user (Remove); still counted in its batch's result until the whole batch has left the list. */
+  /** Removed from the list by the user (Clear); still counted in its batch's result until the whole batch has left the list. */
   cleared?: true;
 }
 
