@@ -9,8 +9,9 @@ FROM nginx:stable-alpine
 
 # Upstream Alfresco repository; override per deployment (compose/env).
 ENV ALFRESCO_UPSTREAM=alfresco:8080
-# Path the app is served under, with leading and trailing slash (e.g. /client/).
+# Path the app is served under (e.g. /client/); base-path.envsh adds a missing leading or trailing slash.
 ENV BASE_PATH=/
+COPY --chmod=755 base-path.envsh /docker-entrypoint.d/15-base-path.envsh
 
 # The nginx image runs envsubst on /etc/nginx/templates at startup.
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
