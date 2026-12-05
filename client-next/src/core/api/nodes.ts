@@ -95,7 +95,7 @@ export interface ListChildrenOptions {
 }
 
 const text = (v: unknown): string => (v == null ? '' : Array.isArray(v) ? v.join(', ') : String(v));
-const iso = (d: unknown): string | null => (d ? (d instanceof Date ? d.toISOString() : String(d)) : null);
+export const iso = (d: unknown): string | null => (d ? (d instanceof Date ? d.toISOString() : String(d)) : null);
 
 export function mapNode(node: Node): AppNode {
   const props = (node.properties ?? {}) as Record<string, unknown>;
@@ -227,9 +227,16 @@ export async function deleteNode(nodeId: string): Promise<void> {
   await apis.nodes.deleteNode(nodeId);
 }
 
-/** Back to where it was deleted from. Sent without a body: the server answers `{}` with 400. */
-export async function restoreNode(nodeId: string): Promise<void> {
-  await apis.trashcan.restoreDeletedNode(nodeId);
+/**
+ * Back to where it was deleted from (no body: the server answers `{}` with 400), or into `targetParentId`
+ * (which needs `assocType`, else 400). The answer is the restored node, with its `parentId`.
+ */
+export async function restoreNode(nodeId: string, targetParentId?: string): Promise<AppNode> {
+  const res = await apis.trashcan.restoreDeletedNode(
+    nodeId,
+    targetParentId ? { deletedNodeBodyRestore: { targetParentId, assocType: 'cm:contains' } } : undefined,
+  );
+  return mapNode(res.entry);
 }
 
 /**

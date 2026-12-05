@@ -93,6 +93,55 @@ function FolderPicker({ site, pick }: { site: AppSite; pick: FolderPick }) {
   );
 }
 
+export interface DestinationTarget {
+  node: AppNode;
+  /** The library itself is named after its site. */
+  name: string;
+}
+
+/**
+ * The two columns of a destination dialog (a site, then a folder in it) and the line saying what is chosen.
+ * It starts in the site `node` is in, when the user may add items there. `problem` says why a folder cannot be
+ * chosen (shown with it), or null.
+ */
+export function DestinationPicker({ node, problem, target, onTarget }: {
+  node: AppNode;
+  problem: FolderPick['problem'];
+  target: DestinationTarget | null;
+  onTarget: (target: DestinationTarget | null) => void;
+}) {
+  const t = useT();
+  const [site, setSite] = useState<AppSite | null>(null);
+  // Start in the site the items are in, when the user may add items there. List rows carry no
+  // path: then the parent (usually the folder on screen, so cached) tells where they are.
+  const parent = useNode(node.pathElements.length ? undefined : (node.parentId ?? undefined)).data;
+  const startSite = locateNode(parent ?? node).siteId;
+  const mine = useMySites().data?.pages.flatMap((p) => p.items) ?? [];
+  const shownSite = site ?? mine.find((s) => s.id === startSite && WRITER_ROLES.includes(s.role ?? '')) ?? null;
+
+  const pick: FolderPick = {
+    selectedId: target?.node.id ?? null,
+    onSelect: (folder) => onTarget({ node: folder, name: isSiteLibrary(folder) && shownSite ? shownSite.title : folder.name }),
+    problem,
+  };
+
+  return (
+    <>
+      <div className="picker">
+        <section className="picker-col" aria-labelledby="picker-sites-heading">
+          <h3 id="picker-sites-heading" className="picker-heading">{t('pickerSites')}</h3>
+          <SitePicker siteId={shownSite?.id ?? null} onChange={(s) => (setSite(s), onTarget(null))} />
+        </section>
+        <section className="picker-col" aria-labelledby="picker-folders-heading">
+          <h3 id="picker-folders-heading" className="picker-heading">{t('pickerFolder')}</h3>
+          {shownSite ? <FolderPicker site={shownSite} pick={pick} /> : <p className="muted">{t('pickerChooseSite')}</p>}
+        </section>
+      </div>
+      <p className="picker-chosen" role="status">{target ? t('destinationChosen', { folder: target.name }) : t('destinationNone')}</p>
+    </>
+  );
+}
+
 /**
  * Copy to… / Move to…: choose a site, then a folder in it; folders the items cannot go to are shown
  * but not selectable, with the reason. Runs over all items (at most three requests at once), reports
@@ -104,25 +153,11 @@ function FilingDialog({ mode, node, nodes, onClose, onDone }: ActionDialogProps 
   const qc = useQueryClient();
   const userId = useAuth().user?.id ?? null;
   const change = useChangeSearch();
-  const [site, setSite] = useState<AppSite | null>(null);
-  const [target, setTarget] = useState<{ node: AppNode; name: string } | null>(null);
+  const [target, setTarget] = useState<DestinationTarget | null>(null);
   const [busy, setBusy] = useState(false);
-
-  // Start in the site the items are in, when the user may add items there. List rows carry no
-  // path: then the parent (usually the folder on screen, so cached) tells where they are.
-  const parent = useNode(node.pathElements.length ? undefined : (node.parentId ?? undefined)).data;
-  const startSite = locateNode(parent ?? node).siteId;
-  const mine = useMySites().data?.pages.flatMap((p) => p.items) ?? [];
-  const shownSite = site ?? mine.find((s) => s.id === startSite && WRITER_ROLES.includes(s.role ?? '')) ?? null;
-
-  const pick: FolderPick = {
-    selectedId: target?.node.id ?? null,
-    // The library itself is named after its site.
-    onSelect: (folder) => setTarget({ node: folder, name: isSiteLibrary(folder) && shownSite ? shownSite.title : folder.name }),
-    problem: (folder, ancestorIds) => {
-      const problem = destinationProblem(folder, nodes, mode, userId, ancestorIds);
-      return problem && t(PROBLEM_TEXT[problem]);
-    },
+  const problem = (folder: AppNode, ancestorIds: string[]) => {
+    const found = destinationProblem(folder, nodes, mode, userId, ancestorIds);
+    return found && t(PROBLEM_TEXT[found]);
   };
 
   const submit = async () => {
@@ -168,17 +203,7 @@ function FilingDialog({ mode, node, nodes, onClose, onDone }: ActionDialogProps 
 
   return (
     <ActionDialog title={title} busy={busy} onClose={onClose} wide>
-      <div className="picker">
-        <section className="picker-col" aria-labelledby="picker-sites-heading">
-          <h3 id="picker-sites-heading" className="picker-heading">{t('pickerSites')}</h3>
-          <SitePicker siteId={shownSite?.id ?? null} onChange={(s) => (setSite(s), setTarget(null))} />
-        </section>
-        <section className="picker-col" aria-labelledby="picker-folders-heading">
-          <h3 id="picker-folders-heading" className="picker-heading">{t('pickerFolder')}</h3>
-          {shownSite ? <FolderPicker site={shownSite} pick={pick} /> : <p className="muted">{t('pickerChooseSite')}</p>}
-        </section>
-      </div>
-      <p className="picker-chosen" role="status">{target ? t('destinationChosen', { folder: target.name }) : t('destinationNone')}</p>
+      <DestinationPicker node={node} problem={problem} target={target} onTarget={setTarget} />
       <div className="dialog-buttons">
         {/* While the requests run, neither Cancel nor Escape closes it (ActionDialog's busy). */}
         <Button className="btn" onPress={() => onClose()} isDisabled={busy}>{t('cancel')}</Button>

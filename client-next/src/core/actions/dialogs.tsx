@@ -22,6 +22,7 @@ import type { Messages } from '../i18n/en';
 import { useNotify } from '../notifications';
 import { batchText, runBatch, summarise } from './batch';
 import { writeError, type WriteError } from './errors';
+import { isRestoring, restoreSession } from './restoring';
 import { refreshNode, restoreAndRefresh, useCreateFolder, useDeleteNode } from './mutations';
 import { nameProblem, type NameProblem } from './names';
 import { latestSearchParams, useChangeSearch } from '../routerLocation';
@@ -231,15 +232,19 @@ export function DeleteDialog({ node, nodes, onClose, onDone }: ActionDialogProps
     let noticeId = 0;
     let undone = false;
     const undo = async () => {
-      if (undone) return;
+      // Something being restored already (the trashcan page, a second Undo): that request is the only one, and says how it went.
+      if (undone || done.some((n) => isRestoring(n.id))) return;
       undone = true;
+      const session = restoreSession();
       if (done.length === 1) {
         const [one] = done;
         noticeId = notify({ kind: 'success', text: t('restoring', { name: one.name }) }, noticeId);
         try {
           await restoreAndRefresh(qc, one);
+          if (session !== restoreSession()) return;
           notify({ kind: 'success', text: t('restored', { name: one.name }) }, noticeId);
         } catch (error) {
+          if (session !== restoreSession()) return;
           const kind = writeError(error);
           const text = kind === 'duplicate' ? 'restoreConflict' : kind === 'notFound' ? 'restoreGone' : 'errorFailed';
           notify({ kind: 'error', text: t(text, { name: one.name }) }, noticeId);
@@ -248,6 +253,7 @@ export function DeleteDialog({ node, nodes, onClose, onDone }: ActionDialogProps
       }
       noticeId = notify({ kind: 'success', text: t('restoringMany', { count: String(done.length) }) }, noticeId);
       const restored = summarise(await runBatch(done, (n) => restoreAndRefresh(qc, n)));
+      if (session !== restoreSession()) return;
       notify({ kind: restored.failed.length ? 'error' : 'success', text: batchText(t, restored, ['restored', 'restoredMany']) }, noticeId);
     };
     const text = batchText(t, summary, ['deleted', 'deletedMany']);

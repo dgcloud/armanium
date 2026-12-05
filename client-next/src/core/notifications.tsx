@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Button, Dialog, DialogTrigger, Heading, Popover } from 'react-aria-components';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useLanguage, useT } from './i18n';
 import { keepMessages } from './messages';
 
@@ -8,8 +8,8 @@ export interface Notice {
   /** `success` is announced politely (role="status"), `error` at once (role="alert"). */
   kind: 'success' | 'error';
   text: string;
-  /** One button beside the text, e.g. Undo. */
-  action?: { label: string; onAction: () => void };
+  /** One button beside the text, e.g. Undo; with `to`, a link to an app route (e.g. the folder something was restored to). */
+  action?: { label: string } & ({ onAction: () => void } | { to: string });
 }
 
 interface Shown extends Notice {
@@ -218,11 +218,13 @@ function NoticeItem({ notice, focus }: { notice: Shown; focus: boolean }) {
   return (
     <div ref={item} className={`notice notice-${notice.kind}`} data-notice={notice.id} role={notice.kind === 'error' ? 'alert' : undefined}>
       <p>{notice.text}</p>
-      {notice.action && (
+      {notice.action && ('to' in notice.action ? (
+        <Link className="btn notice-action" to={notice.action.to}>{notice.action.label}</Link>
+      ) : (
         <button type="button" className="btn notice-action" onClick={notice.action.onAction}>
           {notice.action.label}
         </button>
-      )}
+      ))}
       <button
         ref={close}
         type="button"
@@ -308,21 +310,30 @@ export function MessageCentre() {
                   <p id={`message-${m.id}`} className="message-text">{m.text}</p>
                   <time className="message-time" dateTime={new Date(m.at).toISOString()}>{time.format(m.at)}</time>
                   <div className="message-buttons">
-                    {m.action && (
+                    {m.action && ('to' in m.action ? (
+                      <Link
+                        className="btn"
+                        to={m.action.to}
+                        aria-describedby={`message-${m.id}`}
+                        onClick={() => (setOpen(false), removeMessage(m.id))}
+                      >
+                        {m.action.label}
+                      </Link>
+                    ) : (
                       <Button
                         className="btn"
                         aria-describedby={`message-${m.id}`}
                         onPress={() => {
                           // Done once: the action's own notice (e.g. "Restoring…") reports what follows.
-                          const action = m.action!;
+                          const { onAction } = m.action as { onAction: () => void };
                           setOpen(false);
                           removeMessage(m.id);
-                          action.onAction();
+                          onAction();
                         }}
                       >
                         {m.action.label}
                       </Button>
-                    )}
+                    ))}
                     <Button
                       className="icon-btn message-remove"
                       aria-label={t('messageRemove')}

@@ -117,7 +117,21 @@ function FilterSection({ siteId }: { siteId: string }) {
   );
 }
 
-/** Left panel on the browse and search routes: sites, folder tree, favourites. */
+/** What the trashcan is for, and the way to it; nothing is requested, so the section has no count. */
+function TrashcanSection() {
+  const t = useT();
+  const current = useMatch('/trashcan') !== null;
+  return (
+    <NavSection id="trashcan" title={t('navTrashcan')}>
+      <p className="muted nav-status">{t('navTrashcanText')}</p>
+      <Link to="/trashcan" className="nav-site" aria-current={current ? 'page' : undefined}>
+        <span className="nav-site-title">{t('trashShow')}</span>
+      </Link>
+    </NavSection>
+  );
+}
+
+/** Left panel on the browse and search routes: sites, folder tree, favourites, the trashcan. */
 export function NavPanel() {
   const folderId = useMatch('/browse/:folderId')?.params.folderId;
   const sitePageId = useMatch('/site/:siteId')?.params.siteId;
@@ -139,6 +153,7 @@ export function NavPanel() {
       <FavouritesSection />
       {/* Only inside a site: on a site's page, or in a folder that belongs to one. */}
       {filterSite.current && <FilterSection key={filterSite.current} siteId={filterSite.current} />}
+      <TrashcanSection />
     </>
   );
 }

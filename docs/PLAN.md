@@ -72,8 +72,10 @@ Hardening is better done once these are in, so they come before M7.
 1. ~~**Online editing (OnlyOffice/Euroffice).**~~ Done: the repository's OnlyOffice plugin, switched by `onlineEdit.enabled` in
    `app.config.json` (off by default, on in the local stack); "Edit online" opens `/edit/<id>` in a new tab; a document
    open in the editor reads "Being edited online" with no Unlock (see `client-next/README.md`, Online editing). Also "Convert format" (new version or new document), "Download as" (any format the plugin writes to, saved on the user's machine) and Create > Document, Spreadsheet, Presentation, PDF form. The plugin itself is not shipped: installing it is part of the installation.
-2. **Trashcan.** Own section at the bottom of the left panel, with information on restoring. A filter or
-   button lists the deleted items, to restore or delete permanently; restore can take another location.
+2. ~~**Trashcan.**~~ Done: the last section of the left panel (and the mobile drawer) explains and links to `/trashcan`, which lists
+   the user's deleted items (newest first, paged, with a name filter over the loaded items) with Restore, Restore to… (the
+   Copy/Move destination picker) and Delete permanently (see `client-next/README.md`, Trashcan). Not included: emptying the
+   trashcan, restoring or deleting several items at once, previewing a deleted item.
 3. **Site administration.**
    - Create site: a small plus icon next to the sites heading, shown only to members of a configurable
      group (default `ALFRESCO_ADMINISTRATORS`), although the repository lets anyone create a site. The

@@ -16,6 +16,7 @@ import {
   restoreSession,
   type SessionUser,
 } from '../api/auth';
+import { endRestores } from '../actions/restoring';
 import { httpStatus, onUnauthorized } from '../api/client';
 import { dropDraft } from '../forms/draft';
 import { setLeaveGuard } from '../forms/leaveGuard';
@@ -82,7 +83,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // After logout or a 401 (the next login may be another user) nothing cached may survive.
   // Cleared once the app has left the shell, so no mounted query refetches with a dead ticket.
   useEffect(() => {
-    if (status === 'anonymous') queryClient.clear();
+    if (status === 'anonymous') {
+      queryClient.clear();
+      endRestores();
+    }
   }, [status, queryClient]);
 
   const login = useCallback(async (username: string, password: string) => {

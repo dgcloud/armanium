@@ -400,6 +400,23 @@ main, .panel-body { position: relative; }
 .doc-row[data-focus-visible] { outline: 2px solid var(--primary); outline-offset: -2px; }
 .doc-table th:focus-visible { outline-offset: -2px; }
 
+/* Trashcan page (src/core/trashcan) */
+.trash-intro { margin-bottom: 14px; max-width: 80ch; }
+.trash-filter { max-width: 320px; margin-bottom: 12px; }
+.trash-line { display: block; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.trash-table th:first-child, .trash-table td:first-child { width: 64px; }
+/* A row whose Restore is running. */
+.row-actions[aria-busy='true'] { opacity: 0.5; cursor: progress; }
+/* A positioned wrap holds the visually hidden header text; against main it would widen main's scroll area. */
+.trash-page .table-wrap { position: relative; }
+/* Below 640px of room (a phone, or a narrow column between side panels): the details go under the name. */
+.doc-table.trash-table { min-width: 0; }
+.doc-table.trash-compact { table-layout: fixed; }
+.doc-table.trash-compact th:first-child { width: 54px; }
+.doc-table.trash-compact .actions-col { width: 52px; }
+.doc-table.trash-compact th { padding: 6px 4px; }
+.doc-table.trash-compact td { padding: 6px 4px; max-width: none; }
+
 /* Cards (grid view) */
 .doc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
 .doc-card {
@@ -988,6 +1005,8 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
   .doc-table-compact th { padding: 6px 4px; }
   .doc-table-compact td { height: 60px; padding: 6px 4px; max-width: none; }
   .doc-table-compact td:first-child, .doc-table-compact td:last-child { padding: 0 4px; }
+
+  .trash-filter { max-width: none; }
 
   .doc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .doc-card .card-check { top: 2px; left: 2px; }

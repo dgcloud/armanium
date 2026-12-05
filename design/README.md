@@ -19,6 +19,7 @@ invented sample data.
 | Egenskaper      | Properties        | node properties / aspects        |
 | Versioner       | Versions          | `VersionsApi`                    |
 | Kommentarer     | Comments          | `CommentsApi`                    |
+| Papperskorg     | Trashcan          | deleted nodes (`TrashcanApi`)    |
 | Behörigheter    | Permissions       | node `permissions` (`locallySet`, `inherited`, `isInheritanceEnabled`) |
 | Satta på det här objektet / Ärvda | Set on this item / Inherited | `locallySet` / `inherited` |
 | Alla            | Everyone          | `GROUP_EVERYONE`                 |
@@ -43,7 +44,9 @@ invented sample data.
   (→ search results), language SV/EN, user, logout.
 - **Left panel** (nav + filter): sections Samarbetsytor, Mappar (tree), Favoriter
   (collapsible), Filter (free text, quick filters *Mina dokument / Ändrade senaste veckan /
-  Utcheckade*, modified range, file type, tags).
+  Utcheckade*, modified range, file type, tags), and last **Papperskorg** (Trashcan): one sentence
+  that deleted documents and folders are kept and can be restored, and the link *Visa papperskorgen*
+  to the trashcan page. Also in the mobile drawer. No count.
 - **Main**: breadcrumb, toolbar (*Skapa* menu, *Ladda upp*, sort, list/grid), folder cards,
   document table (checkbox, type chip, name + title, modified/by, version, size, ⋯), drop zone.
   When ≥1 row is checked the toolbar becomes a dark selection bar (download, copy, move, delete, clear).
@@ -58,6 +61,13 @@ invented sample data.
     (form, Spara/Avbryt).
   - Several checked: bulk panel (shared tag/status update, zip download, start workflow).
 - Not everything shown at once: extra metadata, version history and comments live in tabs.
+- **Trashcan page** (`/trashcan`, heading *Papperskorg*): the user's deleted items, newest first, 50 at a time
+  (*Visa fler*): type chip or folder icon, name, original location (path from the site's title; "Den ursprungliga
+  mappen finns inte längre" when its folder is gone), deleted date and by whom, size, and a ⋯ menu with
+  *Återställ* (not when the folder is gone), *Återställ till…* (the Copy/Move destination picker) and
+  *Ta bort permanent* (asks first; cannot be undone). A filter field above the list filters on the name
+  among the items loaded so far and says so while more are left. On a phone the rows are stacked: name,
+  location, "date · by · size", and the ⋯ menu; at least 44px targets. Not designed in the mockups.
 
 ### Resizable / hideable side panels
 
@@ -77,7 +87,7 @@ invented sample data.
 Focus on browsing and viewing; editing is secondary.
 
 - Bottom nav: Bläddra, Sök, Favoriter, Senaste.
-- Browse: hamburger → drawer (sites, folder tree, language, logout); quick-filter chips;
+- Browse: hamburger → drawer (sites, folder tree, favourites, trashcan, language, logout); quick-filter chips;
   list (≥60px rows) or grid with thumbnails; **Ladda upp** FAB → sheet (Ta foto, Bilder och
   videor, Välj fil, Ny mapp) showing the target folder; upload progress toast.
 - Document: dark full-screen preview, page pager, action bar (Ladda ner, Dela, Favorit, Info);

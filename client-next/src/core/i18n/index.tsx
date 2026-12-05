@@ -18,6 +18,14 @@ const dictionaries: Record<Language, Messages> = {
 
 export type Translate = (key: keyof Messages, vars?: Record<string, string>) => string;
 
+const fill = (text: string, vars?: Record<string, string>) => text.replace(/\{(\w+)\}/g, (match, name: string) => vars?.[name] ?? match);
+
+// The language in use, for `translateNow`.
+let current: Language | null = null;
+
+/** The translator of the language current now, for what ends after the component that started it has gone. */
+export const translateNow: Translate = (key, vars) => fill(dictionaries[current ?? initialLanguage()][key], vars);
+
 interface I18nState {
   language: Language;
   languages: Language[];
@@ -40,6 +48,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     // Must happen before any child effect issues an API call (child effects run before this
     // provider's own effects), so it cannot live in useEffect.
     setApiLanguage(initial);
+    current = initial;
     return initial;
   });
 
@@ -50,6 +59,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const setLanguage = useCallback((next: Language) => {
     writeStored('language', next);
     setApiLanguage(next);
+    current = next;
     // The server localises what it returns (titles, descriptions, search matching), so nothing
     // fetched in the other language may be shown: drop all data, refetch what is on screen.
     void queryClient.resetQueries();
@@ -62,8 +72,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       language,
       languages: getConfig().languages,
       setLanguage,
-      t: (key, vars) =>
-        messages[key].replace(/\{(\w+)\}/g, (match, name: string) => vars?.[name] ?? match),
+      t: (key, vars) => fill(messages[key], vars),
     };
   }, [language, setLanguage]);
 

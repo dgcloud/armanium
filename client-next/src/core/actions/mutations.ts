@@ -1,8 +1,10 @@
 import { useMutation, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query';
 import type { FavouriteItem } from '../api/favorites';
+import { deletePermanently } from '../api/trashcan';
 import { changeAspects, createFolder, deleteNode, restoreNode, updateProperties, type AppNode, type FolderFields, type Page } from '../api/nodes';
 import { changePermissions, type PermissionChange } from '../api/permissions';
 import { queryKeys } from '../hooks/queries';
+import { beginRestore, restoreSession } from './restoring';
 import { favouritesAfterDelete, isAtOrBelow, mapPages, pagesContain, removeFromPages, renamed } from './cache';
 
 // Caches are changed only after the repository said yes, so a refusal leaves nothing half-updated.
@@ -151,6 +153,7 @@ export function useDeleteNode() {
       const next = favourites && favouritesAfterDelete(favourites, node.id, node.isFavorite ?? qc.getQueryData<AppNode>(queryKeys.node(node.id))?.isFavorite);
       if (next === 'reload') void qc.invalidateQueries({ queryKey: queryKeys.favourites() });
       else if (next !== favourites) qc.setQueryData(queryKeys.favourites(), next);
+      void qc.invalidateQueries({ queryKey: queryKeys.trash() });
       // Totals and the paging offsets of the lists it was in.
       await Promise.all(lists.map(([queryKey]) => qc.invalidateQueries({ queryKey, exact: true })));
     },
@@ -158,15 +161,45 @@ export function useDeleteNode() {
 }
 
 /**
- * Restores a deleted node (Undo) and reloads where it shows. A plain function, not a hook: Undo
- * outlives the dialog that deleted the node.
+ * Restores a deleted node, to where it was or into `targetParentId`, and reloads where it shows (Undo and the
+ * trashcan page). A plain function, not a hook: Undo outlives the dialog that deleted the node. The item leaves the
+ * trashcan list at once; the list is then read again, as the offsets of its later pages moved.
  */
-export async function restoreAndRefresh(qc: QueryClient, node: AppNode): Promise<void> {
-  await restoreNode(node.id);
+export async function restoreAndRefresh(qc: QueryClient, node: AppNode, targetParentId?: string): Promise<AppNode> {
+  // Callers check `isRestoring` first and ignore a second attempt; the item is busy until everything below is done.
+  const end = beginRestore(node.id);
+  const session = restoreSession();
+  try {
+    return await restoreAndReload(qc, node, targetParentId, session);
+  } finally {
+    end();
+  }
+}
+
+async function restoreAndReload(qc: QueryClient, node: AppNode, targetParentId: string | undefined, session: number): Promise<AppNode> {
+  const restored = await restoreNode(node.id, targetParentId);
+  // The session ended meanwhile (the cache is another user's now): nothing to refresh.
+  if (session !== restoreSession()) return restored;
   void markSearchStale(qc);
   void qc.invalidateQueries({ queryKey: queryKeys.nodes(), predicate: (q) => !!q.state.data && isAtOrBelow(q.state.data as AppNode, node.id) });
   void qc.invalidateQueries({ queryKey: queryKeys.favourites() });
-  if (node.parentId) await qc.invalidateQueries({ queryKey: queryKeys.childLists(node.parentId, node.isFolder ? 'folders' : 'files') });
+  leaveTrash(qc, node.id);
+  // The trashcan list has no parent in its entries: the answer tells where the node went.
+  const parentId = restored.parentId ?? node.parentId;
+  if (parentId) await qc.invalidateQueries({ queryKey: queryKeys.childLists(parentId, node.isFolder ? 'folders' : 'files') });
+  return restored;
+}
+
+/** Deletes a node from the trashcan for good. */
+export async function deleteForever(qc: QueryClient, node: AppNode): Promise<void> {
+  await deletePermanently(node.id);
+  leaveTrash(qc, node.id);
+}
+
+/** The item is no longer in the trashcan: off the list now, and the list is read again. */
+function leaveTrash(qc: QueryClient, id: string) {
+  qc.setQueriesData<Pages>({ queryKey: queryKeys.trash() }, (old) => old && removeFromPages(old, id));
+  void qc.invalidateQueries({ queryKey: queryKeys.trash() });
 }
 
 /**

@@ -10,6 +10,7 @@ import { NewDocumentPage } from './pages/NewDocumentPage';
 import { FavouritesPage } from './pages/FavouritesPage';
 import { SearchPage } from './search/SearchPage';
 import { Shell } from './shell/Shell';
+import { TrashcanPage } from './trashcan/TrashcanPage';
 
 export default function App() {
   const t = useT();
@@ -41,6 +42,7 @@ export default function App() {
         <Route path="search" element={<SearchPage />} />
         <Route path="document/:id" element={<DocumentPage />} />
         <Route path="favourites" element={<FavouritesPage />} />
+        <Route path="trashcan" element={<TrashcanPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

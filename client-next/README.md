@@ -312,7 +312,7 @@ Checked on ACS 26.1:
 - Names: `" * \ < > ? / :` and `|`, or a dot or space at the end, are refused (422); duplicates in any
   letter case are refused (409). No length limit was found.
 - Delete goes to the trashcan; Undo is `POST /deleted-nodes/{id}/restore` without a body (409 when the
-  name is taken again, 404 when the node or its folder is gone).
+  name is taken again, 404 when the node or its folder is gone). See Trashcan below for the page that lists what was deleted.
 
 ### Selection
 
@@ -634,6 +634,67 @@ setting for it (and the browser must be able to reach that address).
   repository, comparing or mail merge, sharing and favourite from the editor, and a view-only mode for users who
   cannot edit (they have no action).
 
+## Trashcan
+
+The last section of the left panel (and of the mobile drawer) is **Trashcan**: one sentence saying that deleted
+documents and folders are kept and can be restored, and the link "Show trashcan" to `/trashcan` (current there,
+`aria-current="page"`). It makes no request, so it has no count. The page (`src/core/trashcan/`) lists the signed-in
+user's deleted items, newest first, a page of 50 at a time with Show more: a type chip or folder icon, name, original
+location (the path of the original folder, from the site's title inside a site; "The original folder no longer exists"
+when there is none), when and by whom it was deleted, and the size of a file. The rows are stacked (name, location,
+"date · by · size", three columns) on a phone and whenever the page itself is under 600px wide, for example between two open side
+panels at a 1024px window; the page never scrolls sideways (the table's wrap is positioned, so the visually hidden header text does
+not widen `#main`). The **filter field** (name contains, any letter case) works on the
+items loaded so far, because the repository has no filter for this list; while more are left, the line beside Show more says
+"50 of 120 loaded; the filter covers the loaded items". After a delete or an Undo the list is marked stale, so the page is
+current when opened (`useDeleteNode` and `restoreAndRefresh` invalidate `queryKeys.trash()`).
+
+Each row has a ⋯ menu ("More actions for <name>"), in the order **Restore**, **Restore to…**, **Delete permanently**:
+
+- **Restore** (not offered when the original folder is gone) restores at once, with no body. The item leaves the list, a
+  notice says "“x” was restored to <location>" with a link "Open folder" to `/browse/<parentId>` (the id comes from the answer;
+  the list entries have no `parentId`), and everything that shows the folder (its lists, the tree, favourites, search) is
+  reloaded as Undo does (`restoreAndRefresh`).
+- **Restore to…** is the destination picker of Copy to… / Move to… (`DestinationPicker`), folders the user may not add to
+  shown but not selectable; "Restore here" sends `{targetParentId, assocType: "cm:contains"}`. A name taken in the folder
+  or a chosen folder that is gone is said in the dialog, which stays open; any other failure closes it with an error notice.
+- **Delete permanently** asks first (naming the item, saying it cannot be undone, and for a folder that everything in it goes).
+
+Restore to… and Delete permanently are dialogs of the `ActionHost`, which holds one dialog at a time. Restore is not: it runs
+at once as its own request per row (`useRestoreNow`), so several rows can restore together and none is held up or closed by
+another; while a row's request runs its ⋯ button has `aria-disabled` and `aria-busy` and opens nothing. The items in flight are kept
+in one set next to the restore call (`actions/restoring.ts`, read with `useSyncExternalStore`). Everything that restores an item
+goes through `restoreAndRefresh`, so a restore from the row, Restore to… or Undo after a delete is the only one for that item:
+a second attempt is ignored (Undo does nothing, the row is busy), and the one request says how it went. A row stays busy when a
+filter hides it, the list is read again, the language is switched or the page is left and opened again. When the session ends
+(sign-out or a 401, in `AuthContext`) the set is cleared and a request that ends later changes and says nothing. The notice at
+the end uses the language current then (`translateNow` in `i18n`). After a failed restore nothing watches the focus.
+Focus
+goes, once the item has left, to the next row, else the previous, else the page heading, unless the user has moved on. The
+pages of the list are read by offset on a newest-first list, so an item deleted meanwhile shifts the next page by one: rows
+are shown once each (`uniqueById`, first occurrence kept); an item that left meanwhile can be missing until the next read.
+After any failure the list is read again so it shows what
+the trashcan holds. Messages never carry the repository's text, and a lost connection or a server error names the item ("“x” could not be restored/deleted"): 409 "an item named … already exists in …, use Restore to…" (in the Restore to… dialog: "choose another folder"),
+404 "Invalid parent" "the original folder no longer exists, use Restore to…", 404 not found "no longer in the trashcan", 403
+"not allowed", a lost connection, anything else "could not be updated" (`trashError` in `rules.ts`).
+
+Checked on ACS 26.1 (as a site manager and a site collaborator), `/alfresco/api/-default-/public/alfresco/versions/1`:
+
+- `GET /deleted-nodes?include=path&maxItems=&skipCount=`: a non-admin gets only what they deleted themselves (an
+  administrator is documented to get everything; not probed). Newest deletion first (`archivedAt` descending); `orderBy` is
+  accepted but changes nothing, and there is no filter (`where` is 400). A deleted folder is one entry, its content is
+  not listed and comes back with it. Entries have `id` (the same as before the deletion), `name`, `isFile`, `isFolder`,
+  `nodeType`, `archivedAt`, `archivedByUser`, `content` (files), no `parentId`. With `include=path`, `path` is the original
+  parent's path, and it is absent when that parent is itself deleted (in the trashcan or purged).
+- `POST /deleted-nodes/{id}/restore`: with no body to the original folder (200, the node with its `parentId`); a body of `{}`
+  is 400. `{targetParentId, assocType: "cm:contains"}` restores into another folder (also when the original folder is gone);
+  without `assocType` it is 400. A name taken in the target (original or other) is 409; the original folder gone is 404
+  "Invalid parent id null" (an unknown target the same, with its id); a target the user may not add to is 403; an item that is
+  not in the trashcan any more is 404 "The entity with id … was not found"; another user's item is 403.
+- `DELETE /deleted-nodes/{id}`: 204; again 404; another user's item 403.
+- **Not included:** emptying the trashcan, restoring or deleting several items at once, previewing a deleted item, a count
+  badge, and a retention period (the repository's).
+
 ## Notices and the message centre
 
 `src/core/notifications.tsx`: notices are announced as they appear (polite for success, `role="alert"` for errors),
@@ -642,7 +703,8 @@ at most three on screen, and never take focus. The polite region announces each 
 
 - A notice with nothing to decide (no action such as Undo, not an error) closes on the user's next click or
   keyboard activation (Enter, Space) outside the notices and the upload popup, on navigation, or after 30 s.
-- A notice with an action, or an error, stays through clicks and navigation and leaves after 30 s.
+- A notice with an action, or an error, stays through clicks and navigation and leaves after 30 s. The action is a button
+  (`onAction`, e.g. Undo) or a link to an app route (`to`, e.g. the trashcan's "Open folder"); the message centre lists either.
 - The 30 s are paused while the pointer is over the notice or focus is inside it. Focus inside a notice that
   closes goes to the main content, never to `<body>`.
 - What leaves the screen without an explicit Dismiss (time, a click elsewhere, navigation, pushed out by newer
@@ -741,7 +803,7 @@ changes. What moves where:
 - **Header**: a hamburger button (Menu), the current place as title (the site's title, else the app name) and the
   message centre. The search field, the language switch and Log out move into the drawer.
 - **Drawer** (hamburger): the search field, the navigation panel (sites with pin, filter and more; folder tree;
-  favourites; site filter), the language switch and Log out, in a modal from the left. It closes on Escape, the
+  favourites; site filter; the Trashcan section), the language switch and Log out, in a modal from the left. It closes on Escape, the
   close button, a tap on the scrim and any navigation.
 - **Bottom navigation**: Browse (back to the folder browsed last), Search (the search page) and Favourites (the
   `/favourites` page: the navigation panel's paged favourites list; it also works on a desktop, unlinked there).

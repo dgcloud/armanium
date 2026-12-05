@@ -18,6 +18,7 @@ import { getConfig } from '../config/config';
 import { getNode, listChildren, PAGE_SIZE, type AppNode, type ChildKind, type Page } from '../api/nodes';
 import { listVersions, VERSIONS_PAGE_SIZE } from '../api/versions';
 import { getLinkedNode } from '../api/checkout';
+import { listDeleted, type TrashItem } from '../api/trashcan';
 import { getOnlineEditSettings } from '../api/onlineEdit';
 import { convertTarget, convertTargets, downloadAsTargets, editableExtensions, type ConvertTarget, type OnlineEditSettings } from '../onlineEdit/rules';
 import { can } from '../actions/permissions';
@@ -47,6 +48,8 @@ export const queryKeys = {
   childLists: (folderId: string, kind?: ChildKind) => (kind ? ['children', folderId, kind] : ['children', folderId]) as readonly string[],
   children: (folderId: string, kind: ChildKind, orderBy?: string[]) => ['children', folderId, kind, orderBy ?? []] as const,
   favourites: () => ['favourites'] as const,
+  /** The user's deleted items. */
+  trash: () => ['trash'] as const,
   rendition: (nodeId: string, renditionId: string) => ['rendition', nodeId, renditionId] as const,
   versions: (nodeId: string) => ['versions', nodeId] as const,
   comments: (nodeId: string) => ['comments', nodeId] as const,
@@ -361,6 +364,16 @@ export function useFavourites() {
     queryFn: ({ pageParam }) => listFavourites(pageParam),
     initialPageParam: 0,
     getNextPageParam: (last: Page<FavouriteItem>) => (last.hasMoreItems ? last.skipCount + FAVOURITES_PAGE_SIZE : undefined),
+  });
+}
+
+/** The user's deleted items, newest first, a page at a time. */
+export function useTrashcan() {
+  return useInfiniteQuery({
+    queryKey: queryKeys.trash(),
+    queryFn: ({ pageParam }) => listDeleted(pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last: Page<TrashItem>) => (last.hasMoreItems ? last.skipCount + PAGE_SIZE : undefined),
   });
 }
 

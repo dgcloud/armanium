@@ -275,8 +275,13 @@ export interface MockState {
    * changed by create, rename, delete and restore). A test may change them, e.g. lock one.
    */
   nodes?: MockNode[];
-  /** Filled by the mock: deleted nodes (with everything below them) by id. */
-  trash?: Map<string, MockNode[]>;
+  /**
+   * Items in the trashcan from the start, with the user who deleted them (default admin) and when. An item whose
+   * `parentId` is no node of the repository is one whose original folder is gone (no `path`, no restore in place).
+   */
+  deleted?: { node: MockNode; by?: string; at: string }[];
+  /** Filled by the mock: the trashcan, by id of the deleted node (a folder is one entry; what was in it comes back with it). */
+  trash?: Map<string, MockTrashed>;
   /** Filled by the mock: the method, path and body of each write request (for an upload: its form fields as JSON, `filedata` the file name). */
   writes?: { method: string; path: string; body: string | null }[];
   /** Uploads are answered only after this promise resolves (to see them running, cancel them, check the limit). */
@@ -345,6 +350,15 @@ export interface MockState {
   pluginRequests?: string[];
   /** Filled by the mock: the outputType that each temporary converted file (by its name in the address) was made for. */
   pluginOutputs?: Record<string, string>;
+}
+
+export interface MockTrashed {
+  /** The deleted node first, then everything that was below it. */
+  nodes: MockNode[];
+  /** Username of whoever deleted it: the only user (besides administrators) who sees it. */
+  by: string;
+  /** ISO 8601. */
+  at: string;
 }
 
 export interface MockComment {
@@ -532,6 +546,7 @@ export async function mockBackend(page: Pick<Page, 'route'>, state: MockState = 
   // Copies too: a site update changes them.
   const repository = (state.sites = (state.sites ?? [SITE, OTHER_SITE]).map((x) => ({ ...x })));
   const trash = (state.trash = new Map());
+  for (const { node, by = 'admin', at } of state.deleted ?? []) trash.set(node.id, { nodes: [{ ...node }], by, at });
   const writes = (state.writes = []);
   state.pluginRequests = [];
   await page.route(
@@ -1292,8 +1307,9 @@ function writeResponse(
 ) {
   const request = route.request();
   const method = request.method();
-  if (method === 'GET') return null;
   const url = new URL(request.url());
+  const trashPath = url.pathname.match(/\/deleted-nodes(?:\/([^/]+)(\/restore)?)?$/);
+  if (method === 'GET' && !trashPath) return null;
   const nodes = state.nodes!;
   const find = (id: string) => nodes.find((n) => n.id === id);
   const below = (id: string): MockNode[] => nodes.filter((n) => n.parentId === id).flatMap((n) => [n, ...below(n.id)]);
@@ -1452,7 +1468,7 @@ function writeResponse(
     const held = gone.find((n) => lockedFor(n) && !n.checkedOut);
     if (held) return route.fulfill(locked(held));
     for (const n of gone) nodes.splice(nodes.indexOf(n), 1);
-    state.trash!.set(node.id, gone);
+    state.trash!.set(node.id, { nodes: gone, by: user, at: new Date().toISOString() });
     return route.fulfill({ status: 204 });
   }
   const revert = url.pathname.match(/\/nodes\/([^/]+)\/versions\/([^/]+)\/revert$/);
@@ -1525,19 +1541,58 @@ function writeResponse(
     return route.fulfill(entry(node));
   }
   if (url.pathname === CMIS_BROWSER && method === 'POST') return cmisResponse(route, state, user, opsOf, find, sibling);
-  const restore = url.pathname.match(/\/deleted-nodes\/([^/]+)\/restore$/);
-  if (restore && method === 'POST') {
+  if (trashPath) {
+    // As ACS 26.1 answers (see the trashcan facts in client-next/README.md): a user sees only what they deleted, an administrator everything.
+    const [, id, restore] = trashPath;
+    const mayAct = (e: MockTrashed) => e.by === user || !!USERS[user]?.isAdmin;
+    const apiDeleted = (e: MockTrashed) => {
+      const item = e.nodes[0];
+      const { id: nodeId, name, nodeType, isFolder, isFile, createdAt, createdByUser, modifiedAt, modifiedByUser, content, path } =
+        toApiNode(item, undefined, nodes, undefined, pathAsked, langOf(route));
+      return {
+        id: nodeId, name, nodeType, isFolder, isFile, createdAt, createdByUser, modifiedAt, modifiedByUser, ...(content && { content }),
+        archivedAt: e.at, archivedByUser: { id: e.by, displayName: PEOPLE()[e.by] ?? e.by },
+        // The path is the original parent's; gone with the parent.
+        ...(path && find(item.parentId!) && { path: { name: `/${path.elements.map((x) => x.name).join('/')}`, isComplete: true, elements: path.elements } }),
+      };
+    };
+    if (!id) {
+      if (url.searchParams.get('where')) return route.fulfill(apiError(400, 'An invalid WHERE query was received'));
+      // Newest first; what was deleted in the same instant keeps the order of deletion, last first.
+      const mine = [...state.trash!.values()].filter(mayAct).reverse().sort((a, b) => b.at.localeCompare(a.at));
+      const skip = Number(url.searchParams.get('skipCount') ?? 0);
+      const max = Number(url.searchParams.get('maxItems') ?? 100);
+      const page = mine.slice(skip, skip + max);
+      return route.fulfill(json({ list: {
+        pagination: { count: page.length, hasMoreItems: skip + page.length < mine.length, totalItems: mine.length, skipCount: skip, maxItems: max },
+        entries: page.map((e) => ({ entry: apiDeleted(e) })),
+      } }));
+    }
+    const found = state.trash!.get(id);
+    if (!found) return route.fulfill(notFound(id));
+    if (!mayAct(found)) return route.fulfill(forbidden());
+    if (method === 'GET') return route.fulfill(json({ entry: apiDeleted(found) }));
+    if (method === 'DELETE') {
+      log(url.pathname);
+      state.trash!.delete(id);
+      return route.fulfill({ status: 204 });
+    }
+    if (!restore || method !== 'POST') return null;
     log(url.pathname);
-    // The real API reads `{}` as a target without a node id.
-    if (request.postData()) return route.fulfill(apiError(400, 'Node id may not be null'));
-    const gone = state.trash!.get(restore[1]);
-    if (!gone) return route.fulfill(notFound(restore[1]));
-    const [node] = gone;
-    if (!find(node.parentId!)) return route.fulfill(apiError(404, '11020350 Invalid parent id null'));
-    if (sibling(node.parentId, node.name)) return route.fulfill(apiError(409, '11020349 Name already exists in target'));
-    nodes.push(...gone);
-    state.trash!.delete(restore[1]);
-    return route.fulfill(entry(node));
+    const item = found.nodes[0];
+    // No body: back where it was. `{}` is a target without a node id, a target needs its association type.
+    const body = request.postData() ? (request.postDataJSON() as { targetParentId?: string; assocType?: string }) : null;
+    if (body && Object.keys(body).some((k) => k !== 'targetParentId' && k !== 'assocType')) return route.fulfill(apiError(400, 'mock: unexpected restore field'));
+    if (body && !body.targetParentId) return route.fulfill(apiError(400, 'Node id may not be null'));
+    if (body && !body.assocType) return route.fulfill(apiError(400, 'Missing assocType'));
+    const target = find(body ? body.targetParentId! : item.parentId!);
+    if (!target) return route.fulfill(apiError(404, `11020350 Invalid parent id ${body ? `workspace://SpacesStore/${body.targetParentId}` : 'null'}`));
+    if (body && (!opsOf(target).includes('create') || state.unreadable?.includes(target.id))) return route.fulfill(forbidden());
+    if (sibling(target.id, item.name)) return route.fulfill(apiError(409, '11020349 Name already exists in target'));
+    item.parentId = target.id;
+    nodes.push(...found.nodes);
+    state.trash!.delete(id);
+    return route.fulfill(entry(item));
   }
   return null;
 }

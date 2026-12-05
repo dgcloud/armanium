@@ -23,7 +23,7 @@ details, document preview; M2 search — scope All sites/site, facets, browse Fi
 new folder, rename, copy/move/delete, selection bar, zip download, versions, comments, lock badge;
 M4 forms — Properties tab from model + `forms.config.json`, edit properties, manage aspects, markdown descriptions, site info edit;
 M5 permissions — Permissions tab (local/inherited, names, site groups), change role, remove, inheritance toggle, add user or group);
-  M6 mobile layout; online editing — "Edit online" through the OnlyOffice repository plugin, switch `onlineEdit.enabled` in `app.config.json`).
+  M6 mobile layout; online editing — "Edit online" through the OnlyOffice repository plugin, switch `onlineEdit.enabled` in `app.config.json`; trashcan — left-panel section and `/trashcan`: restore, restore to…, delete permanently).
 - Actions are offered from the repository's `allowableOperations` per node and user; the e2e mock
   must only return what the real API returns for the same `include` (it once hid a bug).
 
