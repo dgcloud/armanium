@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Tab, TabList, TabPanel, Tabs, ToggleButton, type Key } from 'react-aria-components';
@@ -11,6 +12,8 @@ import { formatDateTime, formatSize } from '../format';
 import { useAddFavourite, useNode, useRemoveFavourite } from '../hooks/queries';
 import { useBrowseLocation, useNodeLocation } from '../hooks/useBrowseLocation';
 import { useLanguage, useT } from '../i18n';
+import { refreshOnFocus } from '../onlineEdit/refreshOnFocus';
+import { appHref } from '../routerLocation';
 import { FileChip, NodeBadges } from './FileChip';
 import { FolderIcon, StarIcon } from './icons';
 import { VersionList } from '../versions/VersionList';
@@ -80,6 +83,7 @@ function useOpenTab(nodeId: string) {
 function Actions({ node, omit, label, placement = 'panel' }: { node: AppNode; omit?: string; label: keyof Messages; placement?: ActionPlacement }) {
   const t = useT();
   const run = useRunAction();
+  const qc = useQueryClient();
   const actions = useActions(node, placement).filter((a) => a.id !== omit);
   if (actions.length === 0) return null;
   return (
@@ -89,7 +93,11 @@ function Actions({ node, omit, label, placement = 'panel' }: { node: AppNode; om
         return (
           <li key={a.id}>
             {'href' in a ? (
-              a.href(node).startsWith('/') ? (
+              a.newTab ? (
+                <a className="btn" href={appHref(a.href(node))} target="_blank" rel="noopener noreferrer" onClick={() => refreshOnFocus(qc, node)}>
+                  {text}<span className="visually-hidden"> {t('opensInNewTab')}</span>
+                </a>
+              ) : a.href(node).startsWith('/') ? (
                 <Link className="btn" to={a.href(node)}>{text}</Link>
               ) : (
                 <a className="btn" href={a.href(node)}>{text}</a>

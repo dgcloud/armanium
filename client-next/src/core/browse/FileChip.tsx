@@ -1,5 +1,6 @@
 import type { AppNode } from '../api/nodes';
 import { useAuth } from '../auth/AuthContext';
+import { checkoutState } from '../checkout/checkoutRules';
 import { fileChip } from '../format';
 import { useT } from '../i18n';
 import { LockIcon } from './icons';
@@ -11,16 +12,18 @@ export function FileChip({ node, large = false }: { node: AppNode; large?: boole
 }
 
 /**
- * Says by whom the document is locked, or checked out when it is the original of a working copy ("you"
- * for the signed-in user): visibly with `full`, else only to assistive technology, beside the short
- * visible word.
+ * Says by whom the document is locked, or checked out when it is the original of a working copy, or being
+ * edited online when the OnlyOffice plugin holds the lock ("you" for the signed-in user): visibly with `full`,
+ * else only to assistive technology, beside the short visible word.
  */
 export function LockBadge({ node, full = false }: { node: AppNode; full?: boolean }) {
   const t = useT();
   const userId = useAuth().user?.id ?? null;
   const [word, by, byYou] = node.checkedOut
     ? (['checkedOut', 'checkedOutBy', 'checkedOutByYou'] as const)
-    : (['locked', 'lockedBy', 'lockedByYou'] as const);
+    : checkoutState(node) === 'editingOnline'
+      ? (['editedOnline', 'editedOnlineBy', 'editedOnlineByYou'] as const)
+      : (['locked', 'lockedBy', 'lockedByYou'] as const);
   const owner = node.lockOwner !== null && node.lockOwner === userId ? t(byYou) : node.lockOwnerName && t(by, { name: node.lockOwnerName });
   const text = owner || t(word);
   return (
@@ -36,7 +39,7 @@ export function LockBadge({ node, full = false }: { node: AppNode; full?: boolea
   );
 }
 
-/** The lock badge (decided by `isLocked`, not by the aspect) and the working-copy badge (by the aspect, never by the name). */
+/** The lock badge (decided by `isLocked`, not by the aspect; the aspect only tells which words it uses) and the working-copy badge (by the aspect, never by the name). */
 export function NodeBadges({ node, full = false }: { node: AppNode; full?: boolean }) {
   const t = useT();
   return (

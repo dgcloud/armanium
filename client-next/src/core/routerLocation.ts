@@ -2,6 +2,9 @@ import { useNavigate, type NavigateOptions } from 'react-router-dom';
 
 const bare = (path: string) => path.replace(/\/+$/, '');
 
+/** The address of an app route for a link outside the router (a new tab): under the base path `<base href>` names. */
+export const appHref = (path: string, baseURI = document.baseURI): string => bare(new URL(baseURI).pathname) + path;
+
 /**
  * Whether the browser is still at the router location whose `useHref` is `href`.
  * `useHref` is basename + path and drops the slash that ends the basename ("/client" for the

@@ -2,7 +2,7 @@
 import { can, type PermissionNode } from '../actions/permissions';
 import type { AppNode } from '../api/nodes';
 
-export type CheckoutNode = PermissionNode & Pick<AppNode, 'isFile' | 'checkedOut' | 'workingCopy' | 'workingCopyOwner'>;
+export type CheckoutNode = PermissionNode & Pick<AppNode, 'isFile' | 'checkedOut' | 'workingCopy' | 'workingCopyOwner' | 'aspectNames'>;
 
 /**
  * The signed-in user; `isAdmin` is the repository administrator (people/-me- `capabilities.isAdmin`).
@@ -14,17 +14,23 @@ export interface CheckoutUser {
   linked?: Pick<AppNode, 'allowableOperations'> | null;
 }
 
+/** Set by the OnlyOffice plugin while a document is open in its editor; it can stay on after the lock has expired. */
+export const EDITING_ONLINE_ASPECT = 'od:editingInOnlyofficeDocs';
+
 /**
- * Where a document stands: `locked` is a lock only (no working copy), `checkedOut` the original of a
- * working copy, `workingCopy` the copy itself. Decided by `isLocked` and the aspects: an expired lock keeps
- * cm:lockable and its properties with `isLocked` false, and a working copy is never told by its name.
+ * Where a document stands: `locked` is a lock only (no working copy), `editingOnline` a lock the OnlyOffice
+ * plugin holds while the document is open in its editor (the plugin releases it itself), `checkedOut` the
+ * original of a working copy, `workingCopy` the copy itself. Decided by `isLocked` and the aspects: an expired
+ * lock keeps cm:lockable, its properties and the plugin's aspect with `isLocked` false, and a working copy is
+ * never told by its name.
  */
-export type CheckoutState = 'none' | 'locked' | 'checkedOut' | 'workingCopy';
+export type CheckoutState = 'none' | 'locked' | 'editingOnline' | 'checkedOut' | 'workingCopy';
 
 export function checkoutState(node: CheckoutNode): CheckoutState {
   if (node.workingCopy) return 'workingCopy';
   if (node.checkedOut) return 'checkedOut';
-  return node.isLocked ? 'locked' : 'none';
+  if (!node.isLocked) return 'none';
+  return node.aspectNames.includes(EDITING_ONLINE_ASPECT) ? 'editingOnline' : 'locked';
 }
 
 /**
@@ -41,7 +47,7 @@ const mayRelease = (owner: string | null, operations: string[] | undefined, user
 export const mayCheckOut = (node: CheckoutNode, user: CheckoutUser): boolean =>
   node.isFile && checkoutState(node) === 'none' && can(node, 'update', user.id);
 
-/** Unlock a lock-only document (whatever the lock type): see `mayRelease`. */
+/** Unlock a lock-only document (whatever the lock type): see `mayRelease`. Never one open in the online editor: the plugin releases that lock itself. */
 export const mayUnlock = (node: CheckoutNode, user: CheckoutUser): boolean =>
   checkoutState(node) === 'locked' && mayRelease(node.lockOwner, node.allowableOperations, user);
 

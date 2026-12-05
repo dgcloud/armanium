@@ -16,6 +16,16 @@ describe('parseConfig', () => {
     expect(warn).toHaveBeenCalledTimes(5);
   });
 
+  it('has online editing off unless switched on, and refuses anything but a boolean', () => {
+    expect(DEFAULT_CONFIG.onlineEdit).toEqual({ enabled: false });
+    expect(parseConfig({ onlineEdit: { enabled: true } }).onlineEdit).toEqual({ enabled: true });
+    expect(warn).not.toHaveBeenCalled();
+    for (const bad of [true, 'yes', null, [], {}, { enabled: 'true' }]) {
+      expect(parseConfig({ onlineEdit: bad }).onlineEdit).toEqual({ enabled: false });
+    }
+    expect(warn).toHaveBeenCalledTimes(6);
+  });
+
   it('accepts a valid config unchanged', () => {
     const json = {
       appName: 'Archive',
@@ -25,8 +35,8 @@ describe('parseConfig', () => {
       defaultLanguage: 'sv',
       theme: { '--header-bg': '#003300', '--primary': '#005500' },
     };
-    // searchFacets and formsConfig were added later; leaving them out keeps the defaults.
-    expect(parseConfig(json)).toEqual({ ...json, searchFacets: DEFAULT_CONFIG.searchFacets, formsConfig: 'forms.config.json' });
+    // searchFacets, formsConfig and onlineEdit were added later; leaving them out keeps the defaults.
+    expect(parseConfig(json)).toEqual({ ...json, searchFacets: DEFAULT_CONFIG.searchFacets, formsConfig: 'forms.config.json', onlineEdit: { enabled: false } });
     expect(warn).not.toHaveBeenCalled();
   });
 

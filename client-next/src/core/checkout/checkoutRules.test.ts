@@ -18,6 +18,10 @@ const STATES = {
   readOnlyLock: doc({ isLocked: true, lockOwner: 'ann', lockType: 'READ_ONLY_LOCK' }),
   checkedOut: doc({ isLocked: true, lockOwner: 'ann', lockType: 'READ_ONLY_LOCK', checkedOut: true }),
   workingCopy: doc({ id: 'wc', name: 'a (Working Copy).txt', workingCopy: true, workingCopyOwner: 'ann' }),
+  // Open in the OnlyOffice editor: a read-only lock the plugin holds (probed on plugin 8.4.0), with its aspect.
+  editingOnline: doc({ isLocked: true, lockOwner: 'ann', lockType: 'READ_ONLY_LOCK', aspectNames: ['cm:lockable', 'od:editingInOnlyofficeDocs'] }),
+  // After the editor's lock expired the plugin's aspect can stay, with isLocked false: a normal node.
+  expiredEditing: doc({ isLocked: false, lockOwner: 'ann', lockType: 'READ_ONLY_LOCK', aspectNames: ['cm:lockable', 'od:editingInOnlyofficeDocs'] }),
   // An expired lock keeps the aspect and its properties, with isLocked false.
   expiredLock: doc({ isLocked: false, lockOwner: 'ann', lockType: 'WRITE_LOCK' }),
 };
@@ -42,7 +46,8 @@ const ids = (node: AppNode, { ops, ...user }: ActionUser & { ops?: string[] }, p
 describe('checkout rules', () => {
   it('tells the states by isLocked and the aspects', () => {
     expect(Object.fromEntries(Object.entries(STATES).map(([k, n]) => [k, checkoutState(n)]))).toEqual({
-      none: 'none', writeLock: 'locked', readOnlyLock: 'locked', checkedOut: 'checkedOut', workingCopy: 'workingCopy', expiredLock: 'none',
+      none: 'none', writeLock: 'locked', readOnlyLock: 'locked', editingOnline: 'editingOnline', expiredEditing: 'none',
+      checkedOut: 'checkedOut', workingCopy: 'workingCopy', expiredLock: 'none',
     });
   });
 
@@ -59,6 +64,12 @@ describe('checkout rules', () => {
     // A read-only lock set by another client: only Unlock, even for its owner.
     ['readOnlyLock', 'owner', ['view', 'download', 'unlock', 'copy']],
     ['readOnlyLock', 'other', ['view', 'download', 'copy']],
+    // Open in the online editor: the plugin releases the lock itself, so nobody gets Unlock; otherwise like any locked node.
+    ['editingOnline', 'owner', ['view', 'download', 'copy']],
+    ['editingOnline', 'other', ['view', 'download', 'copy']],
+    ['editingOnline', 'manager', ['view', 'download', 'copy']],
+    ['editingOnline', 'admin', ['view', 'download', 'copy']],
+    ['expiredEditing', 'other', ['view', 'download', 'newVersion', 'checkOut', 'copy', 'move', 'delete']],
     // Checked-out original: no new version, rename, move, delete, lock or unlock; cancel for owner and administrator.
     ['checkedOut', 'owner', ['view', 'download', 'cancelCheckOut', 'copy']],
     ['checkedOut', 'other', ['view', 'download', 'copy']],
@@ -80,6 +91,12 @@ describe('checkout rules', () => {
     expect(mayCheckOut(doc({ isFolder: true, isFile: false }), USERS.owner)).toBe(false);
     // A checked-out original whose lock reads as expired is still checked out: no second check-out.
     expect(mayCheckOut(doc({ checkedOut: true }), USERS.owner)).toBe(false);
+  });
+
+  it('never unlocks a lock the online editor holds, not even for the administrator', () => {
+    for (const user of Object.values(USERS)) expect(mayUnlock(STATES.editingOnline, user)).toBe(false);
+    expect(mayCheckOut(STATES.editingOnline, USERS.owner)).toBe(false);
+    expect(mayComment(STATES.editingOnline, 'ann')).toBe(false);
   });
 
   it('unlock, check in and cancel need the owner or an administrator, not a permission', () => {

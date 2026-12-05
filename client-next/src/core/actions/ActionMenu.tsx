@@ -1,10 +1,13 @@
 import { useRef, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button, Menu, MenuItem, MenuTrigger, Popover } from 'react-aria-components';
 import type { AppNode } from '../api/nodes';
 import { useAuth } from '../auth/AuthContext';
 import { actionLabel, getDocumentActions, type ActionPlacement, type DocumentAction } from '../documentActions';
-import { useLinkedNode, useMayFile } from '../hooks/queries';
+import { useEditableFormats, useLinkedNode, useMayFile } from '../hooks/queries';
 import { useT } from '../i18n';
+import { refreshOnFocus } from '../onlineEdit/refreshOnFocus';
+import { appHref } from '../routerLocation';
 import { useRunAction } from './ActionHost';
 
 /**
@@ -16,11 +19,20 @@ export function useActions(node: AppNode, placement: ActionPlacement, withLinked
   const user = useAuth().user;
   const mayFile = useMayFile();
   const linked = useLinkedNode(node, withLinked);
-  const actions = getDocumentActions(node, placement, { id: user?.id ?? null, isAdmin: user?.isAdmin, mayFile, linked: linked.data });
+  const editableFormats = useEditableFormats();
+  const actions = getDocumentActions(node, placement, { id: user?.id ?? null, isAdmin: user?.isAdmin, mayFile, linked: linked.data, editableFormats });
   return Object.assign(actions, { loading: linked.isLoading });
 }
 
 const isExternal = (href: string) => !href.startsWith('/');
+
+/** The props of a menu item that is a real link, for the browser to handle: a download or other address, or a route in a new tab. */
+function linkProps(a: DocumentAction, node: AppNode) {
+  if (!('href' in a)) return {};
+  const href = a.href(node);
+  if (a.newTab) return { href: appHref(href), target: '_blank', rel: 'noopener noreferrer' };
+  return isExternal(href) ? { href } : {};
+}
 
 /**
  * A menu button with the actions at `placement`; nothing at all when none is offered, so no
@@ -38,6 +50,7 @@ export function ActionMenu({ node, placement, label, className, children, adjust
 }) {
   const t = useT();
   const run = useRunAction();
+  const qc = useQueryClient();
   const trigger = useRef<HTMLButtonElement>(null);
   // A list has a menu per row: the other half of a check-out is read once the menu opens.
   const [open, setOpen] = useState(false);
@@ -52,18 +65,16 @@ export function ActionMenu({ node, placement, label, className, children, adjust
           className="menu"
           onAction={(key) => {
             const action = actions.find((a) => a.id === key);
-            if (action && !('href' in action && isExternal(action.href(node)))) run(action, node, trigger.current);
+            if (!action) return;
+            if (!('href' in linkProps(action, node))) run(action, node, trigger.current);
+            else if ('newTab' in action && action.newTab) refreshOnFocus(qc, node);
           }}
         >
           {actions.map((a) => (
-            <MenuItem
-              key={a.id}
-              id={a.id}
-              className="menu-item"
-              // Downloads are real links, so the browser handles them.
-              {...('href' in a && isExternal(a.href(node)) ? { href: a.href(node) } : {})}
-            >
+            // Downloads and new-tab routes are real links, so the browser handles them.
+            <MenuItem key={a.id} id={a.id} className="menu-item" textValue={actionLabel(a, t, node)} {...linkProps(a, node)}>
               {actionLabel(a, t, node)}
+              {'newTab' in a && a.newTab && <span className="visually-hidden"> {t('opensInNewTab')}</span>}
             </MenuItem>
           ))}
           {offered.loading && <MenuItem id="loading" className="menu-item muted" isDisabled>{t('loading')}</MenuItem>}

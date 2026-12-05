@@ -28,6 +28,7 @@ and are reported with `console.warn`.
 | `theme` | CSS custom properties (`--name`: value) applied to `<html>` |
 | `searchFacets` | Facets in the Refine panel of the search page, see below |
 | `formsConfig` | The forms config file, relative to the app base (default `forms.config.json`), see "Properties and forms configuration" |
+| `onlineEdit` | `{ "enabled": false }`: edit documents in the browser with the repository's OnlyOffice plugin, see "Online editing" (off in the shipped file; on in the local stack's `docker/client/app.config.json`) |
 
 `public/theme.css` is an optional per-customer stylesheet. The core styles are in a CSS cascade layer (`@layer core`), so unlayered rules in `theme.css` override them regardless of load order.
 
@@ -530,6 +531,49 @@ Checked on ACS 26.1:
   `updatePermissions` on the original but gets 403. A contributor cannot lock or check out another user's document (403).
 - The "Checked out" quick filter (`ASPECT:"cm:lockable" OR ASPECT:"cm:checkedOut"`) also lists working copies and
   documents whose lock expired.
+
+## Online editing
+
+Office documents are edited in the browser with the OnlyOffice plugin of the repository
+([onlyoffice-alfresco](https://github.com/ONLYOFFICE/onlyoffice-alfresco), checked on 8.4.0). Installing the plugin and
+the OnlyOffice document server is the installation's job; this client only talks to the plugin. The document server's
+address is the plugin's own setting: the plugin's `prepare` answer carries the script address, so the client has no
+setting for it (and the browser must be able to reach that address).
+
+- **The switch.** `"onlineEdit": { "enabled": true }` in `app.config.json`; off by default. Off: no request to the
+  plugin, no action, and `/edit/<id>` shows "Online editing is switched off". On: the client reads
+  `GET /alfresco/s/parashift/onlyoffice/onlyoffice-settings` once (kept for an hour) to learn the editable formats; if
+  that fails (404: the plugin is not installed) the action is left out and nothing is shown. The requests go through
+  the same-origin `/alfresco/s/...` path with the session ticket in the `Authorization` header, like the CMIS calls.
+- **The action.** "Edit online" in the row menu, the details panel and the mobile document bar's More menu, for a file
+  whose extension has the `edit` action in the plugin's settings (or `lossy-edit`, for txt and csv, when the plugin's
+  settings switch it on), when the user has `update` on it and it is either free or already open in the editor
+  (co-editing). It is a real link (`target="_blank"`, `rel="noopener noreferrer"`) to `/edit/<id>` under the app's base
+  path, so it opens in a new tab; its accessible name ends in "(opens in a new tab)". It is not offered for a plain
+  lock, a checked-out original or a working copy (`mayEditOnline` in `src/core/onlineEdit/rules.ts`; `can` is not used
+  because it counts the editor's lock as a lock).
+- **The editor page.** `/edit/:id` is outside the shell (no header or panels) and needs a signed-in user like the rest.
+  It calls `GET .../prepare?nodeRef=workspace://SpacesStore/<id>`, loads the script at `documentServerApiUrl` and
+  creates `new DocsAPI.DocEditor(...)` with the answer's `editorConfig`, changed as the plugin's own client changes it
+  (`editorConfigFor`): the UI language, `type: 'mobile'` on a phone, no `goback`, `createUrl` or `templates` (they
+  point to Alfresco Share), and the Close button (`customization.close`, as the plugin's client enables it) closes the
+  tab, or goes to the document page when the browser does not let a script close it. Failures are a message with a
+  link back to the document: not found (404), no access (403), file type not supported (500), online editing switched
+  off, the document server not reachable, any other failure. If the user has lost write permission meanwhile, the
+  plugin answers in view mode and the editor opens in it.
+- **The lock.** Preparing an editable, free document locks it at once; while someone has it open the repository
+  reports `isLocked` with the aspect `od:editingInOnlyofficeDocs` and a read-only lock held by whoever opened it first.
+  That is "Being edited online" (`checkoutState` is `editingOnline`): the badge says so and by whom, there is no
+  Unlock for anyone (the plugin releases the lock about ten seconds after the last editor closed), and other changes
+  are refused as for any locked document. A lock that ran out leaves the aspect with `isLocked` false: a normal
+  document.
+- **Freshness.** Refetching on window focus is off. After "Edit online" was started in a tab, for the next ten
+  minutes every focus of that window refetches the document, the lists of its folder and the search results. The lock
+  goes about ten seconds after the editor closes, so the first focus after closing can still show it; the next focus,
+  or any normal refetch, shows the document free.
+- **Not included:** creating a new document, the version history inside the editor, Save as, inserting from the
+  repository, comparing or mail merge, sharing and favourite from the editor, and a view-only mode for users who
+  cannot edit (they have no action).
 
 ## Notices and the message centre
 

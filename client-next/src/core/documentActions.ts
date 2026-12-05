@@ -11,6 +11,7 @@ import { getFormsConfig } from './forms/formsConfig';
 import { CancelCheckOutDialog, CheckInDialog, CheckOutDialog, UnlockAction } from './checkout/CheckoutDialogs';
 import { mayCancelCheckOut, mayCheckIn, mayCheckOut, mayUnlock } from './checkout/checkoutRules';
 import { contentUrl } from './api/content';
+import { mayEditOnline } from './onlineEdit/rules';
 import type { AppNode } from './api/nodes';
 import type { Messages } from './i18n/en';
 import type { Translate } from './i18n';
@@ -27,7 +28,8 @@ export type ActionPlacement = 'create' | 'row' | 'panel' | 'versions' | 'selecti
 
 /**
  * An action on a document or folder. Give it `href`, `run` or `dialog`.
- * `href` is an app route (starts with `/`) or an absolute URL; `dialog` is a component shown in a
+ * `href` is an app route (starts with `/`) or an absolute URL; with `newTab` it is an app route that opens
+ * in a new browser tab (a real link, so pop-up blockers allow it); `dialog` is a component shown in a
  * modal, which calls `onClose` when done.
  */
 export type DocumentAction = {
@@ -42,7 +44,7 @@ export type DocumentAction = {
   needsDestination?: boolean;
   /** Besides `requires` and `needsDestination`; `user` for actions that depend on who it is (lock owner, administrator). */
   isAvailable: (node: AppNode, user: ActionUser) => boolean;
-} & ({ href: (node: AppNode) => string } | { run: (node: AppNode) => void } | { dialog: ComponentType<ActionDialogProps> });
+} & ({ href: (node: AppNode) => string; newTab?: boolean } | { run: (node: AppNode) => void } | { dialog: ComponentType<ActionDialogProps> });
 
 const isFile = (node: AppNode) => node.isFile;
 const always = () => true;
@@ -50,6 +52,8 @@ const always = () => true;
 export const coreDocumentActions: DocumentAction[] = [
   { id: 'newFolder', label: 'actionNewFolder', placements: ['create'], requires: 'create', isAvailable: always, dialog: NewFolderDialog },
   { id: 'view', label: 'actionView', placements: ['row', 'panel'], isAvailable: isFile, href: (n) => `/document/${n.id}` },
+  // Online editing with the OnlyOffice plugin, offered when `onlineEdit.enabled` and the plugin knows the format: see README "Online editing".
+  { id: 'editOnline', label: 'actionEditOnline', placements: ['row', 'panel'], isAvailable: (n, u) => mayEditOnline(n, u.editableFormats), href: (n) => `/edit/${n.id}`, newTab: true },
   { id: 'download', label: 'actionDownload', placements: ['row', 'panel'], isAvailable: isFile, href: (n) => contentUrl(n.id, true) },
   { id: 'downloadZip', label: 'actionDownloadZip', placements: ['row', 'panel'], isAvailable: (n) => n.isFolder && !isSiteLibrary(n), dialog: DownloadDialog },
   // One checked document downloads directly, anything else as a zip.
@@ -76,6 +80,8 @@ export interface ActionUser {
   linked?: AppNode | null;
   /** The user has a site role above consumer, so copy and move have somewhere to go. */
   mayFile?: boolean;
+  /** The extensions the OnlyOffice plugin edits (`useEditableFormats`); null or left out: no Edit online. */
+  editableFormats?: ReadonlySet<string> | null;
 }
 
 const allActions = () => [...coreDocumentActions, ...(custom.documentActions ?? [])];

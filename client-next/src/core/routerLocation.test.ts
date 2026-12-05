@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isAtHref } from './routerLocation';
+import { appHref, isAtHref } from './routerLocation';
 
 const at = (pathname: string, search = '', hash = '') => ({ pathname, search, hash });
 
@@ -26,5 +26,13 @@ describe('isAtHref', () => {
   it('is false for a path that only shares a prefix', () => {
     expect(isAtHref('/client', at('/client-other/'))).toBe(false);
     expect(isAtHref('/client', at('/client/browse/lib'))).toBe(false);
+  });
+});
+
+describe('appHref', () => {
+  it('puts a route under the base path <base href> names', () => {
+    expect(appHref('/edit/1', 'http://host/')).toBe('/edit/1');
+    expect(appHref('/edit/1', 'http://host/client/')).toBe('/client/edit/1');
+    expect(appHref('/edit/1', 'http://host/a/b/')).toBe('/a/b/edit/1');
   });
 });

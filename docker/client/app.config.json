@@ -12,5 +12,6 @@
     { "type": "creator" },
     { "type": "tags" }
   ],
-  "formsConfig": "forms.config.sample.json"
+  "formsConfig": "forms.config.sample.json",
+  "onlineEdit": { "enabled": true }
 }

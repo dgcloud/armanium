@@ -13,6 +13,8 @@ export interface AppConfig {
   searchFacets: SearchFacetConfig[];
   /** The forms config file (property groups of the Properties tab), relative to the app base. */
   formsConfig: string;
+  /** Edit documents in the browser with the OnlyOffice plugin of the repository (off: the plugin is never called). */
+  onlineEdit: { enabled: boolean };
 }
 
 /** `site`, `fileType`, `creator`, `tags` and `modified` are built in; `field` facets on any indexed property. */
@@ -56,6 +58,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   theme: {},
   searchFacets: (['site', 'fileType', 'modified', 'creator', 'tags'] as const).map(builtInFacet),
   formsConfig: 'forms.config.json',
+  onlineEdit: { enabled: false },
 };
 
 const isLanguage = (v: unknown): v is Language =>
@@ -130,9 +133,16 @@ export function parseConfig(json: unknown): AppConfig {
     else warn('formsConfig', 'expected a .json file path relative to the app base, like "forms.config.json"');
   }
 
+  let onlineEdit = { ...DEFAULT_CONFIG.onlineEdit };
+  if (raw.onlineEdit !== undefined) {
+    const o = raw.onlineEdit as { enabled?: unknown } | null;
+    if (typeof o === 'object' && o !== null && !Array.isArray(o) && typeof o.enabled === 'boolean') onlineEdit = { enabled: o.enabled };
+    else warn('onlineEdit', 'expected { "enabled": true or false }');
+  }
+
   return {
     appName: str('appName'), logoText: str('logoText'), logoUrl, languages, defaultLanguage, theme,
-    searchFacets: parseSearchFacets(raw.searchFacets, warn), formsConfig,
+    searchFacets: parseSearchFacets(raw.searchFacets, warn), formsConfig, onlineEdit,
   };
 }
 

@@ -69,10 +69,9 @@ are stable.
 
 Hardening is better done once these are in, so they come before M7.
 
-1. **Online editing (OnlyOffice/Euroffice).** The repository plugin is the standard one: installing it is
-   part of the installation instructions, it is a dependency of this project for development only and is
-   not shipped. "Edit online" is offered only when the configuration says the editor is there (a URL or a
-   flag, whichever fits). Editing opens in a new browser tab.
+1. ~~**Online editing (OnlyOffice/Euroffice).**~~ Done: the repository's OnlyOffice plugin, switched by `onlineEdit.enabled` in
+   `app.config.json` (off by default, on in the local stack); "Edit online" opens `/edit/<id>` in a new tab; a document
+   open in the editor reads "Being edited online" with no Unlock (see `client-next/README.md`, Online editing). The plugin itself is not shipped: installing it is part of the installation.
 2. **Trashcan.** Own section at the bottom of the left panel, with information on restoring. A filter or
    button lists the deleted items, to restore or delete permanently; restore can take another location.
 3. **Site administration.**

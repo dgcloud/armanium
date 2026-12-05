@@ -5,6 +5,7 @@ import { LoginPage } from './pages/LoginPage';
 import { BrowsePage } from './pages/BrowsePage';
 import { HomePage, SitePage } from './pages/HomePage';
 import { DocumentPage } from './pages/DocumentPage';
+import { EditorPage } from './pages/EditorPage';
 import { FavouritesPage } from './pages/FavouritesPage';
 import { SearchPage } from './search/SearchPage';
 import { Shell } from './shell/Shell';
@@ -29,6 +30,8 @@ export default function App() {
   }
   return (
     <Routes>
+      {/* A page of its own, opened in a new tab: no header, panels or navigation. */}
+      <Route path="edit/:id" element={<EditorPage />} />
       <Route element={<Shell />}>
         <Route index element={<HomePage />} />
         <Route path="site/:siteId" element={<SitePage />} />

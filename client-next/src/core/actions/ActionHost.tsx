@@ -3,7 +3,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useHref, useLocation, useNavigate } from 'react-router-dom';
 import type { AppNode } from '../api/nodes';
 import { selectedRow } from '../hooks/useRevealSelected';
-import { isAtHref } from '../routerLocation';
+import { refreshOnFocus } from '../onlineEdit/refreshOnFocus';
+import { appHref, isAtHref } from '../routerLocation';
 import type { ActionDialogProps, DocumentAction } from '../documentActions';
 
 /**
@@ -116,10 +117,13 @@ export function ActionHost({ children }: { children: ReactNode }) {
       if ('dialog' in action) {
         setOpen({ dialog: action.dialog, node, nodes: extra.nodes ?? [node], onDone: extra.onDone, focusAfter: extra.focusAfter, from, neighbour: neighbourOf(from) });
       } else if ('run' in action) action.run(node);
-      else if (action.href(node).startsWith('/')) navigate(action.href(node));
+      else if (action.newTab) {
+        refreshOnFocus(qc, node);
+        window.open(appHref(action.href(node)), '_blank', 'noopener');
+      } else if (action.href(node).startsWith('/')) navigate(action.href(node));
       else window.location.assign(action.href(node));
     },
-    [navigate],
+    [navigate, qc],
   );
 
   const close = (focus?: () => HTMLElement | null) => {

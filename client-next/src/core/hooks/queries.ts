@@ -18,6 +18,8 @@ import { getConfig } from '../config/config';
 import { getNode, listChildren, PAGE_SIZE, type AppNode, type ChildKind, type Page } from '../api/nodes';
 import { listVersions, VERSIONS_PAGE_SIZE } from '../api/versions';
 import { getLinkedNode } from '../api/checkout';
+import { getOnlineEditSettings } from '../api/onlineEdit';
+import { editableExtensions } from '../onlineEdit/rules';
 import { COMMENTS_PAGE_SIZE, listComments } from '../api/comments';
 import { findSites, getDocumentLibraryId, getSite, listMySites, listSites, MY_SITES_PAGE_SIZE, SITES_PAGE_SIZE, WRITER_ROLES, type AppSite } from '../api/sites';
 import { waitForRendition } from '../preview/previewPlan';
@@ -49,6 +51,8 @@ export const queryKeys = {
   comments: (nodeId: string) => ['comments', nodeId] as const,
   /** The working copy of a checked-out original, or the original of a working copy; all of them with no id. */
   linked: (nodeId?: string) => (nodeId ? ['linked', nodeId] : ['linked']) as readonly string[],
+  /** What the OnlyOffice plugin edits. */
+  onlineEditSettings: () => ['onlineEdit', 'settings'] as const,
   /** A type or aspect of the content model. */
   modelClass: (kind: 'type' | 'aspect', id: string) => ['model', kind, id] as const,
   /** What the properties form needs for a node of this type with these aspects. */
@@ -263,6 +267,23 @@ export function useLinkedNode(node: AppNode, enabled = true) {
     enabled: enabled && (node.checkedOut || node.workingCopy),
     retry: retryUnlessClientError,
   });
+}
+
+/**
+ * The extensions the OnlyOffice plugin edits, read once. Null while unknown, with online editing off in the config
+ * (the plugin is then never called), and when the plugin does not answer (404: not installed): nothing is shown
+ * then, and the failed read is not repeated for each row (`retryOnMount`).
+ */
+export function useEditableFormats(): ReadonlySet<string> | null {
+  const { data } = useQuery({
+    queryKey: queryKeys.onlineEditSettings(),
+    queryFn: async () => editableExtensions(await getOnlineEditSettings()),
+    enabled: getConfig().onlineEdit.enabled,
+    staleTime: 60 * 60_000,
+    retry: false,
+    retryOnMount: false,
+  });
+  return data ?? null;
 }
 
 /** The comments on a node, newest first, in pages of 10. */

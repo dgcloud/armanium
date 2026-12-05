@@ -327,6 +327,13 @@ export interface MockState {
   propertyAnswers?: ({ status: number; summary?: string; applied?: boolean } | 'drop')[];
   /** The next site updates (PUT /sites/{id}), in turn, as `propertyAnswers`. */
   siteAnswers?: ({ status: number; applied?: boolean } | 'drop')[];
+  /**
+   * The OnlyOffice plugin (see `onlyOfficeResponse`): left out, it is not installed and its webscripts answer 404.
+   * `failPrepare`: prepare answered with this HTTP status (an error the plugin has no case for).
+   */
+  onlyOffice?: { failPrepare?: number };
+  /** Filled by the mock: the path (after the plugin's) and query of each request to the plugin, installed or not. */
+  pluginRequests?: string[];
 }
 
 export interface MockComment {
@@ -502,7 +509,7 @@ function toApiNode(node: MockNode, favourites?: string[], nodes: MockNode[] = NO
 const SORTABLE = ['name', 'modifiedAt', 'createdAt', 'sizeInBytes', 'isFolder'];
 
 // The whole Alfresco backend is mocked, so these tests need no running repository.
-export async function mockBackend(page: Page, state: MockState = { expired: false }) {
+export async function mockBackend(page: Pick<Page, 'route'>, state: MockState = { expired: false }) {
   const favourites = (state.favourites ??= ['beta', 'notes']);
   // pdf renditions: minutes.docx is created on request and ready on the second poll after it;
   // budget.xlsx cannot have one (404, as for a video); the rest do not exist yet.
@@ -515,6 +522,7 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
   const repository = (state.sites = (state.sites ?? [SITE, OTHER_SITE]).map((x) => ({ ...x })));
   const trash = (state.trash = new Map());
   const writes = (state.writes = []);
+  state.pluginRequests = [];
   await page.route(
     (url) => url.pathname.startsWith('/alfresco/'),
     (route) => {
@@ -533,6 +541,8 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
       // `include` as the client sends it: comma-separated in the query.
       const asked = (field: string) => (url.searchParams.get('include') ?? '').split(',').includes(field);
       const opsIfAsked = (n: MockNode) => (asked('allowableOperations') ? opsOf(n) : undefined);
+      const plugin = onlyOfficeResponse(route, state, user, allNodes, opsOf);
+      if (plugin) return plugin;
       const zip = downloadResponse(route, state, user);
       if (zip) return zip;
       const comment = commentResponse(route, state, user, opsOf);
@@ -834,6 +844,115 @@ export async function mockBackend(page: Page, state: MockState = { expired: fals
       }
       return route.fulfill(json({ error: { statusCode: 404 } }, 404));
     },
+  );
+}
+
+// ---- The OnlyOffice plugin (8.4.0), as its webscripts answer (probed; see README "Online editing"). ----
+
+const PLUGIN = '/alfresco/s/parashift/onlyoffice/';
+/** Where the mock's document server is: its script is served by `mockDocumentServer`. */
+export const DOCUMENT_SERVER = 'http://docs.example.test';
+/** A cut-down list of the 86 formats: edit, lossy edit (txt and csv switched on, rtf off) and view only. */
+const OO_FORMATS = [
+  { name: 'doc', type: 'WORD', mime: ['application/msword'], actions: ['view', 'auto-convert'], convert: ['docx'] },
+  { name: 'docx', type: 'WORD', mime: [DOCX], actions: ['view', 'edit', 'review', 'comment'], convert: ['pdf'] },
+  { name: 'xlsx', type: 'CELL', mime: [XLSX], actions: ['view', 'edit', 'review', 'comment'], convert: ['pdf'] },
+  { name: 'pptx', type: 'SLIDE', mime: [PPTX], actions: ['view', 'edit', 'review', 'comment'], convert: ['pdf'] },
+  { name: 'txt', type: 'WORD', mime: ['text/plain'], actions: ['view', 'lossy-edit'], convert: ['docx'] },
+  { name: 'csv', type: 'CELL', mime: ['text/csv'], actions: ['view', 'lossy-edit'], convert: ['xlsx'] },
+  { name: 'rtf', type: 'WORD', mime: ['text/rtf'], actions: ['view', 'lossy-edit'], convert: ['docx'] },
+];
+const LOSSY_EDIT: Record<string, boolean> = { rtf: false, csv: true, txt: true };
+const DOCUMENT_TYPE = { WORD: 'word', CELL: 'cell', SLIDE: 'slide' };
+
+/**
+ * The plugin's `onlyoffice-settings` (no authentication) and `prepare` (the ticket in the Authorization header),
+ * or null for another request. Like the real one, `prepare` in edit mode locks a free node at once (a read-only
+ * lock of the user, with the plugin's aspect); in view mode (no `update`, or locked another way) it sets no lock.
+ * A node that is already open in the editor stays as it is (co-editing).
+ */
+function onlyOfficeResponse(route: Route, state: MockState, user: string, nodes: MockNode[], opsOf: (n: MockNode) => string[]) {
+  const url = new URL(route.request().url());
+  if (!url.pathname.startsWith(PLUGIN)) return null;
+  (state.pluginRequests ??= []).push(url.pathname.slice(PLUGIN.length) + url.search);
+  if (!state.onlyOffice) return route.fulfill(json({ status: { code: 404, name: 'Not Found' } }, 404));
+  if (url.pathname === `${PLUGIN}onlyoffice-settings`) {
+    return route.fulfill(json({
+      convertOriginal: false, previewEnabled: false,
+      editableFormats: LOSSY_EDIT,
+      supportedFormats: OO_FORMATS,
+    }));
+  }
+  if (url.pathname !== `${PLUGIN}prepare`) return route.fulfill(json({}, 404));
+  if (!route.request().headers().authorization?.startsWith('Basic ')) return route.fulfill(json({ error: 'Unauthorized' }, 401));
+  if (state.onlyOffice.failPrepare) return route.fulfill(json({ error: 'Failed' }, state.onlyOffice.failPrepare));
+  const nodeRef = url.searchParams.get('nodeRef') ?? '';
+  const node = nodes.find((n) => `workspace://SpacesStore/${n.id}` === nodeRef);
+  if (!node) return route.fulfill(json({}, 404));
+  if (state.unreadable?.includes(node.id)) return route.fulfill(json({ error: 'User have no read access' }, 403));
+  const format = OO_FORMATS.find((f) => f.name === node.name.split('.').pop()?.toLowerCase());
+  if (!format) return route.fulfill(json({ error: 'File type is not supported' }, 500));
+  const editing = !!node.aspects?.includes('od:editingInOnlyofficeDocs') && !!node.locked;
+  const mode = opsOf(node).includes('update') && (format.actions.includes('edit') || LOSSY_EDIT[format.name]) && (!node.locked || editing) ? 'edit' : 'view';
+  if (mode === 'edit' && !node.locked) {
+    Object.assign(node, { locked: true, lockOwner: user, lockType: 'READ_ONLY_LOCK', aspects: [...(node.aspects ?? []), 'od:editingInOnlyofficeDocs'] });
+  }
+  const key = `${node.id}_${node.version ?? '1.0'}`;
+  return route.fulfill(json({
+    documentServerApiUrl: `${DOCUMENT_SERVER}/web-apps/apps/api/documents/api.js?shardkey=${key}`,
+    editorConfig: {
+      documentType: DOCUMENT_TYPE[format.type as keyof typeof DOCUMENT_TYPE], type: 'desktop', width: '100%', height: '100%',
+      // A fresh signed token with every answer after the first, like the real plugin: a second answer is then a different one.
+      token: state.pluginRequests!.filter((r) => r.startsWith('prepare')).length > 1 ? `signed-by-the-plugin-${state.pluginRequests!.filter((r) => r.startsWith('prepare')).length}` : 'signed-by-the-plugin',
+      document: {
+        title: node.name, fileType: format.name, key,
+        url: `http://alfresco.example.test/alfresco/s/parashift/onlyoffice/download/file?nodeRef=${nodeRef}&alf_ticket=TICKET_test`,
+        permissions: { edit: mode === 'edit', fillForms: false }, info: { favorite: false },
+        referenceData: { instanceId: 'http://alfresco.example.test/alfresco', fileKey: nodeRef },
+      },
+      editorConfig: {
+        mode, lang: 'en', user: { id: user, name: USERS[user]?.displayName ?? user },
+        ...(mode === 'edit' && { callbackUrl: `http://alfresco.example.test/alfresco/s/parashift/onlyoffice/callback?nodeRef=${nodeRef}` }),
+        createUrl: `http://share.example.test/share/page/onlyoffice-edit?parentNodeRef=workspace://SpacesStore/${node.parentId}&new=${format.mime[0]}`,
+        templates: [],
+        customization: {
+          goback: { url: 'http://share.example.test/share/page/site/demo/documentlibrary' },
+          feedback: false, help: true, compactHeader: false, chat: true, anonymous: { request: false }, forcesave: false,
+        },
+      },
+    },
+    mime: format.mime[0], folderNode: `workspace://SpacesStore/${node.parentId}`, demo: false, previewEnabled: false,
+    canManagePermissions: opsOf(node).includes('updatePermissions'),
+    historyInfoUrl: `parashift/onlyoffice/history/info?nodeRef=${nodeRef}`, historyDataUrl: `parashift/onlyoffice/history/data?nodeRef=${nodeRef}`,
+    favorite: `parashift/onlyoffice/editor-api/favorite?nodeRef=${nodeRef}`,
+  }));
+}
+
+/**
+ * The document server's api.js as a stub: `DocsAPI.DocEditor(id, config)` records what it was given in
+ * `window.__docEditor` (`{ id, config, destroyed }`) and writes a line into the element. `broken`: the server
+ * cannot be reached.
+ */
+export async function mockDocumentServer(page: Pick<Page, 'route'>, { broken = false, throws = false } = {}) {
+  await page.route(`${DOCUMENT_SERVER}/**`, (route) =>
+    broken
+      ? route.abort('connectionrefused')
+      : route.fulfill({
+          contentType: 'application/javascript',
+          body: `window.DocsAPI = { DocEditor: function (id, config) {
+            var record = (window.__docEditor = { id: id, config: config, destroyed: false });
+            ${throws ? "throw new Error('The stub editor cannot start');" : ''}
+            // Like the real script: the placeholder element is REPLACED by an iframe (it is gone from the DOM),
+            // and destroyEditor removes that iframe and puts nothing back.
+            var frame = document.createElement('iframe');
+            frame.name = 'frameEditor';
+            frame.title = 'Stub editor: ' + config.document.title;
+            frame.style.width = config.width; frame.style.height = config.height;
+            var placeholder = document.getElementById(id);
+            placeholder.parentNode.replaceChild(frame, placeholder);
+            this.destroyEditor = function () { record.destroyed = true; frame.remove(); };
+          } };`,
+        }),
   );
 }
 
@@ -1880,6 +1999,25 @@ export function searchResponse(
     if (e instanceof AftsError) return error(500, e.message);
     throw e;
   }
+}
+
+/**
+ * Serves the dev server under `base` the way the container's web server does: the prefix is stripped
+ * before the request reaches the app, and `<base href>` in index.html names the prefix. The router
+ * basename is derived from that element (src/main.tsx), so this exercises the same code path.
+ */
+export async function serveUnder(page: Pick<Page, 'route'>, base: string) {
+  await page.route(
+    (url) => url.pathname.startsWith(base) || url.pathname === base.replace(/\/$/, ''),
+    async (route) => {
+      const real = new URL(route.request().url());
+      real.pathname = '/' + real.pathname.slice(base.length);
+      const response = await route.fetch({ url: real.href });
+      if (route.request().resourceType() !== 'document') return route.fulfill({ response });
+      const html = (await response.text()).replace('<base href="/"', `<base href="${base}"`);
+      return route.fulfill({ response, body: html });
+    },
+  );
 }
 
 export async function login(page: Page, state?: MockState, path = '/') {
