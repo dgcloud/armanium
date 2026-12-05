@@ -1,6 +1,9 @@
 /* Theme tokens: design/README.md. Customers override them via app.config.json "theme" or theme.css.
    --faint is decoration only (fails text contrast); never use it for text.
    Everything is in a cascade layer so unlayered customer CSS (theme.css) wins whatever the load order. */
+/* Unlayered and more specific than :root: pdf.js's unlayered `:root { color-scheme: light dark }` would beat the layered one below. */
+html:root { color-scheme: only light; }
+
 @layer core {
 :root {
   --bg: #eef0f3;
@@ -605,8 +608,9 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
   padding: 16px; background: rgba(24, 34, 47, 0.45);
 }
 .modal { width: 100%; max-width: 440px; max-height: 100%; overflow: auto; border-radius: 12px; background: var(--surface); box-shadow: 0 18px 48px rgba(24, 34, 47, 0.3); }
-.dialog { padding: 20px 22px; outline: none; display: flex; flex-direction: column; gap: 12px; }
-.dialog p { margin: 0; }
+/* Not `.dialog`: pdf.js's unlayered pdf_viewer.css (loaded with a preview) styles that class and beats this layer. */
+.app-dialog { padding: 20px 22px; outline: none; display: flex; flex-direction: column; gap: 12px; }
+.app-dialog p { margin: 0; }
 .dialog-title { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
 .dialog-sub { margin-top: -6px; overflow-wrap: anywhere; }
 .dialog-form { display: flex; flex-direction: column; gap: 12px; }
@@ -699,7 +703,8 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
 .tab-panel[data-focus-visible] { outline: 2px solid var(--primary); outline-offset: 2px; }
 .tab-panel .quick-actions { padding: 0; border: 0; }
 .version-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
-.version { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.version { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--border); outline: none; }
+.version:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .version:first-child { padding-top: 0; }
 .version-head { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
 .version-label { font-size: 13px; font-weight: 600; }
@@ -1039,7 +1044,7 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
   .nav-filter input { padding-right: 44px; }
   .doc-card .row-actions { top: 2px; right: 2px; }
   .modal-overlay { padding: 8px; }
-  .dialog { padding: 16px; }
+  .app-dialog { padding: 16px; }
   .dialog-buttons { flex-wrap: wrap; }
   .facet-option { min-height: 44px; }
 

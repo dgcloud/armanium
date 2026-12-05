@@ -81,8 +81,10 @@ Hardening is better done once these are in, so they come before M7.
    manager gets a members icon next to the pen (users and groups, add, change role, remove, confirmation when it is oneself)
    and Public or Private in the edit dialog; Moderated is skipped (see `client-next/README.md`, Site administration). Not
    included: delete site, site templates, moderated sites and join requests, invitations by e-mail.
-4. **Delete version.** A button in the version list; the current version cannot be deleted. Find out which
-   permission the repository requires.
+4. ~~**Delete version.**~~ Done: a Delete button on every version but the current one in the Versions tab (also in the
+   mobile details sheet), after a confirmation; it needs the delete permission on the document (`allowableOperations`
+   has `delete`), the same as deleting the document (see `client-next/README.md`, Versions). Not included: deleting
+   the current version (the repository would revert the document to the one before).
 5. **Shared Files and My Files.** Shown above the sites list when enabled in `app.config.json` (may be on by
    default). Review how search handles them (scope).
 6. **Login with OpenID Connect / OAuth2.**

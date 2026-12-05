@@ -433,3 +433,40 @@ test('an unavailable rendition is checked again when the document is opened agai
   await expectPdfShown(page);
   expect(minutesChecks).toBe(0);
 });
+
+// pdf.js's pdf_viewer.css is unlayered and styles any `.dialog` (font, padding, border, light-dark() colours), so it
+// beats the app's layered rules whatever their specificity; the app's dialog has its own class.
+test('a dialog looks the same on a page where the PDF viewer has loaded its stylesheet, also in a dark colour scheme', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const look = async (path: string, viewer: boolean) => {
+    await page.goto(path);
+    // The viewer's stylesheet comes with its chunk: the dialog is opened only once a page is drawn.
+    if (viewer) await expectPdfShown(page);
+    await details(page).getByRole('tab', { name: 'Versions' }).click();
+    await page.getByRole('list', { name: 'Version history' }).getByRole('button', { name: 'Delete version 1.1' }).click();
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toBeVisible();
+    const dialogLook = await dialog.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return Object.fromEntries(
+        ['fontFamily', 'fontSize', 'lineHeight', 'color', 'backgroundColor', 'padding', 'borderTopWidth', 'borderTopStyle', 'borderRadius', 'boxShadow'].map((k) => [k, s[k as 'color']]),
+      );
+    });
+    // pdf.js's unlayered `:root { color-scheme: light dark }` must not win: the app has no dark theme, so native controls stay light.
+    const native = await page.evaluate(() => {
+      const button = document.body.appendChild(document.createElement('button'));
+      const s = getComputedStyle(button);
+      const look = { colorScheme: getComputedStyle(document.documentElement).colorScheme, buttonColor: s.color, buttonBackground: s.backgroundColor };
+      button.remove();
+      return look;
+    });
+    return { ...dialogLook, ...native };
+  };
+  await login(page, undefined, '/document/report');
+  const withViewer = await look('/document/report', true);
+  expect(await page.evaluate(() => [...document.styleSheets].some((sheet) => [...sheet.cssRules].some((r) => 'selectorText' in r && r.selectorText === '.dialog')))).toBe(true);
+  // A page that never loads the viewer.
+  const without = await look('/browse/lib?sel=report', false);
+  expect(withViewer).toEqual(without);
+  expect(withViewer).toMatchObject({ padding: '20px 22px', borderTopStyle: 'none', backgroundColor: 'rgba(0, 0, 0, 0)', colorScheme: 'light only', buttonColor: 'rgb(0, 0, 0)' });
+});

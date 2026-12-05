@@ -20,7 +20,7 @@ This file is to be updated after work started.
 Decisions, extension model and milestones: `docs/PLAN.md`. The client lives in `client-next/`
 (done: M0 scaffold, M1 browse and view — sites with pin/filter, folder tree, list/grid,
 details, document preview; M2 search — scope All sites/site, facets, browse Filter section; M3 write operations — upload,
-new folder, rename, copy/move/delete, selection bar, zip download, versions, comments, lock badge;
+new folder, rename, copy/move/delete, selection bar, zip download, versions (new, revert, delete), comments, lock badge;
 M4 forms — Properties tab from model + `forms.config.json`, edit properties, manage aspects, markdown descriptions, site info edit;
 M5 permissions — Permissions tab (local/inherited, names, site groups), change role, remove, inheritance toggle, add user or group);
   M6 mobile layout; online editing — "Edit online" through the OnlyOffice repository plugin, switch `onlineEdit.enabled` in `app.config.json`; trashcan — left-panel section and `/trashcan`: restore, restore to…, delete permanently; site administration — create site, manage members, Public/Private).

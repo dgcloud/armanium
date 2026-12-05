@@ -1715,6 +1715,25 @@ function writeResponse(
     const version = addVersion(state, node, user, { major: body.majorVersion === true, comment: body.comment, size: old.size, content: old.content, name: old.name });
     return route.fulfill(json({ entry: toApiVersion(version, node.mime) }));
   }
+  const removal = url.pathname.match(/\/nodes\/([^/]+)\/versions\/([^/]+)$/);
+  if (removal && method === 'DELETE') {
+    log(url.pathname);
+    const node = find(removal[1]);
+    if (!node) return route.fulfill(notFound(removal[1]));
+    // ACS 26.1: the node's delete permission decides, and a lock held by someone else refuses with the same 403.
+    if (!opsOf(node).includes('delete') || lockedFor(node)) return route.fulfill(apiError(403, '11021412 Cannot delete version'));
+    const history = historyOf(state, node);
+    const at = history.findIndex((v) => v.label === removal[2]);
+    if (at < 0) return route.fulfill(apiError(404, `11021409 The version with label ${removal[2]} does not exist in the version store.`));
+    if (history.length === 1) return route.fulfill(apiError(422, `11021413 Cannot delete last version (did you mean to disable versioning instead ?) [${node.id},${removal[2]}]`));
+    history.splice(at, 1);
+    // Like the real API (which the client never asks for): deleting the current version reverts the node to the one before.
+    if (at === 0) {
+      const [back] = history;
+      Object.assign(node, { version: back.label, size: back.size, name: back.name, modifier: back.modifier, modifiedBy: undefined, modifiedAt: back.modifiedAt });
+    }
+    return route.fulfill({ status: 204 });
+  }
   const filing = url.pathname.match(/\/nodes\/([^/]+)\/(copy|move)$/);
   if (filing && method === 'POST') {
     log(url.pathname);

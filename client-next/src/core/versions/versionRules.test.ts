@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isOtherType, nextVersionLabels } from './versionRules';
+import { currentVersion, isOtherType, nextVersionLabels, uniqueByLabel } from './versionRules';
 
 describe('nextVersionLabels', () => {
   it('counts up the minor number or starts the next major one', () => {
@@ -23,5 +23,29 @@ describe('isOtherType', () => {
     expect(isOtherType('notes.txt', 'notes')).toBe(true);
     expect(isOtherType('README', 'other')).toBe(false);
     expect(isOtherType('.profile', 'x.profile')).toBe(true);
+  });
+});
+
+describe('currentVersion', () => {
+  it('marks the newest entry, which is also the node\'s label when both are up to date', () => {
+    expect(currentVersion('1.2', '1.2', '1.2')).toEqual({ current: true, guarded: true });
+    expect(currentVersion('1.1', '1.2', '1.2')).toEqual({ current: false, guarded: false });
+  });
+  it('lets the newest entry win over an older node, and guards the node\'s label too', () => {
+    expect(currentVersion('1.3', '1.3', '1.2')).toEqual({ current: true, guarded: true });
+    expect(currentVersion('1.2', '1.3', '1.2')).toEqual({ current: false, guarded: true });
+    expect(currentVersion('1.1', '1.3', '1.2')).toEqual({ current: false, guarded: false });
+  });
+  it('guards the newest entry of a node that is older than the list', () => {
+    expect(currentVersion('1.3', '1.3', null)).toEqual({ current: true, guarded: true });
+  });
+  it('falls back to the node\'s label without a list', () => {
+    expect(currentVersion('1.2', undefined, '1.2')).toEqual({ current: true, guarded: true });
+  });
+});
+
+describe('uniqueByLabel', () => {
+  it('keeps the first of each label in order', () => {
+    expect(uniqueByLabel([{ label: '2.0' }, { label: '1.2' }, { label: '2.0' }, { label: '1.1' }]).map((v) => v.label)).toEqual(['2.0', '1.2', '1.1']);
   });
 });

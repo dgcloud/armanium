@@ -805,13 +805,22 @@ Upload is a multipart `POST /nodes/{id}/children` (`src/core/api/upload.ts`). Ch
 A document's details (right panel on browse, search and the document page) have the tabs **Details** and
 **Versions**. The Versions tab lists the history newest first, ten at a time (Show more): label, major or minor,
 date, modifier, size and comment, the current version marked. Each version has a Download link (read permission
-is enough) and, with `can(node, 'update')`, Revert (not on the current one). **Upload new version** is a registry
+is enough), with `can(node, 'update')` Revert and with `can(node, 'delete')` Delete (neither on the current one, which is
+the newest entry of the list, also when the cached node is older, and neither on the node's own label; with only one
+version there is no Revert or Delete). A version added between two pages is shown once. **Upload new version** is a registry
 action (row menu, quick actions, Versions tab), so a lock removes it everywhere (someone else's lock, and also the
-user's own read-only lock of a checked-out original), as it removes Revert and the conflict dialog's "Upload as new version".
+user's own read-only lock of a checked-out original), as it removes Revert and Delete and the conflict dialog's "Upload as new version".
 A working copy gets Check in instead.
 
 Upload new version asks for a file, minor (default) or major with the label each would get, and a comment; it
-shows progress, and Cancel stops it. Revert asks for minor or major and a comment. Afterwards the node, the lists
+shows progress, and Cancel stops it. Revert asks for minor or major and a comment. Delete asks first (the version is removed permanently and cannot be
+restored); the question closes when the repository has answered, the history loads again and focus goes to the next
+older version (back to the button after a refusal or failure, to the version's row when the re-read takes the button away); the document itself is unchanged. Right before the delete the newest
+version is read from the repository (the repository would delete the current version and revert the document); if the
+version is the newest by then, nothing is sent, the notice says so and the history and the document load again. If that
+read fails or names no version, nothing is sent and the notice says the delete failed. A window of milliseconds remains between the read and
+the delete, and the repository has no conditional delete. A second press in the same task sends nothing. A 403 says the user may not, a 404 that the version is
+already gone, a 422 that it is the only one left (all decided by status; the list is read again). Afterwards the node, the lists
 showing it and the history load again; the preview and thumbnails use URLs stamped with `modifiedAt`, so the new
 content shows. Checked on ACS 26.1:
 
@@ -830,6 +839,11 @@ content shows. Checked on ACS 26.1:
 - Revert (`POST /nodes/{id}/versions/{label}/revert`, body `majorVersion`, `comment`) puts the old content and
   properties (name and title too) on top as a new version: from 2.0, minor gives 2.1, major 3.0. Nothing is
   removed. An unknown label is 404, a consumer gets 403.
+- Delete version (`DELETE /nodes/{id}/versions/{label}`, js-api `deleteVersion`) needs the delete permission on the
+  node (`allowableOperations` has `delete`; a collaborator only on documents they own; a lock held by someone else
+  also refuses). Without it 403 "Cannot delete version". 204 without a body; the other labels are not renumbered.
+  An unknown or deleted label is 404, the only remaining version 422. The API also deletes the current version and
+  then reverts the document to the one before (204); the client never offers that.
 - A rendition is re-rendered under the same URL with `max-age=31536000` after a new version, which is why preview
   and thumbnail URLs carry the `v=<modifiedAt>` parameter (ignored by the server). Right after the upload its status
   can be NOT_CREATED for a moment, so the preview checks it again; a rendition that still fails to load is tried

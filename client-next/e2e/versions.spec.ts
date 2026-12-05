@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { pdf } from './fixtures/make-fixtures.mjs';
+import { checkView } from './mobile-helpers';
 import { axe, file, historyOf, login, mockBackend, panelAction, panelHasItem, panelMenuItems, panelMore, signIn, type MockState } from './helpers';
 
 const main = (page: Page) => page.getByRole('main');
@@ -9,6 +10,7 @@ const row = (page: Page, name: string) => table(page).getByRole('row', { name: n
 const details = (page: Page) => page.getByRole('complementary');
 const notices = (page: Page) => page.getByRole('region', { name: /^(Notifications|Aviseringar)$/ });
 const dialog = (page: Page) => page.getByRole('dialog');
+const confirm = (page: Page) => page.getByRole('alertdialog');
 const menuItems = (page: Page) => page.getByRole('menu').getByRole('menuitem');
 const versionsTab = (page: Page) => details(page).getByRole('tab', { name: /^(Versions|Versioner)$/ });
 const history = (page: Page) => details(page).getByRole('list', { name: /^(Version history|Versionshistorik)$/ });
@@ -24,7 +26,43 @@ const node = (s: MockState, id: string) => s.nodes!.find((n) => n.id === id)!;
 const uploads = (s: MockState) => s.writes!.filter((w) => w.path.includes('/children')).map((w) => JSON.parse(w.body!) as Record<string, string>);
 const txt = (name: string, text = 'new content') => ({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
 /** 13 versions, 5.0 down to 1.0: more than one page of ten. */
+const deleteButton = (page: Page, label: string) => history(page).getByRole('button', { name: `Delete version ${label}` });
+const deletes = (s: MockState) => s.writes!.filter((w) => w.method === 'DELETE');
+/** Where the keyboard is: the tag of the focused element, which is BODY when focus is lost. */
+const focusedTag = (page: Page) => page.evaluate(() => document.activeElement?.tagName);
 const LONG = file('long', 'long.txt', 'lib', { mime: 'text/plain', size: 300, version: '5.0', modifiedAt: '2024-06-01T10:00:00.000+0000' });
+/** A version another user added: in the history, but the page's cached node does not know it. */
+const addedElsewhere = (s: MockState, id: string, label: string) =>
+  historyOf(s, node(s, id)).unshift({ label, name: node(s, id).name, major: false, size: 5, modifier: 'admin', modifiedAt: '2024-07-01T10:00:00.000+0000' });
+/** The label of each DELETE request the mock received. */
+const deleted = (s: MockState) => deletes(s).map((w) => w.path.replace(/^.*\/versions\//, ''));
+/** Another user deletes the current version: the repository reverts the document to the one before (what the real API does). */
+const deleteCurrentElsewhere = (s: MockState) => {
+  const all = historyOf(s, node(s, 'report'));
+  const [, back] = all;
+  all.splice(0, 1);
+  Object.assign(node(s, 'report'), { version: back.label });
+};
+/** The pre-read (newest version only) the client makes right before a DELETE. */
+const isPreRead = (url: URL) => url.pathname.endsWith('/versions') && url.searchParams.get('maxItems') === '1';
+/**
+ * The repository's 422 for the only version left (ACS 26.1). The client reads the newest version right before it
+ * deletes, so only a race reaches this answer: `others` runs when the DELETE of `label` is answered with it.
+ */
+async function answerLastVersion(page: Page, label: string, others: () => void = () => {}) {
+  const hits = { count: 0 };
+  await page.route((url) => url.pathname.endsWith(`/versions/${label}`), (route) => {
+    if (route.request().method() !== 'DELETE') return route.fallback();
+    hits.count++;
+    others();
+    return route.fulfill({
+      status: 422,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { statusCode: 422, briefSummary: `11021413 Cannot delete last version (did you mean to disable versioning instead ?) [report,${label}]` } }),
+    });
+  }, { times: 1 });
+  return hits;
+}
 
 async function openVersions(page: Page) {
   await versionsTab(page).click();
@@ -251,7 +289,7 @@ test.describe('revert', () => {
     await login(page, s, '/browse/lib?sel=report');
     await openVersions(page);
     // The current version cannot be reverted to.
-    await expect(history(page).getByRole('button')).toHaveText(['Revert', 'Revert']);
+    await expect(history(page).getByRole('button')).toHaveText(['Revert', 'Delete', 'Revert', 'Delete']);
     await history(page).getByRole('button', { name: 'Revert to version 1.0' }).click();
     await expect(dialog(page).getByRole('heading')).toHaveText('Revert “report.pdf” to version 1.0?');
     await expect(dialog(page)).toContainText('Version 1.0 is restored as a new version on top: its content together with its properties, the name and title included. No version is removed.');
@@ -287,7 +325,7 @@ test.describe('revert', () => {
     s.ops = {};
     await page.reload();
     await openVersions(page);
-    await expect(history(page).getByRole('button')).toHaveCount(2);
+    await expect(history(page).getByRole('button')).toHaveCount(4);
     node(s, 'report').locked = true;
     await tryRevert('1.1');
     await expect(notices(page).getByRole('alert').last()).toHaveText('“report.pdf” is locked. The view has been updated.');
@@ -296,13 +334,521 @@ test.describe('revert', () => {
     node(s, 'report').locked = false;
     await page.reload();
     await openVersions(page);
-    await expect(history(page).getByRole('button')).toHaveCount(2);
+    await expect(history(page).getByRole('button')).toHaveCount(4);
     const all = historyOf(s, node(s, 'report'));
     all.splice(all.findIndex((v) => v.label === '1.0'), 1);
     await tryRevert('1.0');
     await expect(notices(page).getByRole('alert').last()).toHaveText('“report.pdf” no longer exists. The view has been updated.');
     await expect(labels(page)).toHaveText(['1.2', '1.1']);
     expect(node(s, 'report').version).toBe('1.2');
+  });
+});
+
+test.describe('delete version', () => {
+  test('offered on every version but the current one, and only with the delete permission', async ({ page }) => {
+    const s = state({ extraNodes: [file('single', 'single.txt', 'lib', { mime: 'text/plain', size: 5, version: '1.0' })] });
+    await login(page, s, '/browse/lib?sel=report');
+    await openVersions(page);
+    await expect(history(page).getByRole('button')).toHaveText(['Revert', 'Delete', 'Revert', 'Delete']);
+    await expect(deleteButton(page, '1.2')).toHaveCount(0);
+    await expect(deleteButton(page, '1.1')).toBeVisible();
+    await expect(deleteButton(page, '1.0')).toBeVisible();
+    // One version: the current one, nothing to delete.
+    await page.goto('/browse/lib?sel=single');
+    await openVersions(page);
+    await expect(labels(page)).toHaveText(['1.0']);
+    await expect(history(page).getByRole('button')).toHaveCount(0);
+  });
+
+  // Cora changes documents but may not delete them; Rita only reads.
+  for (const [user, buttons] of [['cora', ['Revert', 'Revert']], ['rita', []]] as const) {
+    test(`no Delete without the delete permission (${user})`, async ({ page }) => {
+      await mockBackend(page, state());
+      await page.goto('/browse/lib?sel=report');
+      await signIn(page, user);
+      await openVersions(page);
+      await expect(labels(page)).toHaveText(['1.2', '1.1', '1.0']);
+      await expect(history(page).getByRole('button')).toHaveText(buttons);
+    });
+  }
+
+  test('confirms first; one DELETE, the row goes, a notice names version and document, focus goes to the next version', async ({ page }) => {
+    const s = state();
+    await login(page, s, '/browse/lib?sel=report');
+    await openVersions(page);
+    await deleteButton(page, '1.1').click();
+    await expect(confirm(page).getByRole('heading')).toHaveText('Delete version 1.1 of “report.pdf”?');
+    await expect(confirm(page)).toContainText('Version 1.1 of “report.pdf” is removed permanently and cannot be restored.');
+    await expect(confirm(page).getByRole('button')).toHaveText(['Cancel', 'Delete']);
+    await expect(confirm(page).getByRole('button', { name: 'Delete' })).toHaveClass(/btn-danger/);
+    await expect(confirm(page).getByRole('button', { name: 'Cancel' })).toBeFocused();
+    expect(deletes(s)).toEqual([]);
+    await confirm(page).getByRole('button', { name: 'Delete' }).click();
+    await expect(confirm(page)).toHaveCount(0);
+    await expect(notices(page).getByRole('status')).toHaveText('Version 1.1 of “report.pdf” was deleted.');
+    await expect(labels(page)).toHaveText(['1.2', '1.0']);
+    await expect(versions(page).nth(1)).toBeFocused();
+    expect(await focusedTag(page)).not.toBe('BODY');
+    expect(deletes(s).map((w) => w.path.replace(/^.*\/nodes\//, ''))).toEqual(['report/versions/1.1']);
+    // The document itself is as before.
+    await expect(row(page, 'report.pdf').getByRole('gridcell').nth(3)).toHaveText('1.2');
+    expect(node(s, 'report').version).toBe('1.2');
+    // The last row in the list: focus goes to the one before it.
+    await deleteButton(page, '1.0').click();
+    await confirm(page).getByRole('button', { name: 'Delete' }).click();
+    await expect(labels(page)).toHaveText(['1.2']);
+    await expect(versions(page).first()).toBeFocused();
+    await expect(history(page).getByRole('button')).toHaveCount(0);
+  });
+
+  test('Cancel and Escape send nothing and focus goes back to the button', async ({ page }) => {
+    const s = state();
+    await login(page, s, '/browse/lib?sel=report');
+    await openVersions(page);
+    await deleteButton(page, '1.1').click();
+    await confirm(page).getByRole('button', { name: 'Cancel' }).click();
+    await expect(confirm(page)).toHaveCount(0);
+    await expect(deleteButton(page, '1.1')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(confirm(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(confirm(page)).toHaveCount(0);
+    await expect(deleteButton(page, '1.1')).toBeFocused();
+    await expect(labels(page)).toHaveText(['1.2', '1.1', '1.0']);
+    expect(s.writes).toEqual([]);
+  });
+
+  test('refusals: 403, 404 (version gone), 422 (the only one left) and any other failure each say so; the list is read again', async ({ page }) => {
+    const s = state();
+    await login(page, s, '/browse/lib?sel=report');
+    await openVersions(page);
+    const tryDelete = async (label: string) => {
+      await deleteButton(page, label).click();
+      await confirm(page).getByRole('button', { name: 'Delete' }).click();
+      await expect(confirm(page)).toHaveCount(0);
+    };
+    // Any other failure: the repository answers 500, nothing is deleted.
+    const failing = (url: URL) => url.pathname.endsWith('/versions/1.0');
+    await page.route(failing, (route) =>
+      route.request().method() === 'DELETE' ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"statusCode":500}}' }) : route.fallback());
+    await tryDelete('1.0');
+    await expect(notices(page).getByRole('alert')).toHaveText('Version 1.0 of “report.pdf” could not be deleted. Try again later.');
+    await expect(labels(page)).toHaveText(['1.2', '1.1', '1.0']);
+    await expect(deleteButton(page, '1.0')).toBeFocused();
+    await page.unroute(failing);
+
+    // 404: someone else deleted it first.
+    const all = historyOf(s, node(s, 'report'));
+    all.splice(all.findIndex((v) => v.label === '1.0'), 1);
+    await tryDelete('1.0');
+    await expect(notices(page).getByRole('alert').last()).toHaveText('Version 1.0 of “report.pdf” no longer exists. The list has been updated.');
+    await expect(labels(page)).toHaveText(['1.2', '1.1']);
+    await expect(versions(page).nth(1)).toBeFocused();
+
+    // 422: the others were deleted between the client's read and the DELETE, this is the only one left.
+    const last = await answerLastVersion(page, '1.1', () => all.splice(0, 1));
+    await tryDelete('1.1');
+    expect(last.count).toBe(1);
+    await expect(notices(page).getByRole('alert').last()).toHaveText('Version 1.1 of “report.pdf” is the only version left and cannot be deleted.');
+    await expect(labels(page)).toHaveText(['1.1']);
+    // It is the newest now, so there is no Delete button left to go back to: focus goes to its row.
+    await expect(deleteButton(page, '1.1')).toHaveCount(0);
+    await expect(versions(page).first()).toBeFocused();
+
+    // 403: the permission was withdrawn; the view is updated, so the button is gone.
+    all.unshift({ ...all[0], label: '1.2' });
+    await page.reload();
+    await openVersions(page);
+    await expect(deleteButton(page, '1.1')).toBeVisible();
+    s.ops = { report: ['update'] };
+    await tryDelete('1.1');
+    await expect(notices(page).getByRole('alert').last()).toHaveText('You are not allowed to change “report.pdf” (any more). The view has been updated.');
+    await expect(history(page).getByRole('button', { name: /^Delete version/ })).toHaveCount(0);
+    await expect(labels(page)).toHaveText(['1.2', '1.1']);
+    await expect.poll(() => focusedTag(page)).not.toBe('BODY'); // placed a frame after the list is read again
+    expect(deletes(s).map((w) => w.path.replace(/^.*\/versions\//, ''))).toEqual(['1.0', '1.1']); // the 500 and the 422 never reached the mock
+  });
+
+  test('a second press while the request runs sends no second request', async ({ page }) => {
+    const s = state();
+    await login(page, s, '/browse/lib?sel=report');
+    await openVersions(page);
+    let seen = 0;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route((url) => url.pathname.endsWith('/versions/1.1'), async (route) => {
+      if (route.request().method() === 'DELETE') {
+        seen++;
+        await held;
+      }
+      await route.fallback();
+    });
+    await deleteButton(page, '1.1').click();
+    await confirm(page).getByRole('button', { name: 'Delete' }).dblclick();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => seen).toBe(1);
+    // Busy: the dialog stays, Escape does not close it.
+    await page.keyboard.press('Escape');
+    await expect(confirm(page)).toBeVisible();
+    release();
+    await expect(notices(page).getByRole('status')).toHaveText('Version 1.1 of “report.pdf” was deleted.');
+    await expect(labels(page)).toHaveText(['1.2', '1.0']);
+    expect(seen).toBe(1);
+    expect(deletes(s)).toHaveLength(1);
+  });
+
+  test('with Show more: the shown count and the total stay true after each delete', async ({ page }) => {
+    const s = state({ extraNodes: [LONG] });
+    await login(page, s, '/browse/lib?sel=long');
+    await openVersions(page);
+    const status = (text: string) => details(page).getByRole('status').filter({ hasText: text });
+    const remove = async (label: string) => {
+      await deleteButton(page, label).click();
+      await confirm(page).getByRole('button', { name: 'Delete' }).click();
+      await expect(confirm(page)).toHaveCount(0);
+    };
+    await expect(status('Showing 10 of 13')).toBeVisible();
+    await remove('4.1');
+    await expect(labels(page)).toHaveText(['5.0', '4.2', '4.0', '3.2', '3.1', '3.0', '2.2', '2.1', '2.0', '1.2']);
+    await expect(status('Showing 10 of 12')).toBeVisible();
+    await details(page).getByRole('button', { name: 'Show more' }).click();
+    await expect(labels(page)).toHaveCount(12);
+    await expect(status('Showing 12 of 12')).toBeVisible();
+    // From the second page: the pages are read again from the start, the count follows.
+    await remove('1.0');
+    await expect(labels(page)).toHaveText(['5.0', '4.2', '4.0', '3.2', '3.1', '3.0', '2.2', '2.1', '2.0', '1.2', '1.1']);
+    await expect(status('Showing 11 of 11')).toBeVisible();
+    await expect(versions(page).last()).toBeFocused();
+    // Ten left: one page, no "Showing" line any more.
+    await remove('1.1');
+    await expect(labels(page)).toHaveCount(10);
+    await expect(details(page).getByRole('status')).toHaveCount(0);
+    expect(deletes(s)).toHaveLength(3);
+  });
+
+  test('the mock deletes the current version like the repository does: the document goes back to the one before', async ({ page }) => {
+    const s = state();
+    await login(page, s, '/browse/lib?sel=report');
+    const answer = (label: string) => page.evaluate(async (l) => (await fetch(`/alfresco/api/-default-/public/alfresco/versions/1/nodes/report/versions/${l}`, { method: 'DELETE' })).status, label);
+    expect(await answer('9.9')).toBe(404);
+    expect(await answer('1.2')).toBe(204);
+    expect(node(s, 'report').version).toBe('1.1');
+    expect(historyOf(s, node(s, 'report')).map((v) => v.label)).toEqual(['1.1', '1.0']);
+    expect(await answer('1.0')).toBe(204);
+    expect(await answer('1.1')).toBe(422);
+  });
+
+  test('a version added by someone else is the current one: marked, and offered neither Delete nor Revert, though the cached node is older', async ({ page }) => {
+    const s = state();
+    await login(page, s, '/browse/lib?sel=report');
+    addedElsewhere(s, 'report', '1.3');
+    await openVersions(page);
+    await expect(labels(page)).toHaveText(['1.3', '1.2', '1.1', '1.0']);
+    await expect(history(page).locator('.version-current')).toHaveCount(1);
+    await expect(versions(page).first()).toContainText('Current');
+    await expect(deleteButton(page, '1.3')).toHaveCount(0);
+    await expect(history(page).getByRole('button', { name: 'Revert to version 1.3' })).toHaveCount(0);
+    // The node's own label (1.2) is guarded as well.
+    await expect(deleteButton(page, '1.2')).toHaveCount(0);
+    await expect(history(page).getByRole('button')).toHaveText(['Revert', 'Delete', 'Revert', 'Delete']);
+    expect(s.writes).toEqual([]);
+  });
+
+  test('after Revert, while the node is still being read again, the new top version is not offered Delete', async ({ page }) => {
+    const s = state();
+    await login(page, s, '/browse/lib?sel=report');
+    await openVersions(page);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route((url) => url.pathname.endsWith('/nodes/report'), async (route) => {
+      if (route.request().method() === 'GET') await held;
+      await route.fallback();
+    });
+    await history(page).getByRole('button', { name: 'Revert to version 1.0' }).click();
+    await dialog(page).getByRole('button', { name: 'Revert' }).click();
+    await expect(notices(page).getByRole('status')).toHaveText('“report.pdf” was reverted to version 1.0; it is now version 1.3.');
+    await expect(labels(page)).toHaveText(['1.3', '1.2', '1.1', '1.0']);
+    // The node still says 1.2.
+    await expect(history(page).locator('.version-current')).toHaveCount(1);
+    await expect(versions(page).first()).toContainText('Current');
+    await expect(deleteButton(page, '1.3')).toHaveCount(0);
+    await expect(history(page).getByRole('button', { name: 'Revert to version 1.3' })).toHaveCount(0);
+    release();
+    await expect(row(page, 'report.pdf').getByRole('gridcell').nth(3)).toHaveText('1.3');
+    await expect(deleteButton(page, '1.3')).toHaveCount(0);
+    await expect(deleteButton(page, '1.2')).toBeVisible();
+    expect(deletes(s)).toEqual([]);
+  });
+
+  test('the history changed under the open question: the version is now the newest, and nothing is sent', async ({ page }) => {
+    // Date.now() runs ahead on demand, so the cached list counts as stale and loads again on reconnect.
+    await page.addInitScript(() => {
+      const now = Date.now;
+      Date.now = () => now() + ((window as unknown as { skew?: number }).skew ?? 0);
+    });
+    const s = state();
+    await login(page, s, '/browse/lib?sel=report');
+    await openVersions(page);
+    await deleteButton(page, '1.1').click();
+    await expect(confirm(page)).toBeVisible();
+    // Another user deleted 1.2, so 1.1 is the newest.
+    historyOf(s, node(s, 'report')).splice(0, 1);
+    await page.evaluate(() => {
+      (window as unknown as { skew: number }).skew = 120_000;
+      window.dispatchEvent(new Event('offline'));
+      window.dispatchEvent(new Event('online'));
+    });
+    await expect(labels(page)).toHaveText(['1.1', '1.0']);
+    await expect(deleteButton(page, '1.1')).toHaveCount(0);
+    await confirm(page).getByRole('button', { name: 'Delete' }).click();
+    await expect(confirm(page)).toHaveCount(0);
+    await expect(notices(page).getByRole('alert')).toHaveText('Version 1.1 of “report.pdf” is now the current version and cannot be deleted.');
+    expect(deletes(s)).toEqual([]);
+    await expect(versions(page).first()).toBeFocused();
+  });
+
+  test('the newest version is read from the repository right before the DELETE: the current one was deleted meanwhile, nothing is sent', async ({ page }) => {
+    const s = state();
+    await login(page, s, '/browse/lib?sel=report');
+    await openVersions(page);
+    await deleteButton(page, '1.1').click();
+    await expect(confirm(page)).toBeVisible();
+    // Another user deleted 1.2: as in the repository, the document is back at 1.1. No refetch is forced here.
+    deleteCurrentElsewhere(s);
+    await expect(labels(page)).toHaveText(['1.2', '1.1', '1.0']);
+    await confirm(page).getByRole('button', { name: 'Delete' }).click();
+    await expect(confirm(page)).toHaveCount(0);
+    await expect(notices(page).getByRole('alert')).toHaveText('Version 1.1 of “report.pdf” is now the current version and cannot be deleted.');
+    expect(deletes(s)).toEqual([]);
+    await expect(labels(page)).toHaveText(['1.1', '1.0']);
+    await expect(versions(page).first()).toContainText('Current');
+    await expect(deleteButton(page, '1.1')).toHaveCount(0);
+    await expect(deleteButton(page, '1.0')).toBeVisible();
+    await expect(row(page, 'report.pdf').getByRole('gridcell').nth(3)).toHaveText('1.1');
+    await expect.poll(() => focusedTag(page)).not.toBe('BODY');
+  });
+
+  test('the same change made while the user was on another tab: the cache is still fresh, the pre-read still stops the DELETE', async ({ page }) => {
+    const s = state();
+    await login(page, s, '/browse/lib?sel=report');
+    await openVersions(page);
+    await details(page).getByRole('tab', { name: 'Properties' }).click();
+    deleteCurrentElsewhere(s);
+    // Back within the cache time: the tab shows the cached list.
+    await openVersions(page);
+    await expect(labels(page)).toHaveText(['1.2', '1.1', '1.0']);
+    await deleteButton(page, '1.1').click();
+    await confirm(page).getByRole('button', { name: 'Delete' }).click();
+    await expect(notices(page).getByRole('alert')).toHaveText('Version 1.1 of “report.pdf” is now the current version and cannot be deleted.');
+    expect(deletes(s)).toEqual([]);
+    await expect(labels(page)).toHaveText(['1.1', '1.0']);
+    await expect(deleteButton(page, '1.1')).toHaveCount(0);
+    await expect.poll(() => focusedTag(page)).not.toBe('BODY');
+  });
+
+  test('the pre-read fails (500): nothing is sent, the general failure is told, focus stays in the page', async ({ page }) => {
+    const s = state();
+    await login(page, s, '/browse/lib?sel=report');
+    await openVersions(page);
+    await page.route(isPreRead, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"statusCode":500}}' }));
+    await deleteButton(page, '1.1').click();
+    await confirm(page).getByRole('button', { name: 'Delete' }).click();
+    await expect(confirm(page)).toHaveCount(0);
+    await expect(notices(page).getByRole('alert')).toHaveText('Version 1.1 of “report.pdf” could not be deleted. Try again later.');
+    expect(deletes(s)).toEqual([]);
+    await expect(labels(page)).toHaveText(['1.2', '1.1', '1.0']);
+    await expect(deleteButton(page, '1.1')).toBeFocused();
+    await expect.poll(() => focusedTag(page)).not.toBe('BODY');
+  });
+
+  test('a pre-read that names no version (200, empty list) is a failure: nothing is sent', async ({ page }) => {
+    const s = state();
+    await login(page, s, '/browse/lib?sel=report');
+    await openVersions(page);
+    await page.route(isPreRead, (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: '{"list":{"pagination":{"count":0,"hasMoreItems":false,"totalItems":0,"skipCount":0,"maxItems":1},"entries":[]}}' }));
+    await deleteButton(page, '1.1').click();
+    await confirm(page).getByRole('button', { name: 'Delete' }).click();
+    await expect(confirm(page)).toHaveCount(0);
+    await expect(notices(page).getByRole('alert')).toHaveText('Version 1.1 of “report.pdf” could not be deleted. Try again later.');
+    expect(deletes(s)).toEqual([]);
+    await expect(labels(page)).toHaveText(['1.2', '1.1', '1.0']);
+    await expect.poll(() => focusedTag(page)).not.toBe('BODY');
+  });
+
+  test('a 403 whose node re-read arrives late and removes the Delete button: focus goes to the version row, not <body>', async ({ page }) => {
+    const s = state();
+    await login(page, s, '/browse/lib?sel=report');
+    await openVersions(page);
+    s.ops = { report: ['update'] };
+    await page.route((url) => url.pathname.endsWith('/nodes/report'), async (route) => {
+      if (route.request().method() === 'GET') await new Promise((resolve) => setTimeout(resolve, 100));
+      await route.fallback();
+    });
+    await deleteButton(page, '1.1').click();
+    await confirm(page).getByRole('button', { name: 'Delete' }).click();
+    await expect(notices(page).getByRole('alert')).toHaveText('You are not allowed to change “report.pdf” (any more). The view has been updated.');
+    await expect(history(page).getByRole('button', { name: /^Delete version/ })).toHaveCount(0);
+    await expect(versions(page).nth(1)).toBeFocused();
+  });
+
+  test('three activations in one task send one pre-read and one DELETE', async ({ page }) => {
+    const s = state();
+    await login(page, s, '/browse/lib?sel=report');
+    await openVersions(page);
+    let preReads = 0;
+    await page.route(isPreRead, (route) => (preReads++, route.fallback()));
+    await deleteButton(page, '1.1').click();
+    await expect(confirm(page)).toBeVisible();
+    await page.evaluate(() => {
+      const b = [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] .btn-danger')][0];
+      b.click();
+      b.click();
+      b.click();
+    });
+    await expect(notices(page).getByRole('status')).toHaveText('Version 1.1 of “report.pdf” was deleted.');
+    expect(deleted(s)).toEqual(['1.1']);
+    expect(preReads).toBe(1);
+  });
+
+  test('a version added between two pages: each version once, "Showing" within the total, and the list is read again after a delete and after a 404', async ({ page }) => {
+    const problems: string[] = [];
+    page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+    const s = state({ extraNodes: [LONG] });
+    await login(page, s, '/browse/lib?sel=long');
+    await openVersions(page);
+    await expect(labels(page)).toHaveCount(10);
+    // 5.1 arrives after page 1 was read: page 2 then starts with 2.0 again.
+    addedElsewhere(s, 'long', '5.1');
+    await details(page).getByRole('button', { name: 'Show more' }).click();
+    const all = ['5.0', '4.2', '4.1', '4.0', '3.2', '3.1', '3.0', '2.2', '2.1', '2.0', '1.2', '1.1', '1.0'];
+    await expect(labels(page)).toHaveText(all);
+    await expect(details(page).getByRole('status').filter({ hasText: 'Showing 13 of 13' })).toBeVisible();
+    // The version both pages had: one row, deleted once, and gone after the list is read again.
+    await deleteButton(page, '2.0').click();
+    await confirm(page).getByRole('button', { name: 'Delete' }).click();
+    await expect(confirm(page)).toHaveCount(0);
+    await expect(notices(page).getByRole('status')).toHaveText('Version 2.0 of “long.txt” was deleted.');
+    const rest = ['5.1', '5.0', '4.2', '4.1', '4.0', '3.2', '3.1', '3.0', '2.2', '2.1', '1.2', '1.1', '1.0'];
+    await expect(labels(page)).toHaveText(rest);
+    await expect(details(page).getByRole('status').filter({ hasText: 'Showing 13 of 13' })).toBeVisible();
+    expect(deleted(s)).toEqual(['2.0']);
+    // Deleted by someone else meanwhile: 404, and the row goes with the re-read.
+    const history13 = historyOf(s, node(s, 'long'));
+    history13.splice(history13.findIndex((v) => v.label === '2.1'), 1);
+    await deleteButton(page, '2.1').click();
+    await confirm(page).getByRole('button', { name: 'Delete' }).click();
+    await expect(notices(page).getByRole('alert')).toHaveText('Version 2.1 of “long.txt” no longer exists. The list has been updated.');
+    await expect(labels(page)).toHaveText(rest.filter((l) => l !== '2.1'));
+    await expect(deleteButton(page, '2.1')).toHaveCount(0);
+    expect(problems.filter((m) => /same key|duplicate|unique "key"/i.test(m))).toEqual([]);
+  });
+
+  test('the question closes when the repository has answered, also while the list is read again slowly', async ({ page }) => {
+    const s = state();
+    await login(page, s, '/browse/lib?sel=report');
+    await openVersions(page);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route((url) => url.pathname.endsWith('/nodes/report/versions') && !isPreRead(url), async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await deleteButton(page, '1.1').click();
+    await confirm(page).getByRole('button', { name: 'Delete' }).click();
+    await expect(notices(page).getByRole('status')).toHaveText('Version 1.1 of “report.pdf” was deleted.');
+    await expect(confirm(page)).toHaveCount(0);
+    // The row is there until the list has been read again; focus is on a row meanwhile.
+    await expect(labels(page)).toHaveText(['1.2', '1.1', '1.0']);
+    // Placed a frame after the question has gone, which the checks above do not wait for.
+    await expect.poll(() => focusedTag(page)).not.toBe('BODY');
+    release();
+    await expect(labels(page)).toHaveText(['1.2', '1.0']);
+    await expect(versions(page).nth(1)).toBeFocused();
+  });
+
+  test('when the list cannot be read again after a delete, focus goes to the error, not to the page body', async ({ page }) => {
+    const s = state();
+    await login(page, s, '/browse/lib?sel=report');
+    await openVersions(page);
+    await page.route((url) => url.pathname.endsWith('/nodes/report/versions') && !isPreRead(url), (route) =>
+      route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"statusCode":500}}' }));
+    await deleteButton(page, '1.1').click();
+    await confirm(page).getByRole('button', { name: 'Delete' }).click();
+    await expect(notices(page).getByRole('status')).toHaveText('Version 1.1 of “report.pdf” was deleted.');
+    await expect(details(page).locator('.state-error')).toBeVisible();
+    await expect(details(page).locator('.state-error')).toBeFocused();
+    expect(deleted(s)).toEqual(['1.1']);
+  });
+
+  test('after a refusal that leaves the row and the permission (403), focus goes back to the Delete button', async ({ page }) => {
+    const s = state();
+    await login(page, s, '/browse/lib?sel=report');
+    await openVersions(page);
+    await page.route((url) => url.pathname.endsWith('/versions/1.1'), (route) =>
+      route.request().method() === 'DELETE'
+        ? route.fulfill({ status: 403, contentType: 'application/json', body: '{"error":{"statusCode":403,"errorKey":"Cannot delete version","briefSummary":"11021412 Cannot delete version"}}' })
+        : route.fallback());
+    await deleteButton(page, '1.1').click();
+    await confirm(page).getByRole('button', { name: 'Delete' }).click();
+    await expect(notices(page).getByRole('alert')).toHaveText('You are not allowed to change “report.pdf” (any more). The view has been updated.');
+    await expect(labels(page)).toHaveText(['1.2', '1.1', '1.0']);
+    await expect(deleteButton(page, '1.1')).toBeFocused();
+  });
+
+  test('on the phone: Escape after a delete closes the sheet and focus goes back to the Details button, as without a delete', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    const s = state();
+    await login(page, s, '/browse/lib');
+    const trigger = page.getByRole('button', { name: 'Details for report.pdf' });
+    await trigger.click();
+    const sheet = page.getByRole('dialog', { name: 'Details' });
+    await sheet.getByRole('tab', { name: 'Versions' }).click();
+    await sheet.getByRole('button', { name: 'Delete version 1.1' }).click();
+    await confirm(page).getByRole('button', { name: 'Delete' }).click();
+    await expect(notices(page).getByRole('status')).toHaveText('Version 1.1 of “report.pdf” was deleted.');
+    await expect(sheet.getByRole('list', { name: 'Version history' }).getByRole('listitem').nth(1)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  });
+
+  test('Swedish: Ta bort version, the question, the notice and a refusal', async ({ page }) => {
+    const s = state();
+    await login(page, s, '/browse/lib?sel=report');
+    await page.getByRole('radio', { name: 'Svenska' }).click();
+    await openVersions(page);
+    await history(page).getByRole('button', { name: 'Ta bort version 1.1' }).click();
+    await expect(confirm(page).getByRole('heading')).toHaveText('Ta bort version 1.1 av ”report.pdf”?');
+    await expect(confirm(page)).toContainText('Version 1.1 av ”report.pdf” tas bort permanent och kan inte återställas.');
+    await expect(confirm(page).getByRole('button')).toHaveText(['Avbryt', 'Ta bort']);
+    await confirm(page).getByRole('button', { name: 'Ta bort' }).click();
+    await expect(notices(page).getByRole('status')).toHaveText('Version 1.1 av ”report.pdf” har tagits bort.');
+    await expect(labels(page)).toHaveText(['1.2', '1.0']);
+    const last = await answerLastVersion(page, '1.0');
+    await history(page).getByRole('button', { name: 'Ta bort version 1.0' }).click();
+    await confirm(page).getByRole('button', { name: 'Ta bort' }).click();
+    await expect.poll(() => last.count).toBe(1);
+    await expect(notices(page).getByRole('alert')).toHaveText('Version 1.0 av ”report.pdf” är den enda versionen kvar och kan inte tas bort.');
+  });
+
+  test('on the phone: the three buttons fit the details sheet without sideways scroll', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    const s = state();
+    await login(page, s, '/browse/lib');
+    await page.getByRole('button', { name: 'Details for report.pdf' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Details' });
+    await sheet.getByRole('tab', { name: 'Versions' }).click();
+    const buttons = sheet.getByRole('list', { name: 'Version history' }).getByRole('listitem').nth(1).locator('.version-actions > *');
+    await expect(buttons).toHaveText(['Download', 'Revert', 'Delete']);
+    await checkView(page);
+    await sheet.getByRole('button', { name: 'Delete version 1.1' }).click();
+    await expect(confirm(page)).toBeVisible();
+    await checkView(page);
+    await confirm(page).getByRole('button', { name: 'Delete' }).click();
+    await expect(notices(page).getByRole('status')).toHaveText('Version 1.1 of “report.pdf” was deleted.');
+    await expect(sheet.getByRole('list', { name: 'Version history' }).getByRole('listitem').nth(1)).toBeFocused();
+    expect(deletes(s)).toHaveLength(1);
   });
 });
 
@@ -409,7 +955,7 @@ test.describe('locked by another user', () => {
     await expect(details(page).locator('.lock-badge')).toHaveText('Locked by you');
     await expect.poll(() => panelMenuItems(page)).toEqual(['Unlock', 'Upload new version', 'Copy to…', 'Move to…', 'Delete']);
     await openVersions(page);
-    await expect(history(page).getByRole('button')).toHaveText(['Revert', 'Revert', 'Revert']);
+    await expect(history(page).getByRole('button')).toHaveText(['Revert', 'Delete', 'Revert', 'Delete', 'Revert', 'Delete']);
   });
 });
 
@@ -560,7 +1106,7 @@ test('Revert pressed the moment the new version dialog closes: focus goes back t
 });
 
 for (const language of ['en', 'sv'] as const) {
-  test(`axe finds nothing on the Versions tab and both dialogs (${language})`, async ({ page }) => {
+  test(`axe finds nothing on the Versions tab and its three dialogs (${language})`, async ({ page }) => {
     await login(page, state({ extraNodes: [LONG] }), '/browse/lib?sel=long');
     if (language === 'sv') await page.getByRole('radio', { name: 'Svenska' }).click();
     const t = (en: string, sv: string) => (language === 'en' ? en : sv);
@@ -576,6 +1122,10 @@ for (const language of ['en', 'sv'] as const) {
     await page.keyboard.press('Escape');
     await history(page).getByRole('button', { name: t('Revert to version 4.2', 'Återställ till version 4.2') }).click();
     await expect(dialog(page)).toBeVisible();
+    await check();
+    await page.keyboard.press('Escape');
+    await history(page).getByRole('button', { name: t('Delete version 4.2', 'Ta bort version 4.2') }).click();
+    await expect(confirm(page)).toBeVisible();
     await check();
   });
 }

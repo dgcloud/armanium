@@ -67,7 +67,7 @@ export function useRefused() {
   return (error: unknown, node: AppNode, kind: WriteError = writeError(error)) => {
     // "or something in it" only for a folder.
     notify({ kind: 'error', text: t(kind === 'locked' && !node.isFolder ? 'errorLockedFile' : ERROR_TEXT[kind], { name: node.name }) });
-    void refreshNode(qc, node);
+    return refreshNode(qc, node);
   };
 }
 
@@ -84,7 +84,7 @@ export function ActionDialog({ title, busy, onClose, alert = false, wide = false
   return (
     <ModalOverlay className="modal-overlay" isOpen isDismissable onOpenChange={(isOpen) => !isOpen && !busy && onClose()}>
       <Modal className={wide ? 'modal modal-wide' : 'modal'}>
-        <Dialog className="dialog" role={alert ? 'alertdialog' : 'dialog'}>
+        <Dialog className="app-dialog" role={alert ? 'alertdialog' : 'dialog'}>
           <Heading slot="title" className="dialog-title">{title}</Heading>
           {children}
         </Dialog>

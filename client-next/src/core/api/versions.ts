@@ -64,3 +64,14 @@ export async function revertVersion(nodeId: string, label: string, { major, comm
   const res = await apis.versions.revertVersion(nodeId, label, { majorVersion: major, ...(comment && { comment }) });
   return res.entry?.id ?? '';
 }
+
+/**
+ * DELETE /nodes/{id}/versions/{label}. Checked on ACS 26.1: needs the delete permission on the node (the
+ * node's `allowableOperations` has `delete`); without it 403, and on a locked document only the lock owner
+ * may. 204 without a body; the other labels stay as they are. An unknown or already deleted label is 404,
+ * the only remaining version 422. The API also deletes the CURRENT version and then reverts the document to
+ * the one before: the client never asks for that.
+ */
+export async function deleteVersion(nodeId: string, label: string): Promise<void> {
+  await apis.versions.deleteVersion(nodeId, label);
+}
