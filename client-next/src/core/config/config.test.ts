@@ -40,6 +40,19 @@ describe('parseConfig', () => {
     expect(warn).toHaveBeenCalledTimes(6);
   });
 
+  it('shows Shared Files and My Files unless switched off, and refuses anything but a boolean', () => {
+    expect(DEFAULT_CONFIG.roots).toEqual({ sharedFiles: true, myFiles: true });
+    expect(parseConfig({ roots: { myFiles: false } }).roots).toEqual({ sharedFiles: true, myFiles: false });
+    expect(parseConfig({ roots: { sharedFiles: false, myFiles: false } }).roots).toEqual({ sharedFiles: false, myFiles: false });
+    expect(parseConfig({ roots: {} }).roots).toEqual(DEFAULT_CONFIG.roots);
+    expect(warn).not.toHaveBeenCalled();
+    for (const bad of [true, 'no', null, []]) expect(parseConfig({ roots: bad }).roots).toEqual(DEFAULT_CONFIG.roots);
+    expect(warn).toHaveBeenCalledTimes(4);
+    // A bad value falls back for its own field only.
+    expect(parseConfig({ roots: { sharedFiles: 'no', myFiles: false } }).roots).toEqual({ sharedFiles: true, myFiles: false });
+    expect(warn).toHaveBeenCalledTimes(5);
+  });
+
   it('accepts a valid config unchanged', () => {
     const json = {
       appName: 'Archive',
@@ -49,9 +62,10 @@ describe('parseConfig', () => {
       defaultLanguage: 'sv',
       theme: { '--header-bg': '#003300', '--primary': '#005500' },
     };
-    // searchFacets, formsConfig, onlineEdit and sites were added later; leaving them out keeps the defaults.
+    // searchFacets, formsConfig, onlineEdit, sites and roots were added later; leaving them out keeps the defaults.
     expect(parseConfig(json)).toEqual({
       ...json, searchFacets: DEFAULT_CONFIG.searchFacets, formsConfig: 'forms.config.json', onlineEdit: { enabled: false }, sites: DEFAULT_CONFIG.sites,
+      roots: DEFAULT_CONFIG.roots,
     });
     expect(warn).not.toHaveBeenCalled();
   });

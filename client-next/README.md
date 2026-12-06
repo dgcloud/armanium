@@ -29,6 +29,7 @@ and are reported with `console.warn`.
 | `searchFacets` | Facets in the Refine panel of the search page, see below |
 | `formsConfig` | The forms config file, relative to the app base (default `forms.config.json`), see "Properties and forms configuration" |
 | `sites` | `{ "createGroup": "GROUP_ALFRESCO_ADMINISTRATORS" }`: the group whose members are offered **Create site**, see "Site administration". `""` or `null`: nobody (an administrator included); a name without the `GROUP_` prefix gets it |
+| `roots` | `{ "sharedFiles": true, "myFiles": true }`: the **Shared Files** and **My Files** rows above the Sites, see "Shared Files and My Files". A value that is not `true` or `false` is the default (on) |
 | `onlineEdit` | `{ "enabled": false }`: edit documents in the browser with the repository's OnlyOffice plugin, see "Online editing" (off in the shipped file; on in the local stack's `docker/client/app.config.json`) |
 
 `public/theme.css` is an optional per-customer stylesheet. The core styles are in a CSS cascade layer (`@layer core`), so unlayered rules in `theme.css` override them regardless of load order.
@@ -237,19 +238,30 @@ when the file is read and when a value is checked; a model REGEX is read without
 ## Search
 
 `/search` runs the Search API (AFTS) through `src/core/api/search.ts`; the whole state is in the URL
-(`q`, `site`, `type`, `sort`, `f.<facet id>`, `modified`, `from`, `to`, `mine`, `locked`, `sel`). It searches the
-document libraries of all sites, or of one site. Words are optional when a filter is set (e.g. only
+(`q`, `site` or `root`, `type`, `sort`, `f.<facet id>`, `modified`, `from`, `to`, `mine`, `locked`, `sel`). It searches the
+document libraries of all sites, or of one site, or Shared Files or My Files. **"All sites" means the sites only**: the two
+folders are never part of it (the scope is the sites' document libraries), so a document in My Files is found only by
+searching My Files. `root=shared` or `root=my` is the scope of Shared Files or My Files; it is never combined with `site` (the
+site wins), and an unknown value, a root that is switched off in the config or one the user cannot read (403, 404) is no scope: the
+search is over all sites, without an error. A search opened with a root waits for the roots to be resolved before it asks the
+repository. A root whose request *failed* (server error, network) is unknown, not absent: the search page shows its error state, with
+no request sent (another scope would answer a question nobody asked), the header's scope list and the mobile scope chips keep that root
+as the scope (so searching again does not widen it), and the root is asked for again on the next load. Words are optional when a filter is set (e.g. only
 `mine=1`: what the signed-in user created or last modified; `locked=1`: locked or checked-out documents).
 
-Inside a site, the browse panel's Filter section opens this search scoped to the site, with its text or a
+Inside a site, or inside Shared Files or My Files, the browse panel's Filter section (titled "Search in the site",
+"Search in Shared Files" or "Search in My Files") opens this search scoped there, with its text or a
 quick filter (My documents, Modified last week, Checked out); the results page has the same quick
-filters in its Refine panel, and widening the scope in the header keeps all filters.
+filters in its Refine panel, and widening the scope in the header keeps all filters. The header's scope list offers
+All sites and the site or root the user is in (on the search page: the one searched); the search page says "in Shared Files"
+beside the count, hides the Site facet as for a site, and shows a hit's place as the root's name and the folders below
+it (also the Location row of a folder's details). Closing a search that started nowhere known goes back to the root.
 
 `searchFacets` lists the Refine panel's facets in order:
 
 | Entry | Facet |
 |-------|-------|
-| `{ "type": "site" }` | Site (by title); hidden when the search is limited to one site |
+| `{ "type": "site" }` | Site (by title); hidden when the search is limited to one site or to Shared Files or My Files |
 | `{ "type": "fileType" }` | Mimetype, with the server's readable name |
 | `{ "type": "modified" }` | Last week, 3 months, year, or a from/to range |
 | `{ "type": "creator" }` | Creator |
@@ -337,7 +349,7 @@ Delete asks once (folders with their content) and Undo restores all.
 Copy to… / Move to… (`src/core/actions/DestinationDialog.tsx`) pick a site (the user's memberships above consumer,
 filtered, ten at a time) and a folder in it (a lazily loaded tree). Folders without `create` are shown but not
 selectable, with the reason; Copy and Move both exclude the items' current folder (copying there is a name conflict),
-and Move also excludes the items themselves and everything below a moved folder (folder lists carry no path, so the
+and Move also excludes the items themselves and everything below a moved folder (the
 tree's own ancestry decides "below"). Move needs `delete` on the item, Copy nothing beyond read. After a move, Undo moves the items back.
 Checked on ACS 26.1:
 
@@ -430,6 +442,54 @@ nothing is written: the tab says someone else changed the permissions meanwhile 
 row's role select does not offer a role the authority already holds in another row. A refusal shows the repository's reason (e.g. "unknown authority") and reloads the item; no answer
 says the change may or may not have been made. Items below a changed folder load their permissions and actions again
 when shown.
+
+## Shared Files and My Files
+
+The repository's Shared folder (everyone may add to it) and the signed-in user's home folder, browsed like a site's folders.
+Two rows above the Sites in the left panel (also in the mobile drawer), **Shared Files** and **My Files** (**Delade filer**,
+**Mina filer**), link to `/shared` and `/my`, which open the folder as `/site/:id` opens a site's library. They are also search
+scopes (see Search) and destinations of Copy to…, Move to… and Restore to… (see below). Not included: other users' homes, the rest
+of Company Home, and a search scope that combines everything.
+
+- **Config**: `roots.sharedFiles` and `roots.myFiles` (both on by default). A root that is off is never asked for, and its route goes to `/`.
+- **How they are found**: by node id, never by name (the names are repository data: the home folder is named after the user id, and
+  "Shared" and "User Homes" can be renamed). `GET /nodes/-shared-` and `GET /nodes/-my-` are read once per session; a root that
+  cannot be read (403, 404) is simply not offered, without an error, and not asked for again this session. Any other failure (5xx,
+  network) is not kept: the root is left out for now and asked for again whenever a component that wants the roots mounts (no
+  polling), and a search in it shows its error state meanwhile (see Search); `/my` and `/shared` say that loading failed, not "not
+  found". While a root has failed its folder cannot be told by id, so it fails closed: any folder outside the sites and outside the
+  other, resolved root is treated like a root folder (nothing that changes it is offered) and shows the repository's own folder
+  names; documents keep what the repository allows. Folder lists therefore ask for `path` of each row, to tell what a row is. A node inside a site never waits for the roots; a
+  node outside the sites waits until both have answered (either way), so that the repository's folder names are never shown for a
+  root's folder. A node is in a root when its `path.elements` hold that id; its
+  breadcrumb then starts at the root, named by the UI language, not "Company Home / User Homes / <user id>".
+- **In a root**: the Folders section is the root's tree (the current folder open and marked), no site is marked current, and the Filter
+  section searches the root ("Search in Shared Files", "Search in My Files"). On `/` with no site to land in the client opens My Files, else Shared Files, else says there is no site.
+- **On the root itself**: nothing that changes it, though the repository would allow some of it: no rename, move, delete, copy, zip
+  download, aspects, favourite, comments or permission editing; the details panel shows the folder's information (as for a site's
+  library) without the site's parts. Create and Upload are offered when `allowableOperations` lists `create`. Everything inside follows
+  `allowableOperations` as anywhere.
+- **What the repository answers** (ACS 26.1, probed with non-admin users): Shared lists `["create"]` for everyone and has the same id for
+  all; My Files lists `["delete","update","create","updatePermissions"]` (the reason the client refuses them); anything in another
+  user's home is 403. In Shared an item has operations for its creator only: another user's folder lists `["create"]` (anyone may add to
+  it), another user's document nothing, and `DELETE` of it is 403, so a folder holding another user's item cannot be deleted.
+  `ANCESTOR:"workspace://SpacesStore/<id>"` finds everything below a root at any depth, also for the user's own home
+  (another user's home id gives no hits, no error); it is the search scope of a root. A `SITE` facet on such a search buckets
+  Shared as `_SHARED_FILES_` and the rest outside the sites (My Files) as `_REPOSITORY_`; neither is a site, and the Site facet
+  leaves both out.
+- **Search**: the scope filter of a root is `ANCESTOR:"workspace://SpacesStore/<root id>"` (by id, never a path by name), instead of the
+  sites' `PATH:…documentLibrary//*`. Hits are placed below the root (`locateNode` with the roots), so their folder path starts
+  under it.
+- **Destinations**: the destination picker (Copy to…, Move to…, and the trashcan's Restore to…) lists the enabled roots that could be
+  resolved above the sites, as a list named "Other places" ("Andra platser", not after its rows: one of them may be off) under the
+  column heading "Place" ("Plats", the column holds sites and roots; the hint before a choice says "Choose a place first."); a root shows a folder tree whose first row is the root, named as the root, and is a destination itself
+  when the user may add there. It starts in the root the item is in, as it starts in the item's site. Folders are refused by
+  `allowableOperations` as everywhere (in Shared every folder lists `create` for its creator and for others' folders too, so any
+  folder can take items); the folder the items are in is refused too and, for a move, the folder moved and what is inside it. Copy
+  and move between a site and a root, both ways, and within a root, work. A notice naming the root as destination says "Shared Files"
+  or "My Files", not "Shared" or the user id. Copy to… and Move to… are offered when the user may add somewhere: a writer role in a
+  site, or `create` on a root (read with the root, `include=allowableOperations`), so a user with no site role can still file into
+  My Files.
 
 ## Site administration
 

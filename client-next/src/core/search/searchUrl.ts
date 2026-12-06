@@ -1,12 +1,14 @@
 import { DEFAULT_SEARCH, hasFilters, MAX_TEXT, type DateRange, type SearchParams, type SearchSort, type SearchType } from '../api/search';
+import type { RootKind } from '../api/roots';
 import type { SearchFacetConfig } from '../config/config';
 
-// The search state lives in the URL: q, site, type, sort, f.<facet id> (repeated), modified, from, to,
+// The search state lives in the URL: q, site or root (shared | my, never both), type, sort, f.<facet id> (repeated), modified, from, to,
 // mine=1, locked=1.
 // Defaults are left out, so a plain search is just `?q=…`. `sel` (the selected hit) is kept by the page.
 
 const TYPES: SearchType[] = ['all', 'documents', 'folders'];
 const SORTS: SearchSort[] = ['relevance', 'modified', 'name'];
+const ROOTS: RootKind[] = ['shared', 'my'];
 const RANGES: DateRange[] = ['week', 'months3', 'year', 'custom'];
 /** Selected values per facet read from a URL; more is a hand-made URL, not a click path. */
 const MAX_VALUES = 50;
@@ -30,9 +32,12 @@ export function parseSearchUrl(url: URLSearchParams, facets: SearchFacetConfig[]
     if (values.length) filters[facet.id] = values;
   }
   const modified = facets.some((f) => f.kind === 'modified') ? pick<DateRange | ''>([...RANGES, ''], url.get('modified'), '') || null : null;
+  const siteId = url.get('site') || null;
   return {
     text: (url.get('q') ?? '').slice(0, MAX_TEXT),
-    siteId: url.get('site') || null,
+    siteId,
+    // An unknown value is no scope; whether the root exists for this user is for the page to find out (it has the roots).
+    root: siteId ? null : pick<RootKind | ''>([...ROOTS, ''], url.get('root'), '') || null,
     type: pick(TYPES, url.get('type'), 'all'),
     sort: pick(SORTS, url.get('sort'), 'relevance'),
     filters,
@@ -48,6 +53,7 @@ export function searchUrl(p: SearchParams): URLSearchParams {
   const url = new URLSearchParams();
   url.set('q', p.text);
   if (p.siteId) url.set('site', p.siteId);
+  else if (p.root) url.set('root', p.root);
   if (p.type !== DEFAULT_SEARCH.type) url.set('type', p.type);
   if (p.sort !== DEFAULT_SEARCH.sort) url.set('sort', p.sort);
   for (const [id, values] of Object.entries(p.filters)) for (const v of values) url.append(`f.${id}`, v);
@@ -67,14 +73,14 @@ export const withoutFilters = (p: SearchParams): SearchParams =>
 
 /**
  * Where "Close search" goes: where the search started (router state `{ from }`), else the searched
- * site, else the start page. `from` must be a path of this app: one leading `/`, no backslash (browsers
+ * site or root, else the start page. `from` must be a path of this app: one leading `/`, no backslash (browsers
  * read `/\\host` as another origin), no control characters, and not the search itself.
  */
-export function closeSearchTarget(state: unknown, siteId: string | null): string {
+export function closeSearchTarget(state: unknown, siteId: string | null, root: RootKind | null = null): string {
   const from = (state as { from?: unknown } | null)?.from;
   // eslint-disable-next-line no-control-regex
   if (typeof from === 'string' && /^\/(?![/\\])[^\\\u0000-\u001f\u007f]*$/.test(from) && !/^\/search(?:[/?#]|$)/.test(from)) return from;
-  return siteId ? `/site/${encodeURIComponent(siteId)}` : '/';
+  return siteId ? `/site/${encodeURIComponent(siteId)}` : root ? `/${root}` : '/';
 }
 
 /** Adds or removes one facet value. */

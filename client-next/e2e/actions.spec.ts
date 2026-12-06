@@ -27,7 +27,7 @@ async function openMenu(page: Page, name: string) {
 }
 
 /** Presses Tab until `target` has focus (keyboard-only paths). */
-async function tabTo(page: Page, target: Locator, max = 40) {
+async function tabTo(page: Page, target: Locator, max = 45) {
   for (let i = 0; i < max; i++) {
     if (await target.evaluate((el) => el === document.activeElement)) return;
     await page.keyboard.press('Tab');
@@ -48,19 +48,21 @@ test.describe('what a user may do decides what is offered', () => {
     // Of a folder's actions, a reader may only download it as a zip.
     await expect(folderCards(page)).toHaveText(['Alpha', 'Beta', 'Big']);
     await openMenu(page, 'Alpha');
-    await expect(menuItems(page)).toHaveText(['Download as zip']);
+    // A reader may still file a copy into My Files, so Copy to… is there (no change of what is read).
+    await expect(menuItems(page)).toHaveText(['Download as zip', 'Copy to…']);
     await page.keyboard.press('Escape');
     await openMenu(page, 'report.pdf');
-    await expect(menuItems(page)).toHaveText(['View', 'Download']);
+    await expect(menuItems(page)).toHaveText(['View', 'Download', 'Copy to…']);
     await page.keyboard.press('Escape');
     // The current folder in the panel, then a document.
     await expect(details(page).getByRole('list', { name: 'Folder actions' })).toHaveCount(0);
     await row(page, 'report.pdf').click();
     const actions = details(page).getByRole('list', { name: 'Document actions' });
     await expect(actions.getByRole('link')).toHaveText(['View', 'Download']);
-    await expect(actions.getByRole('button')).toHaveCount(0);
+    // The only button is More…, which holds Copy to… (into My Files).
+    await expect(actions.getByRole('button')).toHaveText(['More…']);
     await page.goto('/document/report');
-    await expect(details(page).getByRole('list', { name: 'Document actions' }).getByRole('listitem')).toHaveText(['Download']);
+    await expect(details(page).getByRole('list', { name: 'Document actions' }).getByRole('listitem')).toHaveText(['Download', 'More…']);
     await page.goto('/search?q=report&sel=report');
     await expect(details(page).getByRole('heading', { level: 3 })).toHaveText('report.pdf');
     await expect(details(page).getByRole('button', { name: /Edit properties|Delete/ })).toHaveCount(0);

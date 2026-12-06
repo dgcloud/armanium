@@ -41,8 +41,16 @@ invented sample data.
 ## Layout – desktop
 
 - **Header** (62px, accent bg): logo, site name + id + description, global search
-  (→ search results), language SV/EN, user, logout.
-- **Left panel** (nav + filter): sections Samarbetsytor, Mappar (tree), Favoriter
+  (→ search results), language SV/EN, user, logout. The scope list beside the search field offers *Alla samarbetsytor* and, inside
+  a site or inside *Delade filer* or *Mina filer*, that one (on the search page: the one searched); the mobile chips offer the same.
+  *Alla samarbetsytor* never includes the two folders. On the results page the line next to the count says *i Delade filer* /
+  *i Mina filer*, the Site facet is hidden as for a site, a hit shows the root's name and the folders below it, and *Plats* in a
+  folder's details reads e.g. *Delade filer / Policies*.
+- **Left panel** (nav + filter): first two rows **Delade filer** and **Mina filer** (the repository's Shared folder and the
+  user's home folder; no heading and no pin, styled and marked current like a site row; each is left out when switched off in
+  the config or not readable; inside one of them no site is current, Mappar shows its tree and Filter searches it, titled
+  *Sök i Delade filer* / *Sök i Mina filer*), then the
+  sections Samarbetsytor, Mappar (tree), Favoriter
   (collapsible), Filter (free text, quick filters *Mina dokument / Ändrade senaste veckan /
   Utcheckade*, modified range, file type, tags), and last **Papperskorg** (Trashcan): one sentence
   that deleted documents and folders are kept and can be restored, and the link *Visa papperskorgen*
@@ -130,5 +138,8 @@ separators keyboard-operable, text contrast ≥ 4.5:1 (the `--faint` grey is dec
 
 - Desktop pages are not yet responsive in the mockups; switch to mobile layout below ~768px.
 - Favoriter / Senaste views (mobile) not designed.
-- Multi-file upload queue, dialogs for Skapa / Flytta till / Dela not designed.
+- Multi-file upload queue, dialogs for Skapa / Flytta till / Dela not designed. The Copy/Move destination picker (not in the
+  mockups) has two columns: first *Delade filer* and *Mina filer* (a short list, only those enabled and readable), then the
+  *Samarbetsyta* list with its filter; the second column is the folder tree of what is chosen, its first row named as the
+  site or root. It starts in the site or root the item is in.
 - Configurable forms: the Egenskaper tab groups are where per-installation form config renders.

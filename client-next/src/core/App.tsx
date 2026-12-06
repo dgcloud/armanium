@@ -3,7 +3,7 @@ import { useAuth } from './auth/AuthContext';
 import { useT } from './i18n';
 import { LoginPage } from './pages/LoginPage';
 import { BrowsePage } from './pages/BrowsePage';
-import { HomePage, SitePage } from './pages/HomePage';
+import { HomePage, RootPage, SitePage } from './pages/HomePage';
 import { DocumentPage } from './pages/DocumentPage';
 import { EditorPage } from './pages/EditorPage';
 import { NewDocumentPage } from './pages/NewDocumentPage';
@@ -38,6 +38,8 @@ export default function App() {
       <Route element={<Shell />}>
         <Route index element={<HomePage />} />
         <Route path="site/:siteId" element={<SitePage />} />
+        <Route path="shared" element={<RootPage kind="shared" />} />
+        <Route path="my" element={<RootPage kind="my" />} />
         <Route path="browse/:folderId" element={<BrowsePage />} />
         <Route path="search" element={<SearchPage />} />
         <Route path="document/:id" element={<DocumentPage />} />

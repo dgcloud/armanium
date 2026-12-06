@@ -1,4 +1,4 @@
-import { isSiteLibrary } from '../api/location';
+import { isBrowseRoot } from '../api/location';
 import type { AppComment } from '../api/comments';
 import type { PermissionNode } from '../actions/permissions';
 
@@ -20,7 +20,7 @@ const lockAllowsComments = (node: PermissionNode, userId: string | null): boolea
  * The repository has no operation for commenting, so `update` stands for it; see `lockAllowsComments`.
  */
 export const mayComment = (node: PermissionNode, userId: string | null): boolean =>
-  !isSiteLibrary(node) && node.allowableOperations.includes('update') && lockAllowsComments(node, userId);
+  !isBrowseRoot(node) && node.allowableOperations.includes('update') && lockAllowsComments(node, userId);
 
 export type CommentAction = 'edit' | 'delete';
 

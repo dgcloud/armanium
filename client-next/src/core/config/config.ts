@@ -17,6 +17,8 @@ export interface AppConfig {
   onlineEdit: { enabled: boolean };
   /** Site administration; `createGroup` is who gets "Create site" (a group id with `GROUP_`), null: nobody. */
   sites: { createGroup: string | null };
+  /** The Shared Files and My Files folders in the left panel (the repository's Shared folder and the user's home folder). */
+  roots: { sharedFiles: boolean; myFiles: boolean };
 }
 
 /** The repository's administrators: the user's `isAdmin` capability stands for membership, so no request is made. */
@@ -65,6 +67,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   formsConfig: 'forms.config.json',
   onlineEdit: { enabled: false },
   sites: { createGroup: DEFAULT_CREATE_GROUP },
+  roots: { sharedFiles: true, myFiles: true },
 };
 
 const isLanguage = (v: unknown): v is Language =>
@@ -156,9 +159,22 @@ export function parseConfig(json: unknown): AppConfig {
     else if (g !== undefined) warn('sites', 'expected { "createGroup": a group id, "" or null }');
   }
 
+  const roots = { ...DEFAULT_CONFIG.roots };
+  if (raw.roots !== undefined) {
+    const o = raw.roots as Record<string, unknown> | null;
+    if (typeof o === 'object' && o !== null && !Array.isArray(o)) {
+      for (const key of ['sharedFiles', 'myFiles'] as const) {
+        if (typeof o[key] === 'boolean') roots[key] = o[key];
+        else if (o[key] !== undefined) warn(`roots.${key}`, 'expected true or false');
+      }
+    } else {
+      warn('roots', 'expected { "sharedFiles": true or false, "myFiles": true or false }');
+    }
+  }
+
   return {
     appName: str('appName'), logoText: str('logoText'), logoUrl, languages, defaultLanguage, theme,
-    searchFacets: parseSearchFacets(raw.searchFacets, warn), formsConfig, onlineEdit, sites,
+    searchFacets: parseSearchFacets(raw.searchFacets, warn), formsConfig, onlineEdit, sites, roots,
   };
 }
 

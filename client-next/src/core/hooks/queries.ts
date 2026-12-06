@@ -15,6 +15,8 @@ import { addFavourite, FAVOURITES_PAGE_SIZE, listFavourites, listPinnedSites, pi
 import { search, SEARCH_PAGE_SIZE, searchQuery, searchTypeCounts, type SearchParams } from '../api/search';
 import { useAuth } from '../auth/AuthContext';
 import { getConfig } from '../config/config';
+import { useT } from '../i18n';
+import { resolveRoot, type BrowseRoot, type RootKind } from '../api/roots';
 import { getNode, listChildren, PAGE_SIZE, type AppNode, type ChildKind, type Page } from '../api/nodes';
 import { listVersions, VERSIONS_PAGE_SIZE } from '../api/versions';
 import { getLinkedNode } from '../api/checkout';
@@ -46,6 +48,8 @@ export const queryKeys = {
   /** The ids of the groups the user is in. */
   myGroups: () => ['myGroups'] as const,
   documentLibrary: (siteId: string) => ['documentLibrary', siteId] as const,
+  /** The node id of Shared Files or My Files. */
+  browseRoot: (kind: RootKind) => ['browseRoot', kind] as const,
   /** Every single node; a shorter key matches the longer ones below. */
   nodes: () => ['node'] as const,
   node: (nodeId: string) => ['node', nodeId] as const,
@@ -133,14 +137,15 @@ export function useMySites() {
 }
 
 /**
- * Whether the user has a site role that may add items somewhere, so copy and move have a
- * destination; false until known. Further pages load only until one such site is found.
+ * Whether the user has a site role that may add items somewhere, or may add to Shared Files or My Files, so copy and
+ * move have a destination; false until known. Further pages load only until one such site is found.
  * shortcut: permissions set on single folders outside the user's sites are not seen; ask the
  * repository per folder (the picker does) if installations rely on them.
  */
 export function useMayFile(): boolean {
   const query = useMySites();
-  const found = !!query.data?.pages.some((p) => p.items.some((s) => WRITER_ROLES.includes(s.role ?? '')));
+  const inRoot = useBrowseRoots().roots.some((r) => r.canCreate);
+  const found = inRoot || !!query.data?.pages.some((p) => p.items.some((s) => WRITER_ROLES.includes(s.role ?? '')));
   useFetchUntil(query, found);
   return found;
 }
@@ -219,6 +224,37 @@ export function useDocumentLibrary(siteId: string | undefined) {
     staleTime: Infinity,
     retry: retryUnlessClientError,
   });
+}
+
+const ROOT_KINDS: RootKind[] = ['shared', 'my'];
+
+/**
+ * Shared Files and My Files as far as the config enables them and the repository lets the user read them (a root
+ * that cannot be read, 403 or 404, is left out without an error and not asked for again this session). `isPending`
+ * until each root has answered once. `failed` lists the roots whose request failed otherwise (server error, network):
+ * unknown, not absent, and asked again whenever a component that wants the roots mounts.
+ */
+export function useBrowseRoots(): { roots: BrowseRoot[]; isPending: boolean; failed: RootKind[] } {
+  const t = useT();
+  const enabled = getConfig().roots;
+  const found = useQueries({
+    queries: ROOT_KINDS.map((kind) => ({
+      queryKey: queryKeys.browseRoot(kind),
+      queryFn: () => resolveRoot(kind),
+      enabled: kind === 'shared' ? enabled.sharedFiles : enabled.myFiles,
+      staleTime: Infinity,
+      gcTime: Infinity,
+      retry: 1,
+    })),
+  });
+  const labels = { shared: t('rootSharedFiles'), my: t('rootMyFiles') };
+  // Still failed while it is asked again: neither pending (no page waits for a retry) nor absent.
+  const failed = (q: (typeof found)[number]) => q.data === undefined && q.errorUpdatedAt > 0;
+  return {
+    roots: ROOT_KINDS.flatMap((kind, i) => (found[i].data ? [{ kind, ...found[i].data!, label: labels[kind] }] : [])),
+    isPending: found.some((q) => q.isLoading && !failed(q)),
+    failed: ROOT_KINDS.filter((_, i) => failed(found[i])),
+  };
 }
 
 export function useNode(nodeId: string | undefined) {
@@ -433,6 +469,9 @@ export const useAddFavourite = () =>
 export const useRemoveFavourite = () =>
   useFavouriteMutation((v: { nodeId: string }) => removeFavourite(v.nodeId));
 
+/** The resolved root a search is limited to; null for sites, and while the root is not (yet) known. */
+const useSearchRoot = (params: SearchParams): BrowseRoot | null => useBrowseRoots().roots.find((r) => r.kind === params.root) ?? null;
+
 /**
  * Pages of 25 hits for the search in `params`; the first page also carries facets and type counts.
  * The previous search stays on screen while the next one loads, so the Refine panel's controls keep
@@ -440,12 +479,14 @@ export const useRemoveFavourite = () =>
  */
 export function useSearch(params: SearchParams) {
   const userId = useAuth().user?.id ?? null;
+  const root = useSearchRoot(params);
   return useInfiniteQuery({
     queryKey: queryKeys.searchResults(params, userId),
-    queryFn: ({ pageParam }) => search(params, getConfig().searchFacets, pageParam, userId),
+    queryFn: ({ pageParam }) => search(params, getConfig().searchFacets, pageParam, userId, root),
     initialPageParam: 0,
     getNextPageParam: (last) => (last.hasMoreItems ? last.skipCount + SEARCH_PAGE_SIZE : undefined),
-    enabled: searchQuery(params) !== null,
+    // A search in a root waits for the root: without it the query would have no scope.
+    enabled: searchQuery(params) !== null && (!params.root || !!root),
     placeholderData: keepPreviousData,
   });
 }
@@ -453,10 +494,11 @@ export function useSearch(params: SearchParams) {
 /** Documents and folders without the type chip; only asked for while a chip other than All is chosen. */
 export function useSearchTypeCounts(params: SearchParams) {
   const userId = useAuth().user?.id ?? null;
+  const root = useSearchRoot(params);
   return useQuery({
     queryKey: queryKeys.searchTypeCounts(params, userId),
-    queryFn: () => searchTypeCounts(params, getConfig().searchFacets, userId),
-    enabled: params.type !== 'all' && searchQuery(params) !== null,
+    queryFn: () => searchTypeCounts(params, getConfig().searchFacets, userId, root),
+    enabled: params.type !== 'all' && searchQuery(params) !== null && (!params.root || !!root),
     placeholderData: keepPreviousData,
   });
 }

@@ -102,19 +102,19 @@ test.describe('download', () => {
     await expect(dialog(page).getByRole('alert')).toHaveText('The zip file could not be prepared: it or the folder no longer exists.');
   });
 
-  test('a reader: the bar offers Download only, and the zip works', async ({ page }) => {
+  test('a reader: the bar offers Download and Copy to… (into My Files) only, and the zip works', async ({ page }) => {
     const s = state();
     await mockBackend(page, s);
     await page.goto('/browse/lib');
     await signIn(page, 'rita');
     await check(page, 'report.pdf').click();
     await check(page, 'budget.xlsx').click();
-    await expect(bar(page).getByRole('button')).toHaveText(['Download', 'Select all 8', 'Clear selection']);
+    await expect(bar(page).getByRole('button')).toHaveText(['Download', 'Copy to…', 'Select all 8', 'Clear selection']);
     const download = page.waitForEvent('download');
     await bar(page).getByRole('button', { name: 'Download' }).click();
     expect((await download).suggestedFilename()).toBe('archive.zip');
     await page.getByRole('button', { name: 'More actions for Alpha', exact: true }).click();
-    await expect(page.getByRole('menuitem')).toHaveText(['Download as zip']);
+    await expect(page.getByRole('menuitem')).toHaveText(['Download as zip', 'Copy to…']);
   });
 
   test('Swedish', async ({ page }) => {

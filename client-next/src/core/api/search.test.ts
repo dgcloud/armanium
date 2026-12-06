@@ -108,6 +108,13 @@ describe('scopeQuery', () => {
     expect(scopeQuery('swsdp')).toBe(`${LIBRARIES} AND SITE:"swsdp"`);
     expect(scopeQuery('a" OR TEXT:"b')).toBe(`${LIBRARIES} AND SITE:"a\\" OR TEXT:\\"b"`);
   });
+
+  it('limits a root to everything below its folder, by id and not by path', () => {
+    expect(scopeQuery(null, 'abc-123')).toBe('ANCESTOR:"workspace://SpacesStore/abc-123"');
+    // A root is no site: only the root's own filter is there, never the sites' libraries.
+    expect(scopeQuery(null, 'x" OR ANCESTOR:"y')).toBe('ANCESTOR:"workspace://SpacesStore/x\\" OR ANCESTOR:\\"y"');
+    expect(scopeQuery(null, 'abc')).not.toContain('PATH');
+  });
 });
 
 describe('modifiedQuery', () => {
@@ -182,6 +189,22 @@ describe('buildSearchRequest', () => {
     expect(request.facetFields).toBeUndefined();
     expect(request.facetQueries).toBeUndefined();
     expect(request.highlight).toBeDefined();
+  });
+
+  const sharedRoot = { kind: 'shared' as const, id: 'sh-1', label: 'Shared Files', canCreate: true };
+
+  it('scopes a root search to the root, in the search and in the type counts', () => {
+    const p = params({ root: 'shared' });
+    expect(buildSearchRequest(p, facets, 0, null, sharedRoot)!.filterQueries![0]).toEqual({ query: 'ANCESTOR:"workspace://SpacesStore/sh-1"' });
+    expect(buildTypeCountsRequest(p, facets, null, sharedRoot)!.filterQueries![0]).toEqual({ query: 'ANCESTOR:"workspace://SpacesStore/sh-1"' });
+  });
+
+  it('never searches without the scope: a root search needs its root, and the right one', () => {
+    expect(() => buildSearchRequest(params({ root: 'my' }), facets)).toThrow(/not resolved/);
+    expect(() => buildSearchRequest(params({ root: 'my' }), facets, 0, null, sharedRoot)).toThrow(/not resolved/);
+    expect(() => buildTypeCountsRequest(params({ root: 'shared' }), facets)).toThrow(/not resolved/);
+    // A root given to a search that is none of its business changes nothing.
+    expect(buildSearchRequest(params({}), facets, 0, null, sharedRoot)!.filterQueries![0]).toEqual({ query: LIBRARIES });
   });
 
   it('scopes to one site', () => {
@@ -282,7 +305,7 @@ describe('mapSearchResult', () => {
       context: {
         facetQueries: [{ label: 'folders', count: 10 }, { label: 'documents', count: 12 }],
         facetsFields: [
-          { label: 'facet0', buckets: [{ label: 'swsdp', count: 19 }, { label: '_REPOSITORY_', count: 3 }] },
+          { label: 'facet0', buckets: [{ label: 'swsdp', count: 19 }, { label: '_REPOSITORY_', count: 3 }, { label: '_SHARED_FILES_', count: 2 }] },
           { label: 'facet1', buckets: [{ label: 'application/pdf', display: 'Adobe PDF Document', count: 1 }, { label: 'text/x-odd', count: 0 }] },
           { label: 'facet3', buckets: [{ label: 'abeecher', display: 'Alice Beecher', count: 5 }] },
         ],
@@ -334,6 +357,19 @@ describe('mapSearchResult', () => {
       creator: [{ value: 'abeecher', label: 'Alice Beecher', count: 5 }],
     });
     expect(page.typeCounts).toEqual({ documents: 12, folders: 10 });
+  });
+
+  it('places a hit below the root searched in, not at the Company Home path', () => {
+    const inRoot = (elements: string[]) => ({
+      list: { entries: [{ entry: { id: 'n2', name: 'a.txt', isFile: true, isFolder: false, path: { elements: elements.map((name, i) => ({ id: `q${i}`, name })) } } }] },
+    }) as unknown as ResultSetPaging;
+    const root = { kind: 'shared' as const, id: 'q1', label: 'Shared Files', canCreate: true };
+    // The root's own folder name ("Shared") is repository data; the hit's folders start below it.
+    expect(mapSearchResult(inRoot(['Company Home', 'Shared', 'Policies', 'Old']), facets, root).items[0])
+      .toMatchObject({ siteId: null, root: 'shared', folderPath: ['Policies', 'Old'] });
+    expect(mapSearchResult(inRoot(['Company Home', 'Shared']), facets, root).items[0]).toMatchObject({ root: 'shared', folderPath: [] });
+    // Without the root (a search in the sites) the same path is no root.
+    expect(mapSearchResult(inRoot(['Company Home', 'Shared', 'Policies']), facets).items[0]).toMatchObject({ siteId: null, root: null });
   });
 
   it('has no facets or counts on later pages', () => {

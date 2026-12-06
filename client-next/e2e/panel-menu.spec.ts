@@ -86,13 +86,13 @@ test('the Versions tab keeps its plain button; there is no More button when noth
   await expect(panelMore(page)).toHaveText('Mer…');
 });
 
-test('a reader sees View, Download and a More with Download as only; a document with no other action has no More', async ({ page }) => {
+test('a reader sees View, Download and a More with Download as and Copy to… (into My Files) only; a document with no other action has Copy to… only', async ({ page }) => {
   await open(page, fixtures(), '/browse/lib?sel=repo', 'rita');
-  await expect.poll(() => panelMenuItems(page)).toEqual(['Download as…']);
+  await expect.poll(() => panelMenuItems(page)).toEqual(['Download as…', 'Copy to…']);
   await page.goto('/browse/lib?sel=photo');
   await expect(details(page).getByRole('heading', { name: 'photo.png' })).toBeVisible();
   await expect(details(page).getByRole('list', { name: 'Document actions' }).getByRole('link')).toHaveText(['View', 'Download']);
-  await expect(panelMore(page)).toHaveCount(0);
+  await expect.poll(() => panelMenuItems(page)).toEqual(['Copy to…']);
 });
 
 test('keyboard: Tab to More, Enter opens the menu on its first item, Escape closes it with focus back on the button', async ({ page }) => {

@@ -129,14 +129,15 @@ test.describe('what the bar offers', () => {
     await expect(bar(page).getByRole('button', { name: 'Copy to…' })).toBeVisible();
   });
 
-  test('a consumer gets no change action and no copy (no site to add to)', async ({ page }) => {
+  test('a consumer gets no change action; copy only since My Files takes it (no site to add to)', async ({ page }) => {
     await mockBackend(page, state());
     await page.goto('/browse/lib');
     await signIn(page, 'rita');
     await check(page, 'report.pdf').click();
     await expect(bar(page)).toContainText('1 selected');
     await expect(bar(page).getByRole('button', { name: 'Delete' })).toHaveCount(0);
-    await expect(bar(page).getByRole('button', { name: /Copy|Move/ })).toHaveCount(0);
+    await expect(bar(page).getByRole('button', { name: /Move/ })).toHaveCount(0);
+    await expect(bar(page).getByRole('button', { name: 'Copy to…' })).toBeVisible();
   });
 });
 

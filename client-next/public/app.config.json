@@ -14,5 +14,6 @@
   ],
   "formsConfig": "forms.config.json",
   "sites": { "createGroup": "GROUP_ALFRESCO_ADMINISTRATORS" },
+  "roots": { "sharedFiles": true, "myFiles": true },
   "onlineEdit": { "enabled": false }
 }

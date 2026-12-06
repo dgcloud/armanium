@@ -122,7 +122,7 @@ test.describe('the switch', () => {
     // The panel's actions have rendered (the reader's Download) before the absence of Edit online means anything.
     await expect(details(page).getByRole('list', { name: 'Document actions' }).getByRole('link', { name: 'Download' })).toBeVisible();
     expect(await hasEdit(page)).toBe(false);
-    expect(await menuOf(page, 'budget.xlsx')).toEqual(['View', 'Download', 'Download as…']);
+    expect(await menuOf(page, 'budget.xlsx')).toEqual(['View', 'Download', 'Download as…', 'Copy to…']);
   });
 });
 

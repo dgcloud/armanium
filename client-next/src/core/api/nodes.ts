@@ -161,7 +161,8 @@ export async function listChildren(
   { kind, orderBy = ['name ASC'], skipCount = 0, maxItems = PAGE_SIZE }: ListChildrenOptions,
 ): Promise<Page<AppNode>> {
   const res = await apis.nodes.listNodeChildren(folderId, {
-    include: ['properties', 'isLocked', 'allowableOperations', 'aspectNames'],
+    // The path tells what a row is (inside a site? in a root?), see `isBrowseRoot`.
+    include: ['path', 'properties', 'isLocked', 'allowableOperations', 'aspectNames'],
     where: kind === 'folders' ? '(isFolder=true)' : '(isFile=true)',
     orderBy,
     skipCount,

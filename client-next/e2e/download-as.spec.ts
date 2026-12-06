@@ -52,7 +52,7 @@ test.describe('where it is offered', () => {
     await expect(page.getByRole('menuitem', { name: 'Download as…', exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
     await panelMore(page).click();
-    await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['Download as…']);
+    await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['Download as…', 'Copy to…']);
     await page.keyboard.press('Escape');
     await moreActions(page, 'locked.docx').click();
     await expect(page.getByRole('menuitem', { name: 'Download as…', exact: true })).toBeVisible();

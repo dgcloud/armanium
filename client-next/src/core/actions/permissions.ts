@@ -1,4 +1,4 @@
-import { isSiteLibrary } from '../api/location';
+import { isBrowseRoot } from '../api/location';
 import type { AppNode } from '../api/nodes';
 
 /** `create`: add children to a folder; `update`: rename or edit; `delete`: move to the trashcan. */
@@ -7,7 +7,7 @@ export type Operation = 'create' | 'update' | 'delete';
 export type PermissionNode = Pick<
   AppNode,
   'name' | 'isFolder' | 'allowableOperations' | 'isLocked' | 'lockOwner' | 'lockType' | 'pathElements'
-> & Partial<Pick<AppNode, 'workingCopy' | 'checkedOut'>>;
+> & Partial<Pick<AppNode, 'id' | 'workingCopy' | 'checkedOut'>>;
 
 /**
  * Whether `userId` may do `op` to the node; every action that changes something asks this.
@@ -19,7 +19,7 @@ export type PermissionNode = Pick<
  */
 export function can(node: PermissionNode, op: Operation, userId: string | null): boolean {
   if (op === 'create' && !node.isFolder) return false;
-  if (op !== 'create' && isSiteLibrary(node)) return false;
+  if (op !== 'create' && isBrowseRoot(node)) return false;
   if (!node.allowableOperations.includes(op) || node.workingCopy) return false;
   return !node.isLocked || (node.lockType === 'WRITE_LOCK' && userId !== null && node.lockOwner === userId);
 }

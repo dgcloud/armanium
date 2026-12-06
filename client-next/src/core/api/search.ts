@@ -3,6 +3,7 @@ import type { SearchFacetConfig } from '../config/config';
 import { apis } from './client';
 import { locateNode } from './location';
 import { mapNode, type AppNode, type Page } from './nodes';
+import type { BrowseRoot, RootKind } from './roots';
 
 // Alfresco Search API (POST /search, AFTS). Behaviour checked against ACS 26.1 with Solr:
 // - inside a quoted phrase only `"` and `\` need escaping; `*` and `?` stay wildcards even when
@@ -30,8 +31,10 @@ export type DateRange = 'week' | 'months3' | 'year' | 'custom';
 export interface SearchParams {
   /** What the user typed. */
   text: string;
-  /** Site short name; null searches all sites. */
+  /** Site short name; null searches all sites (unless `root` is set). */
   siteId: string | null;
+  /** Search in Shared Files or My Files instead of the sites; never set together with `siteId`. */
+  root: RootKind | null;
   type: SearchType;
   sort: SearchSort;
   /** Selected values per facet id, e.g. `{ fileType: ['application/pdf'] }`. */
@@ -47,7 +50,7 @@ export interface SearchParams {
 }
 
 export const DEFAULT_SEARCH: SearchParams = {
-  text: '', siteId: null, type: 'all', sort: 'relevance', filters: {}, modified: null, from: null, to: null, mine: false, locked: false,
+  text: '', siteId: null, root: null, type: 'all', sort: 'relevance', filters: {}, modified: null, from: null, to: null, mine: false, locked: false,
 };
 
 /** Any selection besides the text, type and sort; with one, a search needs no text. */
@@ -80,11 +83,13 @@ const SITE_LIBRARIES = 'PATH:"/app:company_home/st:sites/*/cm:documentLibrary//*
 
 /**
  * Where to search: everything below the document library of every site, or of one site (by short
- * name). User homes, Shared, the Data Dictionary and other site containers (wiki, discussions, data
- * lists, links) are outside. A later scope (e.g. the user's own files) belongs beside this.
+ * name), or everything below Shared Files or My Files (`rootId`, found by id: the folder names are
+ * repository data). "All sites" means the sites only: user homes, Shared, the Data Dictionary and
+ * other site containers (wiki, discussions, data lists, links) are outside. A user's home that is
+ * not their own matches nothing, as the repository hides what the user may not read.
  */
-export const scopeQuery = (siteId: string | null): string =>
-  siteId ? `${SITE_LIBRARIES} AND SITE:${quote(siteId)}` : SITE_LIBRARIES;
+export const scopeQuery = (siteId: string | null, rootId: string | null = null): string =>
+  rootId ? `ANCESTOR:${quote(`workspace://SpacesStore/${rootId}`)}` : siteId ? `${SITE_LIBRARIES} AND SITE:${quote(siteId)}` : SITE_LIBRARIES;
 
 const DOCUMENTS_AND_FOLDERS = 'TYPE:"cm:content" OR TYPE:"cm:folder"';
 
@@ -135,9 +140,11 @@ export const LOCKED_QUERY = 'ASPECT:"cm:lockable" OR ASPECT:"cm:checkedOut"';
 // Solr tags must be plain words, and facet ids can be property names (cm:author).
 const facetTag = (index: number) => `facet${index}`;
 
-/** `userId` is the signed-in user, needed by `mine`. */
-export function filterQueries(p: SearchParams, facets: SearchFacetConfig[], userId: string | null): RequestFilterQueriesInner[] {
-  const fq: RequestFilterQueriesInner[] = [{ query: scopeQuery(p.siteId) }, ...BASE_FILTERS.map((query) => ({ query }))];
+/** `userId` is the signed-in user, needed by `mine`; `root` is the resolved root of `p.root`, which a search in a root needs. */
+export function filterQueries(p: SearchParams, facets: SearchFacetConfig[], userId: string | null, root: BrowseRoot | null = null): RequestFilterQueriesInner[] {
+  // Never a query without the scope the user chose: that would list everything in the sites instead.
+  if (p.root && root?.kind !== p.root) throw new Error('search in a root that is not resolved');
+  const fq: RequestFilterQueriesInner[] = [{ query: scopeQuery(p.siteId, p.root && root ? root.id : null) }, ...BASE_FILTERS.map((query) => ({ query }))];
   if (p.type !== 'all') fq.push({ query: TYPE_FILTER[p.type], tags: ['type'] });
   if (p.mine && userId) fq.push({ query: mineQuery(userId) });
   if (p.locked) fq.push({ query: LOCKED_QUERY });
@@ -183,6 +190,7 @@ export function buildSearchRequest(
   facets: SearchFacetConfig[],
   skipCount = 0,
   userId: string | null = null,
+  root: BrowseRoot | null = null,
 ): SearchRequest | null {
   const query = searchQuery(p);
   if (!query) return null;
@@ -191,7 +199,7 @@ export function buildSearchRequest(
     query: { query, language: 'afts' },
     paging: { skipCount, maxItems: SEARCH_PAGE_SIZE },
     include: ['path', 'properties', 'isLocked', 'allowableOperations', 'aspectNames'],
-    filterQueries: filterQueries(p, facets, userId),
+    filterQueries: filterQueries(p, facets, userId, root),
     sort: SORTS[effectiveSort(p)],
     // Without words there is nothing to mark.
     ...(textQuery(p.text) && { highlight: {
@@ -219,13 +227,13 @@ export function buildSearchRequest(
 }
 
 /** Counts of documents and folders without the type chip, for when a chip other than All is chosen. */
-export function buildTypeCountsRequest(p: SearchParams, facets: SearchFacetConfig[], userId: string | null = null): SearchRequest | null {
+export function buildTypeCountsRequest(p: SearchParams, facets: SearchFacetConfig[], userId: string | null = null, root: BrowseRoot | null = null): SearchRequest | null {
   const query = searchQuery(p);
   if (!query) return null;
   return {
     query: { query, language: 'afts' },
     paging: { skipCount: 0, maxItems: 1 },
-    filterQueries: filterQueries({ ...p, type: 'all' }, facets, userId),
+    filterQueries: filterQueries({ ...p, type: 'all' }, facets, userId, root),
     facetQueries: TYPE_COUNTS,
   };
 }
@@ -233,7 +241,9 @@ export function buildTypeCountsRequest(p: SearchParams, facets: SearchFacetConfi
 export interface SearchHit extends AppNode {
   /** Site short name; null outside a site. */
   siteId: string | null;
-  /** Folder names from the document library (excluded) down to the parent. */
+  /** Shared Files or My Files when the hit is below it (only found by a search in that root). */
+  root: RootKind | null;
+  /** Folder names from the document library or the root (excluded) down to the parent. */
   folderPath: string[];
   /** Snippets per field that matched, with MARK_START/MARK_END around each match. */
   highlights: Partial<Record<HighlightField, string[]>>;
@@ -258,8 +268,8 @@ export interface SearchResultPage extends Page<SearchHit> {
   typeCounts: TypeCounts | null;
 }
 
-/** The `SITE` facet value of nodes outside any site. */
-export const NON_SITE = '_REPOSITORY_';
+/** The `SITE` facet values of nodes outside any site: Shared Files, and the rest (My Files too). */
+export const NON_SITE = ['_REPOSITORY_', '_SHARED_FILES_'];
 
 const clean = (snippet: string) => snippet.replace(/\s+/g, ' ').trim();
 
@@ -270,19 +280,20 @@ export function mapTypeCounts(res: ResultSetPaging): TypeCounts | null {
   return { documents: count('documents'), folders: count('folders') };
 }
 
-export function mapSearchResult(res: ResultSetPaging, facets: SearchFacetConfig[]): SearchResultPage {
+/** `root`: the root that was searched in, so its hits are placed below it (the other places are the sites'). */
+export function mapSearchResult(res: ResultSetPaging, facets: SearchFacetConfig[], root: BrowseRoot | null = null): SearchResultPage {
   const entries = res.list?.entries ?? [];
   const pagination = res.list?.pagination;
   const items = entries.map(({ entry }): SearchHit => {
     const node = mapNode(entry as unknown as Node);
-    const crumbs = locateNode(node, '').crumbs;
+    const where = locateNode(node, '', root ? [root] : []);
     const highlights: SearchHit['highlights'] = {};
     for (const h of entry.search?.highlight ?? []) {
       const field = HIGHLIGHT_FIELDS[h.field ?? ''];
       const snippets = (h.snippets ?? []).map(clean).filter(Boolean);
       if (field && snippets.length) highlights[field] = snippets;
     }
-    return { ...node, siteId: locateNode(node).siteId, folderPath: crumbs.slice(1, -1).map((c) => c.name), highlights };
+    return { ...node, siteId: where.siteId, root: where.root ?? null, folderPath: where.crumbs.slice(1, -1).map((c) => c.name), highlights };
   });
   const byTag = new Map((res.list?.context?.facetsFields ?? []).map((f) => [f.label, f.buckets ?? []]));
   const facetBuckets: Record<string, FacetBucket[]> = {};
@@ -290,8 +301,8 @@ export function mapSearchResult(res: ResultSetPaging, facets: SearchFacetConfig[
     const buckets = byTag.get(facetTag(i));
     if (!buckets) return;
     facetBuckets[facet.id] = buckets
-      // Nodes outside any site are bucketed under this placeholder; the scope keeps them out anyway.
-      .filter((b) => typeof b.label === 'string' && (b.count ?? 0) > 0 && !(facet.kind === 'site' && b.label === NON_SITE))
+      // Nodes outside any site are bucketed under these placeholders; a search in a root lists them, and the facet is hidden then.
+      .filter((b) => typeof b.label === 'string' && (b.count ?? 0) > 0 && !(facet.kind === 'site' && NON_SITE.includes(b.label!)))
       .map((b) => ({ value: b.label!, label: typeof b.display === 'string' && b.display ? b.display : b.label!, count: b.count ?? 0 }));
   });
   return {
@@ -323,14 +334,14 @@ export function parseHighlight(snippet: string): TextPart[] {
 
 export const stripMarks = (snippet: string): string => snippet.replace(/[]/g, '');
 
-export async function search(p: SearchParams, facets: SearchFacetConfig[], skipCount: number, userId: string | null): Promise<SearchResultPage> {
-  const request = buildSearchRequest(p, facets, skipCount, userId);
+export async function search(p: SearchParams, facets: SearchFacetConfig[], skipCount: number, userId: string | null, root: BrowseRoot | null = null): Promise<SearchResultPage> {
+  const request = buildSearchRequest(p, facets, skipCount, userId, root);
   if (!request) throw new Error('search without a term or filter');
-  return mapSearchResult(await apis.search.search(request), facets);
+  return mapSearchResult(await apis.search.search(request), facets, root);
 }
 
-export async function searchTypeCounts(p: SearchParams, facets: SearchFacetConfig[], userId: string | null): Promise<TypeCounts | null> {
-  const request = buildTypeCountsRequest(p, facets, userId);
+export async function searchTypeCounts(p: SearchParams, facets: SearchFacetConfig[], userId: string | null, root: BrowseRoot | null = null): Promise<TypeCounts | null> {
+  const request = buildTypeCountsRequest(p, facets, userId, root);
   if (!request) throw new Error('search without a term or filter');
   return mapTypeCounts(await apis.search.search(request));
 }

@@ -185,6 +185,25 @@ export const USERS: Record<string, { displayName: string; member: string[]; isAd
   rita: { displayName: 'Rita Reader', member: ['demo'] },
 };
 
+/**
+ * Shared Files and My Files, as probed on ACS 26.1 (see "Shared Files and My Files" in the README): the Shared folder and
+ * User Homes with a home folder named after each user, under Company Home. Some folders and documents in both, one of
+ * Shared's made by another user (cora; admin is the signed-in user of most tests).
+ */
+NODES.push(
+  dir('shared-files', 'Shared', 'ch'),
+  dir('shared-policies', 'Policies', 'shared-files'),
+  file('shared-policy', 'security-policy.txt', 'shared-policies', { mime: 'text/plain', size: 120, version: '1.0' }),
+  { ...dir('shared-ideas', 'Cora Ideas', 'shared-files'), creator: 'cora', modifier: 'cora' },
+  file('shared-idea', 'ideas.txt', 'shared-ideas', { mime: 'text/plain', size: 80, version: '1.0', creator: 'cora', modifier: 'cora' }),
+  file('shared-note', 'note-from-cora.txt', 'shared-files', { mime: 'text/plain', size: 60, version: '1.0', creator: 'cora', modifier: 'cora' }),
+  dir('user-homes', 'User Homes', 'ch'),
+  ...Object.keys(USERS).map((user) => ({ ...dir(`home-${user}`, user, 'user-homes'), creator: user })),
+  dir('home-admin-projects', 'Projects', 'home-admin'),
+  file('home-admin-plan', 'plan.txt', 'home-admin-projects', { mime: 'text/plain', size: 90, version: '1.0' }),
+  dir('home-cora-private', 'Cora Private', 'home-cora'),
+);
+
 /** Site managers in the mock: admin and the repository administrator. */
 const isManager = (user: string) => user === 'admin' || !!USERS[user]?.isAdmin;
 
@@ -253,6 +272,35 @@ export function permissionsOf(state: MockState, node: MockNode) {
 const defaultOps = (node: MockNode, user: string) =>
   user === 'cora' ? (node.isFolder ? ['update', 'create'] : ['update']) :
   !isManager(user) ? [] : node.isFolder ? ['delete', 'update', 'create', 'updatePermissions'] : ['delete', 'update', 'updatePermissions'];
+
+/** Where a node lies among Shared Files and the home folders: 'shared', the user whose home it is in, or null. */
+function rootArea(nodes: MockNode[], node: MockNode): 'shared' | { home: string } | null {
+  for (let n: MockNode | undefined = node; n; n = nodes.find((p) => p.id === n!.parentId)) {
+    if (n.id === 'shared-files') return 'shared';
+    if (n.parentId === 'user-homes') return { home: n.name };
+  }
+  return null;
+}
+
+/**
+ * allowableOperations there, as probed for users who are no administrators: everyone may create in Shared (not
+ * change the folder itself); an item in it has operations for its creator, other users' folders only `create`, their
+ * documents none. A user has all operations in their own home folder, also on the folder itself. Anything in another
+ * user's home answers 403 (see `unreadableHome`); null: not a node of these areas.
+ */
+function rootOps(nodes: MockNode[], node: MockNode, user: string): string[] | null {
+  const area = rootArea(nodes, node);
+  if (!area) return null;
+  const all = node.isFolder ? ['delete', 'update', 'create', 'updatePermissions'] : ['delete', 'update', 'updatePermissions'];
+  if (area !== 'shared') return area.home === user ? all : [];
+  if (node.id === 'shared-files') return ['create'];
+  return (node.creator ?? 'admin') === user ? all : node.isFolder ? ['create'] : [];
+}
+
+const unreadableHome = (nodes: MockNode[], node: MockNode, user: string) => {
+  const area = rootArea(nodes, node);
+  return !!area && area !== 'shared' && area.home !== user;
+};
 
 export interface MockState {
   expired: boolean;
@@ -788,7 +836,7 @@ export async function mockBackend(page: Pick<Page, 'route'>, state: MockState = 
         return route.fulfill(json({ entry: { id: 'TICKET_test', userId } }, 201));
       }
       const user = state.user ?? 'admin';
-      const opsOf = (n: MockNode) => state.ops?.[n.id] ?? n.ops ?? defaultOps(n, user);
+      const opsOf = (n: MockNode) => state.ops?.[n.id] ?? n.ops ?? rootOps(allNodes, n, user) ?? defaultOps(n, user);
       // `include` as the client sends it: comma-separated in the query.
       const asked = (field: string) => (url.searchParams.get('include') ?? '').split(',').includes(field);
       const opsIfAsked = (n: MockNode) => (asked('allowableOperations') ? opsOf(n) : undefined);
@@ -1040,6 +1088,8 @@ export async function mockBackend(page: Pick<Page, 'route'>, state: MockState = 
       }
       const children = pathname.match(/\/nodes\/([^/]+)\/children$/);
       if (children) {
+        const parent = allNodes.find((n) => n.id === children[1]);
+        if (parent && unreadableHome(allNodes, parent, user)) return route.fulfill(apiError(403, '11020341 Permission was denied'));
         const folders = url.searchParams.get('where') === '(isFolder=true)';
         const [field, dir] = (url.searchParams.get('orderBy') ?? 'name ASC').split(' ');
         // The real API silently ignores other fields, so a wrong sort field would pass unnoticed.
@@ -1064,11 +1114,13 @@ export async function mockBackend(page: Pick<Page, 'route'>, state: MockState = 
       }
       if (node) {
         const siteId = relative?.match(/^\/Sites\/([^/]+)\/documentLibrary$/)?.[1];
+        // The aliases of Shared Files and My Files (the signed-in user's home folder).
+        const alias = node[1] === '-shared-' ? 'shared-files' : node[1] === '-my-' ? `home-${user}` : node[1];
         const found =
           node[1] === '-root-'
             ? allNodes.find((n) => n.name === 'documentLibrary' && allNodes.find((s) => s.id === n.parentId)?.name === siteId)
-            : allNodes.find((n) => n.id === node[1]);
-        if (found && state.unreadable?.includes(found.id)) return route.fulfill(json({ error: { statusCode: 403 } }, 403));
+            : allNodes.find((n) => n.id === alias);
+        if (found && (state.unreadable?.includes(found.id) || unreadableHome(allNodes, found, user))) return route.fulfill(json({ error: { statusCode: 403 } }, 403));
         const answered = route.fulfill(found ? json({ entry: {
           ...toApiNode(found, favourites, allNodes, opsIfAsked(found), asked('path'), langOf(route)),
           ...(asked('permissions') && { permissions: permissionsOf(state, found) }),
@@ -1684,6 +1736,8 @@ function writeResponse(
     const node = find(one[1]);
     if (!node) return route.fulfill(notFound(one[1]));
     if (!opsOf(node).includes('delete')) return route.fulfill(forbidden());
+    // Like ACS 26.1 in Shared Files: a folder holding something the user may not delete cannot be deleted either.
+    if (rootArea(nodes, node) && below(node.id).some((n) => !opsOf(n).includes('delete'))) return route.fulfill(forbidden());
     // Like ACS 26.1: deleting a working copy cancels the check-out (nothing goes to the trashcan).
     if (node.workingCopyOf) {
       if (state.unreadable?.includes(node.workingCopyOf)) return route.fulfill(forbidden());
@@ -2268,7 +2322,8 @@ function dayBound(bound: string): number {
 
 function fieldValues(node: MockNode, field: string, nodes: MockNode[]): string[] | null {
   switch (field) {
-    case 'SITE': return [searchView(node, nodes).site ?? '_REPOSITORY_'];
+    // Outside the sites ACS 26.1 buckets Shared Files and everything else (My Files too) apart.
+    case 'SITE': return [searchView(node, nodes).site ?? (rootArea(nodes, node) === 'shared' ? '_SHARED_FILES_' : '_REPOSITORY_')];
     case 'content.mimetype': return node.mime ? [node.mime] : [];
     case 'creator':
     case 'cm:creator': return [node.creator ?? 'admin'];
@@ -2300,6 +2355,13 @@ function matches(q: Afts, node: MockNode, nodes: MockNode[]): boolean {
         return ASPECTS[value](node);
       }
       if (field === 'TYPE') return value === 'cm:folder' ? node.isFolder : value === 'cm:content' ? !node.isFolder : false;
+      if (field === 'ANCESTOR') {
+        const id = value.match(/^workspace:\/\/SpacesStore\/(.+)$/)?.[1];
+        if (!id) throw new AftsError(`mock: unsupported ANCESTOR ${value}`);
+        // At any depth below the folder, never the folder itself.
+        for (let p = nodes.find((n) => n.id === node.parentId); p; p = nodes.find((n) => n.id === p!.parentId)) if (p.id === id) return true;
+        return false;
+      }
       if (field === 'PATH') {
         if (value !== DOCUMENT_LIBRARIES) throw new AftsError(`mock: unsupported PATH ${value}`);
         return node.name !== 'documentLibrary' && searchView(node, nodes).site !== null;
@@ -2362,8 +2424,8 @@ export function searchResponse(
   try {
     const query = parseAfts(body.query.query);
     const filters = (body.filterQueries ?? []).map((f) => ({ q: parseAfts(f.query), tags: f.tags ?? [] }));
-    if (!(body.filterQueries ?? []).some((f) => f.query.startsWith(`PATH:"${DOCUMENT_LIBRARIES}"`))) {
-      return error(400, 'mock: every search must be limited to the document libraries');
+    if (!(body.filterQueries ?? []).some((f) => f.query.startsWith(`PATH:"${DOCUMENT_LIBRARIES}"`) || f.query.startsWith('ANCESTOR:"workspace://SpacesStore/'))) {
+      return error(400, 'mock: every search must be limited to the document libraries or to a folder');
     }
     for (const { field, value } of filters.flatMap((f) => fieldPhrases(f.q))) {
       if ((field === 'cm:creator' || field === 'cm:modifier') && value !== user) return error(400, `mock: ${field} of another user`);
@@ -2373,8 +2435,10 @@ export function searchResponse(
     const narrowing = (body.filterQueries ?? []).slice(3).filter((f) => !f.tags?.includes('type'));
     if (!hasWords && narrowing.length === 0) return error(400, 'mock: a search without words needs a filter');
     if (!hasWords && body.highlight) return error(400, 'mock: nothing to highlight without words');
+    // Like the repository, a search lists only what the user may read (another user's home folder, with all in it, is not).
+    const readable = (n: MockNode) => !unreadableHome(nodes, n, user ?? 'admin');
     const select = (exclude: string[] = []) =>
-      nodes.filter((n) => matches(query, n, nodes) && filters.every((f) => f.tags.some((t) => exclude.includes(t)) || matches(f.q, n, nodes)));
+      nodes.filter((n) => readable(n) && matches(query, n, nodes) && filters.every((f) => f.tags.some((t) => exclude.includes(t)) || matches(f.q, n, nodes)));
     const found = select();
     const score = (n: MockNode) => Object.keys(HIGHLIGHTABLE).filter((f) => phrasesIn(query, f).some((p) => containsPhrase(n[HIGHLIGHTABLE[f]] as string, p))).length;
     if (sort.type === 'SCORE') found.sort((a, b) => score(b) - score(a));
@@ -2448,6 +2512,30 @@ export async function login(page: Page, state?: MockState, path = '/') {
   await mockBackend(page, state);
   await page.goto(path);
   await signIn(page, 'admin');
+}
+
+/**
+ * Lets the test decide how `GET /nodes/-my-` or `-shared-` is answered (call after `mockBackend`): `ok` as the mock does,
+ * `hang` never (until `release`), `abort` as a lost connection, a status as a failing server would. `asked` counts the requests.
+ */
+export function controlRoot(page: Page, kind: 'my' | 'shared', mode: 'ok' | 'hang' | 'abort' | number) {
+  const held: Route[] = [];
+  const control = {
+    mode,
+    asked: 0,
+    release() {
+      control.mode = 'ok';
+      for (const route of held.splice(0)) void route.fallback();
+    },
+  };
+  void page.route(new RegExp(`/nodes/-${kind}-(\\?|$)`), (route) => {
+    control.asked++;
+    if (control.mode === 'ok') return route.fallback();
+    if (control.mode === 'hang') return void held.push(route);
+    if (control.mode === 'abort') return route.abort('connectionreset');
+    return route.fulfill({ status: control.mode, json: { error: { statusCode: control.mode } } });
+  });
+  return control;
 }
 
 /** Fills in and submits the login form shown on the current page. */

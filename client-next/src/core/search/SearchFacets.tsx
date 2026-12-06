@@ -139,7 +139,7 @@ export function SearchFacets() {
       {facets.map((facet) =>
         facet.kind === 'modified' ? (
           <ModifiedFacet key={facet.id} facet={facet} params={params} update={update} />
-        ) : facet.kind === 'site' && params.siteId ? null : (
+        ) : facet.kind === 'site' && (params.siteId || params.root) ? null : (
           <ValueFacet key={facet.id} facet={facet} buckets={first.facets[facet.id] ?? []} params={params} update={update} />
         ),
       )}

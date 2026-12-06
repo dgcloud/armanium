@@ -132,7 +132,7 @@ test.describe('where it is offered', () => {
   test('a reader (no update, no create) does not get it', async ({ page }) => {
     await open(page, fixtures(), '/browse/lib', { user: 'rita' });
     await expect(moreActions(page, 'report.odt')).toBeVisible();
-    expect(await menuOf(page, 'report.odt')).toEqual(['View', 'Download', 'Download as…']);
+    expect(await menuOf(page, 'report.odt')).toEqual(['View', 'Download', 'Download as…', 'Copy to…']);
   });
 });
 

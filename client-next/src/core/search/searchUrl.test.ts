@@ -14,10 +14,17 @@ describe('parseSearchUrl', () => {
 
   it('reads every part', () => {
     expect(parse('q=x&site=swsdp&type=folders&sort=name&f.site=a&f.site=b&f.fileType=application%2Fpdf&modified=custom&from=2024-01-01&to=2024-02-29')).toEqual({
-      text: 'x', siteId: 'swsdp', type: 'folders', sort: 'name',
+      text: 'x', siteId: 'swsdp', root: null, type: 'folders', sort: 'name',
       filters: { site: ['a', 'b'], fileType: ['application/pdf'] },
       modified: 'custom', from: '2024-01-01', to: '2024-02-29', mine: false, locked: false,
     });
+  });
+
+  it('reads the root scope, never together with a site, and drops an unknown one', () => {
+    expect(parse('q=x&root=shared')).toEqual({ ...DEFAULT_SEARCH, text: 'x', root: 'shared' });
+    expect(parse('q=x&root=my').root).toBe('my');
+    expect(parse('q=x&root=shared&site=swsdp')).toMatchObject({ siteId: 'swsdp', root: null });
+    for (const root of ['', 'home', 'Shared', 'shared,my']) expect(parse(`q=x&root=${root}`).root, root).toBeNull();
   });
 
   it('cuts the text at MAX_TEXT characters', () => {
@@ -45,7 +52,7 @@ describe('searchUrl', () => {
 
   it('round-trips through parseSearchUrl', () => {
     const p = {
-      text: 'x "y z"', siteId: 's', type: 'documents' as const, sort: 'modified' as const,
+      text: 'x "y z"', siteId: 's', root: null, type: 'documents' as const, sort: 'modified' as const,
       filters: { site: ['a', 'b'], creator: ['c'] }, modified: 'custom' as const, from: '2024-01-01', to: null,
       mine: true, locked: true,
     };
@@ -53,6 +60,16 @@ describe('searchUrl', () => {
     expect(searchUrl({ ...DEFAULT_SEARCH, mine: true, locked: true }).toString()).toBe('q=&mine=1&locked=1');
     expect(parseSearchUrl(new URLSearchParams('mine=yes&locked=0'), facets)).toMatchObject({ mine: false, locked: false });
     expect(searchUrl({ ...p, modified: 'year' }).has('from')).toBe(false);
+  });
+
+  it('round-trips a root scope, as root and not site', () => {
+    for (const root of ['shared', 'my'] as const) {
+      const p = { ...DEFAULT_SEARCH, text: 'x', root, mine: true };
+      expect(searchUrl(p).toString()).toBe(`q=x&root=${root}&mine=1`);
+      expect(parseSearchUrl(searchUrl(p), facets)).toEqual(p);
+    }
+    // Should both be set, the site wins and the URL names only one.
+    expect(searchUrl({ ...DEFAULT_SEARCH, siteId: 's', root: 'my' }).toString()).toBe('q=&site=s');
   });
 });
 
@@ -91,6 +108,12 @@ describe('closeSearchTarget', () => {
     expect(closeSearchTarget(null, 'my site')).toBe('/site/my%20site');
     expect(closeSearchTarget(undefined, null)).toBe('/');
     expect(closeSearchTarget({ from: 42 }, null)).toBe('/');
+  });
+  it('falls back to the searched root, which has a page of its own', () => {
+    expect(closeSearchTarget(null, null, 'shared')).toBe('/shared');
+    expect(closeSearchTarget(undefined, null, 'my')).toBe('/my');
+    expect(closeSearchTarget({ from: '/browse/abc' }, null, 'my')).toBe('/browse/abc');
+    expect(closeSearchTarget(null, 's', null)).toBe('/site/s');
   });
   it('rejects anything that could leave the app or loop back into the search', () => {
     for (const from of [

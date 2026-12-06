@@ -22,7 +22,7 @@ import { plainText } from '../markdown/plainText';
 import { PageHeading, useDocumentTitle } from '../pages/PageHeading';
 import { useChangeSearch } from '../routerLocation';
 import { StateMessage } from '../pages/StateMessage';
-import { closeSearchTarget, Highlight, SiteTitle, useFacetLabel, useSearchState, useSiteTitle, type SearchEdit } from './common';
+import { closeSearchTarget, Highlight, ROOT_LABEL, SiteTitle, useFacetLabel, useSearchState, useSiteTitle, type SearchEdit } from './common';
 import { hasFilters, searchUrl, toggleValue, withoutFilters } from './searchUrl';
 
 const SORT_LABEL: Record<SearchSort, keyof Messages> = { relevance: 'sortRelevance', modified: 'sortModified', name: 'sortName' };
@@ -142,6 +142,7 @@ function HitRow({ hit }: { hit: SearchHit }) {
         {hit.title && <span className="doc-sub">{hit.title}</span>}
         <span className="hit-where">
           {hit.siteId && <SiteTitle siteId={hit.siteId} />}
+          {hit.root && t(ROOT_LABEL[hit.root])}
           {hit.folderPath.length > 0 && <span className="muted"> / {hit.folderPath.join(' / ')}</span>}
         </span>
         {snippet && <p className="hit-snippet">… <Highlight snippet={snippet} /> …</p>}
@@ -196,11 +197,11 @@ function FilterSheet({ params, total, update }: { params: SearchParams; total: n
 }
 
 /** Leaves the search for where it started (see `closeSearchTarget`); first in the page's tab order. */
-function CloseSearch({ siteId }: { siteId: string | null }) {
+function CloseSearch({ siteId, root }: { siteId: string | null; root: SearchParams['root'] }) {
   const t = useT();
   const { state } = useLocation();
   return (
-    <Link className="btn close-search" to={closeSearchTarget(state, siteId)}>
+    <Link className="btn close-search" to={closeSearchTarget(state, siteId, root)}>
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
         <path d="M6 6l12 12M18 6L6 18" />
       </svg>
@@ -217,14 +218,14 @@ export function SearchPage() {
   const [url] = useSearchParams();
   const change = useChangeSearch();
   const { state } = useLocation();
-  const { params, facets, selectedId, update } = useSearchState();
+  const { params, facets, selectedId, update, rootFailed } = useSearchState();
   // On a phone the header's field is in the drawer: the page has its own, and the panels open in sheets.
   const mobile = useIsMobile();
   const [infoOpen, setInfoOpen] = useState(false);
   useOpenForDraft(mobile, [selectedId], setInfoOpen);
   const close = (
     <>
-      <CloseSearch siteId={params.siteId} />
+      <CloseSearch siteId={params.siteId} root={params.root} />
       {mobile && <HeaderSearch siteId={null} chips />}
     </>
   );
@@ -266,7 +267,7 @@ export function SearchPage() {
       </div>
     );
   }
-  if (results.isError) {
+  if (results.isError || rootFailed) {
     return (
       <div className="search-page">
         {close}
@@ -306,7 +307,7 @@ export function SearchPage() {
         {/* The count and the scope are announced whenever a search finishes. */}
         <div role="status" className="search-summary">
           <PageHeading>{heading}</PageHeading>{' '}
-          <span className="muted">{params.siteId ? t('searchInSite', { site: siteTitle }) : t('searchInAllSites')}</span>
+          <span className="muted">{params.siteId ? t('searchInSite', { site: siteTitle }) : params.root ? t('searchInSite', { site: t(ROOT_LABEL[params.root]) }) : t('searchInAllSites')}</span>
         </div>
         {mobile && <FilterSheet params={params} total={loading ? null : total} update={update} />}
         <ActiveFilters params={params} facets={facets} buckets={first?.facets ?? {}} update={update} focusAfter={focusAfter} />

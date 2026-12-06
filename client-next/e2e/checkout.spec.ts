@@ -121,7 +121,7 @@ test.describe('lock only', () => {
     await page.goto('/browse/lib?sel=minutes');
     await signIn(page, 'rita');
     await expect(details(page).locator('.lock-badge')).toHaveText('Locked by Carl Creator');
-    await expect.poll(() => panelMenuItems(page)).toBeNull();
+    await expect.poll(() => panelMenuItems(page)).toEqual(['Copy to…']);
     // The repository administrator unlocks another user's lock.
     await page.evaluate(() => localStorage.clear());
     await page.goto('/browse/lib?sel=minutes');

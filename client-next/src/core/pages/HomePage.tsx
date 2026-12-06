@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
-import { useHref, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useHref, useLocation, useNavigate, useParams } from 'react-router-dom';
+import type { RootKind } from '../api/roots';
 import { isVisibleSite } from '../api/sites';
-import { useDocumentLibrary, useSite } from '../hooks/queries';
+import { getConfig } from '../config/config';
+import { useBrowseRoots, useDocumentLibrary, useSite } from '../hooks/queries';
 import { useLandingSite } from '../hooks/useLandingSite';
 import { useT } from '../i18n';
 import { isAtHref } from '../routerLocation';
@@ -44,12 +46,29 @@ export function SitePage() {
   return <ToDocumentLibrary siteId={siteId} />;
 }
 
-/** `/`: see `useLandingSite`. */
+/** `/shared` and `/my`, the targets of the rows above the Sites list; a root that is switched off in the config goes to the start. */
+export function RootPage({ kind }: { kind: RootKind }) {
+  const t = useT();
+  const enabled = getConfig().roots[kind === 'shared' ? 'sharedFiles' : 'myFiles'];
+  const { roots, isPending, failed } = useBrowseRoots();
+  if (!enabled) return <Navigate to="/" replace />;
+  if (isPending) return <p className="loading-indicator" role="status">{t('loading')}</p>;
+  // Not found is for a root the user cannot read; a failed request says nothing about that.
+  if (failed.includes(kind)) return <StateMessage role="alert" title={t('loadError')} home />;
+  const root = roots.find((r) => r.kind === kind);
+  if (!root) return <StateMessage role="alert" title={t('notFoundTitle')} text={t('notFoundText')} home />;
+  return <RedirectFromHere to={`/browse/${root.id}`} />;
+}
+
+/** `/`: see `useLandingSite`; with no site to land in, My Files, else Shared Files. */
 export function HomePage() {
   const t = useT();
   const landing = useLandingSite();
+  const { roots, isPending } = useBrowseRoots();
   if (landing.siteId) return <ToDocumentLibrary siteId={landing.siteId} />;
   if (landing.state === 'error') return <StateMessage role="alert" title={t('loadError')} />;
-  if (landing.state === 'loading') return <p className="loading-indicator" role="status">{t('loading')}</p>;
+  if (landing.state === 'loading' || isPending) return <p className="loading-indicator" role="status">{t('loading')}</p>;
+  const root = roots.find((r) => r.kind === 'my') ?? roots[0];
+  if (root) return <RedirectFromHere to={`/browse/${root.id}`} />;
   return <StateMessage title={t('noSitesTitle')} text={t('noSitesText')} />;
 }

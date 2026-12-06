@@ -672,11 +672,18 @@ test.describe('Restore to…', () => {
     await expect(page.getByRole('grid', { name: 'Documents' }).getByRole('rowheader', { name: 'meeting notes.docx' })).toBeVisible();
   });
 
-  test('an item whose folder is gone: choose a site, then a folder', async ({ page }) => {
+  test('an item whose folder is gone, in Swedish: the folder column asks to choose a place, not a site', async ({ page }) => {
+    await open(page, state(), 'admin', 'sv');
+    await choose(page, 'orphan.txt', 'Återställ till…');
+    await expect(dialog(page).getByText('Välj en plats först.')).toBeVisible();
+    await expect(dialog(page)).not.toContainText('samarbetsyta först');
+  });
+
+  test('an item whose folder is gone: choose a place, then a folder', async ({ page }) => {
     const s = state();
     await open(page, s);
     await choose(page, 'orphan.txt', 'Restore to…');
-    await expect(dialog(page).getByText('Choose a site first.')).toBeVisible();
+    await expect(dialog(page).getByText('Choose a place first.')).toBeVisible();
     await dialog(page).getByRole('option', { name: 'Demo Site' }).click();
     await treeItem(page, 'Alpha').click();
     await dialog(page).getByRole('button', { name: 'Restore here' }).click();

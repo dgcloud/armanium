@@ -1038,6 +1038,7 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
     min-height: 44px;
   }
   .tab, .menu-item, .quick-filters a, .link-btn { display: inline-flex; align-items: center; }
+  .picker-item { min-height: 44px; display: flex; align-items: center; }
   .nav-site { justify-content: center; }
   .tree-chevron { width: 44px; height: 44px; }
   .nav-filter-clear { top: 0; right: 0; }

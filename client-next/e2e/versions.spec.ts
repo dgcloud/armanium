@@ -135,7 +135,7 @@ test.describe('version history', () => {
     await expect(history(page).getByRole('link')).toHaveText(['Download', 'Download', 'Download']);
     await expect(details(page).getByRole('tabpanel').getByRole('button')).toHaveCount(0);
     await page.getByRole('main').getByRole('button', { name: 'More actions for report.pdf' }).click();
-    await expect(menuItems(page)).toHaveText(['View', 'Download']);
+    await expect(menuItems(page)).toHaveText(['View', 'Download', 'Copy to…']);
     expect(s.writes).toEqual([]);
   });
 });

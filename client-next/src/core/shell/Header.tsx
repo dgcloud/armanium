@@ -4,15 +4,16 @@ import { useLocation, useMatch, useNavigate, useSearchParams } from 'react-route
 import { useAuth } from '../auth/AuthContext';
 import { getConfig } from '../config/config';
 import { confirmLeave } from '../forms/leaveGuard';
-import { useSite } from '../hooks/queries';
+import { useBrowseRoots, useSite } from '../hooks/queries';
 import { useBrowseLocation } from '../hooks/useBrowseLocation';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { LANGUAGE_NAMES, useLanguage, useT, type Language } from '../i18n';
 import { DEFAULT_SEARCH, MAX_TEXT, searchQuery } from '../api/search';
+import type { RootKind } from '../api/roots';
 import { MessageCentre } from '../notifications';
 import { latestSearchParams } from '../routerLocation';
 import { parseSearchUrl, searchUrl } from '../search/searchUrl';
-import { searchOrigin } from '../search/common';
+import { ROOT_LABEL, searchOrigin } from '../search/common';
 import { plainText } from '../markdown/plainText';
 import { MenuDrawer } from './MobileNav';
 
@@ -23,12 +24,12 @@ export function Header() {
   const folderId = useMatch('/browse/:folderId')?.params.folderId;
   const documentId = useMatch('/document/:id')?.params.id;
   const nodeId = folderId ?? documentId;
-  const loaded = useBrowseLocation(nodeId).site;
-  // Keep showing the site while the next node of it loads, so the header does not jump.
-  const shown = useRef(loaded);
-  if (loaded || !nodeId) shown.current = loaded;
-  const site = shown.current;
-  const search = <HeaderSearch siteId={site?.id ?? null} />;
+  const location = useBrowseLocation(nodeId);
+  // Keep showing the site (or root) while the next node of it loads, so the header does not jump.
+  const shown = useRef({ site: location.site, root: location.root });
+  if (location.site || location.root || !nodeId) shown.current = { site: location.site, root: location.root };
+  const { site, root } = shown.current;
+  const search = <HeaderSearch siteId={site?.id ?? null} root={root ?? null} />;
 
   return (
     <header className="app-header">
@@ -113,10 +114,10 @@ function LogoutButton() {
 }
 
 /**
- * Search all sites or, besides that, the site the user is in (on the search page: the one searched).
+ * Search all sites or, besides that, the site or Shared Files or My Files the user is in (on the search page: the one searched).
  * `chips`: the mobile search page's own field, with the scope as chips that search at once.
  */
-export function HeaderSearch({ siteId, chips = false }: { siteId: string | null; chips?: boolean }) {
+export function HeaderSearch({ siteId, root = null, chips = false }: { siteId: string | null; root?: RootKind | null; chips?: boolean }) {
   const t = useT();
   const config = getConfig();
   const navigate = useNavigate();
@@ -129,24 +130,34 @@ export function HeaderSearch({ siteId, chips = false }: { siteId: string | null;
     if (!onSearch) setQuery('');
   }, [onSearch]);
   const [url] = useSearchParams();
-  const urlQuery = onSearch ? parseSearchUrl(url, config.searchFacets).text : null;
-  const urlSite = onSearch ? url.get('site') : null;
-  const [scope, setScope] = useState(''); // '' is all sites
+  const urlSearch = onSearch ? parseSearchUrl(url, config.searchFacets) : null;
+  const urlQuery = urlSearch?.text ?? null;
+  const urlSite = urlSearch?.siteId ?? null;
+  const urlRoot = urlSearch?.root ?? null;
+  // A scope is '' (all sites), a site's short name, or `root:` and the root's kind.
+  const urlScope = urlSearch ? urlSite ?? (urlRoot ? `root:${urlRoot}` : '') : null;
+  const [scope, setScope] = useState('');
   // The search this field just submitted: its URL needs no sync, which would undo edits made since.
   const submitted = useRef<string | null>(null);
   useEffect(() => {
     if (urlQuery === null) return;
-    const own = submitted.current === `${urlQuery}\n${urlSite ?? ''}`;
+    const own = submitted.current === `${urlQuery}\n${urlScope}`;
     submitted.current = null;
     if (own) return;
     setQuery(urlQuery);
-    setScope(urlSite ?? '');
-  }, [urlQuery, urlSite]);
-  // Besides all sites, the site the user is in (on the search page: the one searched).
+    setScope(urlScope ?? '');
+  }, [urlQuery, urlScope]);
+  // Besides all sites, the site or root the user is in (on the search page: the one searched); a root only when it is on offer.
   const scopeSiteId = onSearch ? urlSite : siteId;
   const scopeSite = useSite(scopeSiteId);
-  const scopeTitle = scopeSite.data?.title ?? t('loading');
-  const scopeValue = scope && scope === scopeSiteId ? scope : '';
+  const { roots, failed } = useBrowseRoots();
+  const scopeRoot = onSearch ? urlRoot : root;
+  // A root that failed to answer stays the scope the URL names: searching again must not widen it to all sites.
+  const here = roots.find((r) => r.kind === scopeRoot) ?? (scopeRoot && failed.includes(scopeRoot) ? { kind: scopeRoot, label: t(ROOT_LABEL[scopeRoot]) } : undefined);
+  const option = here
+    ? { value: `root:${here.kind}`, title: here.label }
+    : scopeSiteId ? { value: scopeSiteId, title: scopeSite.data?.title ?? t('loading') } : null;
+  const scopeValue = scope && scope === option?.value ? scope : '';
 
   const search = (e: FormEvent) => {
     e.preventDefault();
@@ -156,15 +167,16 @@ export function HeaderSearch({ siteId, chips = false }: { siteId: string | null;
     // On the results page the filters stay, so the scope can be widened (or the words changed) without losing them.
     const current = onSearch ? parseSearchUrl(latestSearchParams(), config.searchFacets) : DEFAULT_SEARCH;
     const filters = { ...current.filters };
-    // A site scope makes Site facet selections meaningless (that facet is hidden then).
+    // A site or root scope makes Site facet selections meaningless (that facet is hidden then).
     if (to) for (const f of config.searchFacets) if (f.kind === 'site') delete filters[f.id];
-    const next = { ...current, text: query.trim(), siteId: to || null, filters };
+    const toRoot = to.startsWith('root:') ? (to.slice('root:'.length) as RootKind) : null;
+    const next = { ...current, text: query.trim(), siteId: to && !toRoot ? to : null, root: toRoot, filters };
     if (!searchQuery(next)) return;
     submitted.current = `${next.text}\n${to}`;
     // %20 rather than + for spaces, as links to searches have always had (a typed + is %2B).
     navigate(`/search?${searchUrl(next).toString().replace(/\+/g, '%20')}`, { state: searchOrigin(location) });
   };
-  const searchLabel = scopeValue ? t('searchInSiteLabel', { site: scopeTitle }) : t('searchLabel');
+  const searchLabel = option && scopeValue ? t('searchInSiteLabel', { site: option.title }) : t('searchLabel');
 
   return (
     <Form className="header-search" role="search" onSubmit={search}>
@@ -174,7 +186,7 @@ export function HeaderSearch({ siteId, chips = false }: { siteId: string | null;
       {!chips && (
         <select className="header-scope" aria-label={t('searchScope')} value={scopeValue} onChange={(e) => setScope(e.target.value)}>
           <option value="">{t('scopeAllSites')}</option>
-          {scopeSiteId && <option value={scopeSiteId}>{scopeTitle}</option>}
+          {option && <option value={option.value}>{option.title}</option>}
         </select>
       )}
       <Button type="submit" className="header-search-btn">{t('searchButton')}</Button>
@@ -192,7 +204,7 @@ export function HeaderSearch({ siteId, chips = false }: { siteId: string | null;
           }}
         >
           <ToggleButton id="scope:">{t('scopeAllSites')}</ToggleButton>
-          {scopeSiteId && <ToggleButton id={`scope:${scopeSiteId}`}>{scopeTitle}</ToggleButton>}
+          {option && <ToggleButton id={`scope:${option.value}`}>{option.title}</ToggleButton>}
         </ToggleButtonGroup>
       )}
     </Form>

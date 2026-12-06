@@ -3,9 +3,10 @@ import { useState } from 'react';
 import { Button, Input, ListBox, ListBoxItem, SearchField } from 'react-aria-components';
 import { isSiteLibrary, locateNode } from '../api/location';
 import { copyNode, moveNode, type AppNode } from '../api/nodes';
+import type { BrowseRoot, RootKind } from '../api/roots';
 import { WRITER_ROLES, type AppSite } from '../api/sites';
 import { useAuth } from '../auth/AuthContext';
-import { useDocumentLibrary, useFetchUntil, useMySites, useNode } from '../hooks/queries';
+import { useBrowseRoots, useDocumentLibrary, useFetchUntil, useMySites, useNode } from '../hooks/queries';
 import { useT } from '../i18n';
 import type { Messages } from '../i18n/en';
 import { FolderTree, type FolderPick } from '../nav/FolderTree';
@@ -72,36 +73,58 @@ function SitePicker({ siteId, onChange }: { siteId: string | null; onChange: (si
   );
 }
 
-/** The folders of one site, its library first, as a tree to choose in. */
-function FolderPicker({ site, pick }: { site: AppSite; pick: FolderPick }) {
+/** Shared Files and My Files, above the sites; the root of a tree to choose in, like a site's library. */
+function RootPicker({ roots, kind, onChange }: { roots: BrowseRoot[]; kind: RootKind | null; onChange: (root: BrowseRoot) => void }) {
   const t = useT();
-  const lib = useDocumentLibrary(site.id);
-  const root = useNode(lib.data);
+  return (
+    <ListBox
+      aria-label={t('pickerRoots')}
+      className="picker-list"
+      selectionMode="single"
+      disallowEmptySelection
+      selectedKeys={kind ? [kind] : []}
+      onSelectionChange={(keys) => {
+        const root = keys !== 'all' && roots.find((r) => keys.has(r.kind));
+        if (root) onChange(root);
+      }}
+      items={roots}
+    >
+      {(r) => <ListBoxItem id={r.kind} textValue={r.label} className="picker-item">{r.label}</ListBoxItem>}
+    </ListBox>
+  );
+}
+
+/** The folders of one site or root, its library or the root folder first, as a tree to choose in. */
+function FolderPicker({ site, root: rootPlace, pick }: { site?: AppSite; root?: BrowseRoot; pick: FolderPick }) {
+  const t = useT();
+  const lib = useDocumentLibrary(site?.id);
+  const root = useNode(site ? lib.data : rootPlace?.id);
+  const title = site?.title ?? rootPlace!.label;
   if (lib.isError || root.isError) return <p className="state-error" role="alert">{t('loadError')}</p>;
   if (!root.data) return <p className="muted" role="status">{t('loading')}</p>;
   return (
     <FolderTree
-      key={site.id}
+      key={root.data.id}
       rootId={root.data.id}
       currentId={null}
       ancestorIds={[]}
-      label={t('pickerFolders', { site: site.title })}
+      label={t('pickerFolders', { site: title })}
       pick={pick}
       root={root.data}
-      rootLabel={site.title}
+      rootLabel={title}
     />
   );
 }
 
 export interface DestinationTarget {
   node: AppNode;
-  /** The library itself is named after its site. */
+  /** The library itself is named after its site, a root folder after the root (Shared Files, My Files). */
   name: string;
 }
 
 /**
- * The two columns of a destination dialog (a site, then a folder in it) and the line saying what is chosen.
- * It starts in the site `node` is in, when the user may add items there. `problem` says why a folder cannot be
+ * The two columns of a destination dialog (Shared Files, My Files or a site, then a folder in it) and the line saying
+ * what is chosen. It starts in the site or root `node` is in, when the user may add items there. `problem` says why a folder cannot be
  * chosen (shown with it), or null.
  */
 export function DestinationPicker({ node, problem, target, onTarget }: {
@@ -111,17 +134,25 @@ export function DestinationPicker({ node, problem, target, onTarget }: {
   onTarget: (target: DestinationTarget | null) => void;
 }) {
   const t = useT();
+  // What the user chose; a site and a root are never both.
   const [site, setSite] = useState<AppSite | null>(null);
-  // Start in the site the items are in, when the user may add items there. List rows carry no
-  // path: then the parent (usually the folder on screen, so cached) tells where they are.
+  const [rootKind, setRootKind] = useState<RootKind | null>(null);
+  const { roots } = useBrowseRoots();
+  // Start in the site or root the items are in, when the user may add items there. Without a
+  // path the parent (usually the folder on screen, so cached) tells where the node is.
   const parent = useNode(node.pathElements.length ? undefined : (node.parentId ?? undefined)).data;
-  const startSite = locateNode(parent ?? node).siteId;
+  const start = locateNode(parent ?? node, undefined, roots);
   const mine = useMySites().data?.pages.flatMap((p) => p.items) ?? [];
-  const shownSite = site ?? mine.find((s) => s.id === startSite && WRITER_ROLES.includes(s.role ?? '')) ?? null;
+  const shownSite = site ?? (rootKind ? null : mine.find((s) => s.id === start.siteId && WRITER_ROLES.includes(s.role ?? '')) ?? null);
+  const shownRoot = site ? null : roots.find((r) => (rootKind ? r.kind === rootKind : r.kind === start.root && r.canCreate)) ?? null;
 
   const pick: FolderPick = {
     selectedId: target?.node.id ?? null,
-    onSelect: (folder) => onTarget({ node: folder, name: isSiteLibrary(folder) && shownSite ? shownSite.title : folder.name }),
+    onSelect: (folder) =>
+      onTarget({
+        node: folder,
+        name: shownRoot && folder.id === shownRoot.id ? shownRoot.label : isSiteLibrary(folder) && shownSite ? shownSite.title : folder.name,
+      }),
     problem,
   };
 
@@ -129,12 +160,21 @@ export function DestinationPicker({ node, problem, target, onTarget }: {
     <>
       <div className="picker">
         <section className="picker-col" aria-labelledby="picker-sites-heading">
-          <h3 id="picker-sites-heading" className="picker-heading">{t('pickerSites')}</h3>
-          <SitePicker siteId={shownSite?.id ?? null} onChange={(s) => (setSite(s), onTarget(null))} />
+          <h3 id="picker-sites-heading" className="picker-heading">{t('pickerPlace')}</h3>
+          {roots.length > 0 && (
+            <RootPicker roots={roots} kind={shownRoot?.kind ?? null} onChange={(r) => (setRootKind(r.kind), setSite(null), onTarget(null))} />
+          )}
+          <SitePicker siteId={shownSite?.id ?? null} onChange={(s) => (setSite(s), setRootKind(null), onTarget(null))} />
         </section>
         <section className="picker-col" aria-labelledby="picker-folders-heading">
           <h3 id="picker-folders-heading" className="picker-heading">{t('pickerFolder')}</h3>
-          {shownSite ? <FolderPicker site={shownSite} pick={pick} /> : <p className="muted">{t('pickerChooseSite')}</p>}
+          {shownRoot ? (
+            <FolderPicker root={shownRoot} pick={pick} />
+          ) : shownSite ? (
+            <FolderPicker site={shownSite} pick={pick} />
+          ) : (
+            <p className="muted">{t('pickerChooseSite')}</p>
+          )}
         </section>
       </div>
       <p className="picker-chosen" role="status">{target ? t('destinationChosen', { folder: target.name }) : t('destinationNone')}</p>

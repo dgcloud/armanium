@@ -147,7 +147,7 @@ test('language buttons: accessible name starts with the visible text and axe doe
 
 test('nothing cached for one user is shown to the next, after logout and after a 401', async ({ page }) => {
   const state: MockState = { expired: false };
-  const sites = () => page.getByRole('navigation', { name: 'Browse' }).getByRole('list').first().getByRole('link');
+  const sites = () => page.getByRole('navigation', { name: 'Browse' }).getByRole('region', { name: 'Sites' }).getByRole('list').first().getByRole('link');
   await login(page, state);
   await expect(sites()).toHaveText([/Demo Site/, /Zeta Site/]);
   await page.getByRole('button', { name: 'Log out' }).click();

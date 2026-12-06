@@ -1,8 +1,10 @@
 import { useLocation, useSearchParams, type Location } from 'react-router-dom';
 import { parseHighlight, type SearchParams } from '../api/search';
+import type { RootKind } from '../api/roots';
 import { getConfig, type SearchFacetConfig } from '../config/config';
-import { useSite } from '../hooks/queries';
+import { useBrowseRoots, useSite } from '../hooks/queries';
 import { useLanguage, useT, type Language, type Translate } from '../i18n';
+import type { Messages } from '../i18n/en';
 import { useChangeSearch } from '../routerLocation';
 import { parseSearchUrl, searchUrl } from './searchUrl';
 
@@ -24,6 +26,9 @@ export function useSiteTitle(siteId: string | null): string {
 export function SiteTitle({ siteId }: { siteId: string }) {
   return <>{useSiteTitle(siteId)}</>;
 }
+
+/** The name of a root in the UI language. */
+export const ROOT_LABEL: Record<RootKind, keyof Messages> = { shared: 'rootSharedFiles', my: 'rootMyFiles' };
 
 const BUILT_IN_LABEL = {
   site: 'facetSite',
@@ -67,8 +72,15 @@ export function useSearchState() {
   const [url] = useSearchParams();
   const change = useChangeSearch();
   const { state } = useLocation();
-  const params = parseSearchUrl(url, facets);
+  const { roots, isPending, failed } = useBrowseRoots();
+  // A root that is switched off or cannot be read is no scope (while the roots load, or one failed to answer, it is kept
+  // and nothing is searched: another scope would give wrong results, see `rootFailed`).
+  const parse = (from: URLSearchParams): SearchParams => {
+    const found = parseSearchUrl(from, facets);
+    return found.root && !isPending && !failed.includes(found.root) && !roots.some((r) => r.kind === found.root) ? { ...found, root: null } : found;
+  };
+  const params = parse(url);
   // The router state (where the search started) goes along with every change of the search.
-  const update = (edit: SearchEdit) => change((latest) => searchUrl(edit(parseSearchUrl(latest, facets))), { state });
-  return { params, facets, selectedId: url.get('sel'), update };
+  const update = (edit: SearchEdit) => change((latest) => searchUrl(edit(parse(latest))), { state });
+  return { params, facets, selectedId: url.get('sel'), update, rootFailed: !!params.root && failed.includes(params.root) };
 }

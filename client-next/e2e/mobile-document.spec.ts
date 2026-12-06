@@ -176,7 +176,7 @@ for (const user of ['admin', 'rita']) {
     if (await panel.getByRole('button', { name: 'Edit properties' }).count()) desktop.unshift('Edit properties');
     if (await main(page).getByRole('link', { name: 'Show in folder' }).count()) desktop.push('Show in folder');
     expect(desktop).toEqual(
-      user === 'admin' ? ['Edit properties', 'Check out', 'Upload new version', 'Copy to…', 'Move to…', 'Delete', 'Show in folder'] : ['Show in folder'],
+      user === 'admin' ? ['Edit properties', 'Check out', 'Upload new version', 'Copy to…', 'Move to…', 'Delete', 'Show in folder'] : ['Copy to…', 'Show in folder'],
     );
 
     await page.setViewportSize({ width: 390, height: 844 });

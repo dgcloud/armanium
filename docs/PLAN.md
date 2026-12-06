@@ -85,8 +85,11 @@ Hardening is better done once these are in, so they come before M7.
    mobile details sheet), after a confirmation; it needs the delete permission on the document (`allowableOperations`
    has `delete`), the same as deleting the document (see `client-next/README.md`, Versions). Not included: deleting
    the current version (the repository would revert the document to the one before).
-5. **Shared Files and My Files.** Shown above the sites list when enabled in `app.config.json` (may be on by
-   default). Review how search handles them (scope).
+5. ~~**Shared Files and My Files.**~~ Done: two rows above the sites list, on by default and switched by `roots` in
+   `app.config.json`; the repository's Shared folder and the user's home folder, browsed like a site's folders, search scopes
+   (`root=shared|my`; "All sites" still means the sites only) and destinations of Copy to…, Move to… and Restore to…. They are
+   identified by node id (the folder names are repository data), never by name (see `client-next/README.md`, Shared Files and
+   My Files). Not included: other users' homes, the rest of Company Home, a combined "everywhere" search scope.
 6. **Login with OpenID Connect / OAuth2.**
 
 ## Ideas (nice to have, to be decided later)

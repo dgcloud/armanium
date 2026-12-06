@@ -11,8 +11,8 @@ export type DestinationProblem = 'noPermission' | 'itself' | 'inside' | 'current
  * every source (checked before the dialog opens). Neither goes to the folder the items are in now
  * (copy: the name is always taken there, 409; move: nothing would change). A move never goes into a
  * moved folder or below it (the repository refuses, 400); a copy may (the repository allows it).
- * `ancestorIds` are the target's ancestors as the caller knows them: folder lists carry no path, so
- * the picker tree passes the folders it expanded to reach the target.
+ * `ancestorIds` are the target's ancestors as the caller knows them (the picker tree passes the folders it
+ * expanded to reach the target).
  */
 export function destinationProblem(target: AppNode, sources: AppNode[], mode: FilingMode, userId: string | null, ancestorIds: string[] = []): DestinationProblem | null {
   const above = [...ancestorIds, ...target.pathElements.map((e) => e.id)];

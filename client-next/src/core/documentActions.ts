@@ -4,7 +4,7 @@ import { DeleteDialog, NewFolderDialog, type ActionDialogProps } from './actions
 import { CopyDialog, MoveDialog } from './actions/DestinationDialog';
 import { DownloadDialog } from './actions/DownloadDialog';
 import { can, type Operation } from './actions/permissions';
-import { isSiteLibrary } from './api/location';
+import { isBrowseRoot } from './api/location';
 import { NewVersionDialog } from './versions/NewVersionDialog';
 import { AspectsDialog } from './forms/AspectsDialog';
 import { getFormsConfig } from './forms/formsConfig';
@@ -69,9 +69,9 @@ export const coreDocumentActions: DocumentAction[] = [
   createOnline('pdf', 'actionCreatePdfForm'),
   { id: 'view', label: 'actionView', placements: ['row', 'panel'], isAvailable: isFile, href: (n) => `/document/${n.id}` },
   { id: 'download', label: 'actionDownload', placements: ['row', 'panel'], isAvailable: isFile, href: (n) => contentUrl(n.id, true) },
-  { id: 'downloadZip', label: 'actionDownloadZip', placements: ['row', 'panel'], isAvailable: (n) => n.isFolder && !isSiteLibrary(n), dialog: DownloadDialog },
-  // One checked document downloads directly, anything else as a zip.
-  { id: 'downloadSelection', label: 'actionDownload', placements: ['selection'], isAvailable: always, dialog: DownloadDialog },
+  { id: 'downloadZip', label: 'actionDownloadZip', placements: ['row', 'panel'], isAvailable: (n) => n.isFolder && !isBrowseRoot(n), dialog: DownloadDialog },
+  // One checked document downloads directly, anything else as a zip (not a root: see downloadZip).
+  { id: 'downloadSelection', label: 'actionDownload', placements: ['selection'], isAvailable: (n) => !isBrowseRoot(n), dialog: DownloadDialog },
   // Download as, Edit online and Convert format use the OnlyOffice plugin, offered when `onlineEdit.enabled` and the plugin knows the format: see README "Online editing".
   { id: 'downloadAs', label: 'actionDownloadAs', placements: ['row', 'panel'], isAvailable: (n, u) => !!downloadAsFormats(n, u.downloadAsFormats), dialog: DownloadAsDialog },
   { id: 'editOnline', label: 'actionEditOnline', placements: ['row', 'panel'], isAvailable: (n, u) => mayEditOnline(n, u.editableFormats), href: (n) => `/edit/${n.id}`, newTab: true },
@@ -82,7 +82,7 @@ export const coreDocumentActions: DocumentAction[] = [
   { id: 'unlock', label: 'actionUnlock', placements: ['row', 'panel'], isAvailable: mayUnlock, dialog: UnlockAction },
   { id: 'newVersion', label: 'actionNewVersion', placements: ['row', 'panel', 'versions'], requires: 'update', isAvailable: isFile, dialog: NewVersionDialog },
   { id: 'convert', label: 'actionConvert', placements: ['row', 'panel'], isAvailable: (n, u) => !!convertWays(n, u.convertFormats, u.parentCanCreate), dialog: ConvertDialog },
-  { id: 'copy', label: 'actionCopy', placements: ['row', 'panel', 'selection'], needsDestination: true, isAvailable: (n) => !isSiteLibrary(n) && !n.workingCopy, dialog: CopyDialog },
+  { id: 'copy', label: 'actionCopy', placements: ['row', 'panel', 'selection'], needsDestination: true, isAvailable: (n) => !isBrowseRoot(n) && !n.workingCopy, dialog: CopyDialog },
   { id: 'move', label: 'actionMove', placements: ['row', 'panel', 'selection'], requires: 'delete', needsDestination: true, isAvailable: always, dialog: MoveDialog },
   // Offered when the forms config lists aspects users may add (`aspects.addable`).
   { id: 'manageAspects', label: 'actionManageAspects', placements: ['row', 'panel'], requires: 'update', isAvailable: () => getFormsConfig().aspects.addable.length > 0, dialog: AspectsDialog },

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
-import { isSiteLibrary } from '../api/location';
+import { isBrowseRoot, isSiteLibrary } from '../api/location';
 import { useAuth } from '../auth/AuthContext';
 import { FolderContents } from '../browse/FolderContents';
 import { useBrowseLocation } from '../hooks/useBrowseLocation';
@@ -18,10 +18,11 @@ export function BrowsePage() {
   const { user } = useAuth();
   const { folderId } = useParams();
   const { node, isPending, error, siteId, site, crumbs } = useBrowseLocation(folderId);
-  // The documentLibrary is shown under the site's title, not its technical name.
+  // The documentLibrary, Shared Files and My Files are shown under their own names, not the technical ones (the user id).
   const name = crumbs[crumbs.length - 1]?.name ?? node?.name ?? '';
   useDocumentTitle(!isPending && node?.isFolder ? name : null);
   const library = !!node && isSiteLibrary(node);
+  const root = !!node && isBrowseRoot(node);
   const mayEditSite = useMayEditSite(library ? site : null);
   // A site's library shows the site's description; the folder's own title and description belong to the library node.
   const description = library ? site?.description : node?.description;
@@ -38,7 +39,7 @@ export function BrowsePage() {
     <>
       <Breadcrumb crumbs={crumbs} />
       <div className="page-heading">
-        <PageHeading>{!library && node.title && node.title !== name ? `${name} (${node.title})` : name}</PageHeading>
+        <PageHeading>{!root && node.title && node.title !== name ? `${name} (${node.title})` : name}</PageHeading>
         {mayEditSite && site && <EditSiteButton site={site} />}
         {/* A repository administrator who is no manager of the site cannot manage its members here. */}
         {mayEditSite && site?.role === 'SiteManager' && <ManageMembersButton site={site} />}

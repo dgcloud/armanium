@@ -25,6 +25,13 @@ describe('can', () => {
     expect(allowed(doc({ allowableOperations: [] }))).toEqual([]);
   });
 
+  it('offers nothing but create on another user\'s items in Shared Files, as the repository lists them (ACS 26.1)', () => {
+    const shared = { pathElements: [{ id: 'ch', name: 'Company Home' }, { id: 'sh', name: 'Shared' }] };
+    expect(allowed(folder({ ...shared, allowableOperations: ['create'] }))).toEqual(['create']);
+    expect(allowed(doc({ ...shared, allowableOperations: [] }))).toEqual([]);
+    expect(allowed(doc({ ...shared, allowableOperations: ['delete', 'update', 'updatePermissions'] }))).toEqual(['update', 'delete']);
+  });
+
   it('allows changes under the own write lock only', () => {
     const mine = { isLocked: true, lockOwner: 'ann', lockType: 'WRITE_LOCK' };
     expect(allowed(doc(mine))).toEqual(['update', 'delete']);

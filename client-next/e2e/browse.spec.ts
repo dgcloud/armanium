@@ -19,6 +19,8 @@ test('landing on / redirects into the first site document library', async ({ pag
 });
 
 test('a user without sites sees an empty state', async ({ page }) => {
+  // Shared Files and My Files off: with one of them on, the start page opens it instead (roots.spec.ts).
+  await page.context().route('**/app.config.json', (route) => route.fulfill({ json: { roots: { sharedFiles: false, myFiles: false } } }));
   await login(page, { expired: false, sites: [] });
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('No sites');
   await expect(page.getByRole('navigation', { name: 'Browse' })).toContainText('You are not a member of any site.');

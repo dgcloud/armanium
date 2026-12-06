@@ -18,7 +18,7 @@ import { FileChip, NodeBadges } from './FileChip';
 import { FolderIcon, StarIcon } from './icons';
 import { VersionList } from '../versions/VersionList';
 import { CommentList, CommentsTabLabel } from '../comments/Comments';
-import { isSiteLibrary } from '../api/location';
+import { isBrowseRoot } from '../api/location';
 import { CheckoutLink } from '../checkout/CheckoutLink';
 import { PropertiesTab, requestPropertiesEdit } from '../forms/PropertiesTab';
 import { Markdown } from '../markdown/Markdown';
@@ -207,7 +207,7 @@ export function DocumentDetails({ node, omit, lead, children }: DetailsProps & {
   );
 }
 
-/** A site's document library (no properties form: its name and title belong to the site). */
+/** A site's document library, Shared Files or My Files: no properties form (their names are not changed from here). */
 function FolderInfo({ node, children }: { node: AppNode; children?: ReactNode }) {
   const t = useT();
   return (
@@ -222,24 +222,27 @@ function FolderInfo({ node, children }: { node: AppNode; children?: ReactNode })
   );
 }
 
-/** A folder: its details and (not for a site's document library) its comments. */
+/** A folder: its details and (not for a site's document library, Shared Files or My Files) its comments. */
 export function FolderDetails({ node, name, lead, children }: DetailsProps & { name: string }) {
   const t = useT();
   const tabs = useOpenTab(node.id);
+  // Shared Files and My Files have a label of their own (the folder's name is the user id, for the second).
+  const { root, crumbs } = useNodeLocation(node);
+  const heading = root ? crumbs.at(-1)?.name ?? name : name;
   return (
     <div className="details">
       <div className="details-head">
         <span className="folder-icon" aria-hidden="true"><FolderIcon /></span>
         <div className="details-title">
-          <h3>{name}</h3>
+          <h3>{heading}</h3>
           <span className="muted">{t('folder')}</span>
         </div>
-        {/* Not for a site's document library: the site itself is pinned instead. */}
-        {!isSiteLibrary(node) && <FavouriteToggle node={node} />}
+        {/* Not for a site's document library (the site itself is pinned instead), nor for Shared Files and My Files. */}
+        {!isBrowseRoot(node) && <FavouriteToggle node={node} />}
       </div>
       {lead}
       <Actions node={node} label="folderActions" />
-      {isSiteLibrary(node) ? (
+      {isBrowseRoot(node) ? (
         <FolderInfo node={node}>{children}</FolderInfo>
       ) : (
         <Tabs className="tabs" {...tabs}>
@@ -270,10 +273,12 @@ export function BrowseDetails({ folderId }: { folderId: string }) {
   const sel = useSearchParams()[0].get('sel');
   const folder = useBrowseLocation(folderId);
   const selected = useNode(sel ?? undefined);
+  // What a selected folder is (a root has no actions) is known once the roots are, unless it is in a site.
+  const rootsLoading = useNodeLocation(selected.data).rootsLoading;
 
   let notice: ReactNode = null;
   if (sel) {
-    if (selected.isPending) return <p className="muted" role="status">{t('loading')}</p>;
+    if (selected.isPending || rootsLoading) return <p className="muted" role="status">{t('loading')}</p>;
     if (selected.data) {
       const node = selected.data;
       return node.isFolder ? <FolderDetails node={node} name={node.name} /> : <DocumentDetails node={node} />;
