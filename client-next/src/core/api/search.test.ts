@@ -18,7 +18,6 @@ import {
   quote,
   scopeQuery,
   SEARCH_PAGE_SIZE,
-  searchTerms,
   stripMarks,
   textQuery,
   type SearchParams,
@@ -35,7 +34,7 @@ const LIBRARIES = 'PATH:"/app:company_home/st:sites/*/cm:documentLibrary//*"';
 
 /**
  * The AFTS phrases of a query, or null when anything outside them is not the builder's own
- * structure (field names, OR, AND, parentheses): user text must never become query syntax.
+ * structure (field names, AND, OR, NOT, parentheses): user text must never become query syntax.
  */
 function phrases(query: string): string[] | null {
   const found: string[] = [];
@@ -44,58 +43,102 @@ function phrases(query: string): string[] | null {
     return 'P';
   });
   const fieldNames = '(cm:name|cm:title|cm:description|cm:content|TAG)';
-  const group = `\\(${fieldNames}:P( OR ${fieldNames}:P){4}\\)`;
-  return new RegExp(`^${group}( AND ${group})*$`).test(rest) ? found : null;
+  const group = `(NOT )?\\(${fieldNames}:P( OR ${fieldNames}:P){4}\\)`;
+  return new RegExp(`^${group}( (AND|OR) ${group})*$`).test(rest) ? found : null;
 }
-
-describe('searchTerms', () => {
-  it('splits words and keeps quoted phrases together', () => {
-    expect(searchTerms('meeting  notes')).toEqual(['meeting', 'notes']);
-    expect(searchTerms('"meeting notes" 2011')).toEqual(['meeting notes', '2011']);
-    expect(searchTerms('  ')).toEqual([]);
-    expect(searchTerms('')).toEqual([]);
-  });
-  it('drops repeated terms and terms without a letter or digit', () => {
-    expect(searchTerms('a a - ( ) "" " " **')).toEqual(['a']);
-  });
-  it('turns wildcards into spaces, since the server treats them as wildcards even when escaped', () => {
-    expect(searchTerms('proj* pr?ject "big * dog"')).toEqual(['proj', 'pr ject', 'big dog']);
-    expect(searchTerms('* ?')).toEqual([]);
-  });
-  it('keeps an unbalanced quote as a character of the word', () => {
-    expect(searchTerms('a:b"c')).toEqual(['a:b"c']);
-    expect(searchTerms('"open phrase')).toEqual(['"open', 'phrase']);
-  });
-  it(`keeps at most ${MAX_TERMS} terms`, () => {
-    expect(searchTerms(Array.from({ length: 30 }, (_, i) => `w${i}`).join(' '))).toHaveLength(MAX_TERMS);
-  });
-});
+const five = (...terms: string[]) => terms.flatMap((t) => Array(5).fill(t));
+const g = (term: string) => field(`"${term}"`);
 
 describe('textQuery', () => {
   it('requires every term in name, title, description, content or tags', () => {
-    expect(textQuery('meeting notes')).toBe(`${field('"meeting"')} AND ${field('"notes"')}`);
+    expect(textQuery('meeting notes')).toBe(`${g('meeting')} AND ${g('notes')}`);
     expect(textQuery('"meeting notes"')).toBe(field('"meeting notes"'));
+    expect(textQuery('  meeting   "big  dog" ')).toBe(`${g('meeting')} AND ${g('big dog')}`);
   });
   it('is null without a term', () => {
     expect(textQuery('')).toBeNull();
+    expect(textQuery('  ')).toBeNull();
     expect(textQuery('*** ( )')).toBeNull();
+    expect(textQuery('- "" " "')).toBeNull();
+  });
+  it('keeps an unbalanced quote as a character of the word', () => {
+    expect(phrases(textQuery('"open phrase')!)).toEqual(five('"open', 'phrase'));
+  });
+  it('keeps wildcards inside the quoted phrase', () => {
+    expect(textQuery('Lor*')).toBe(g('Lor*'));
+    expect(textQuery('pr?ject')).toBe(g('pr?ject'));
+    expect(textQuery('"lorem ips*"')).toBe(g('lorem ips*'));
+    expect(textQuery('proj* "big * dog"')).toBe(`${g('proj*')} AND ${g('big * dog')}`);
+  });
+  it('needs a letter or digit in a term', () => {
+    expect(textQuery('* ? ** "*"')).toBeNull();
+    expect(textQuery('a * ?')).toBe(g('a'));
+  });
+  it(`keeps at most ${MAX_TERMS} terms`, () => {
+    const query = textQuery(Array.from({ length: 30 }, (_, i) => `w${i}`).join(' '))!;
+    expect(phrases(query)).toHaveLength(MAX_TERMS * 5);
+  });
+  it('joins terms with AND, or with OR when typed', () => {
+    expect(textQuery('a AND b')).toBe(`${g('a')} AND ${g('b')}`);
+    expect(textQuery('a OR b')).toBe(`${g('a')} OR ${g('b')}`);
+    expect(textQuery('a b OR c')).toBe(`${g('a')} AND ${g('b')} OR ${g('c')}`);
+    expect(textQuery('a OR b c')).toBe(`${g('a')} OR ${g('b')} AND ${g('c')}`);
+  });
+  it('leaves AND binding tighter than OR to the repository, without grouping', () => {
+    expect(textQuery('a OR b AND c')).toBe(`${g('a')} OR ${g('b')} AND ${g('c')}`);
+  });
+  it('lets the last of several binary operators win', () => {
+    expect(textQuery('a AND OR b')).toBe(`${g('a')} OR ${g('b')}`);
+    expect(textQuery('a OR AND b')).toBe(`${g('a')} AND ${g('b')}`);
+  });
+  it('negates the next term with NOT', () => {
+    expect(textQuery('NOT a')).toBe(`NOT ${g('a')}`);
+    expect(textQuery('a NOT b')).toBe(`${g('a')} AND NOT ${g('b')}`);
+    expect(textQuery('a AND NOT b')).toBe(`${g('a')} AND NOT ${g('b')}`);
+    expect(textQuery('a OR NOT b')).toBe(`${g('a')} OR NOT ${g('b')}`);
+    expect(textQuery('NOT "big dog"')).toBe(`NOT ${g('big dog')}`);
+    expect(textQuery('NOT a b')).toBe(`NOT ${g('a')} AND ${g('b')}`);
+  });
+  it('treats repeated NOT as one', () => {
+    expect(textQuery('NOT NOT a')).toBe(`NOT ${g('a')}`);
+  });
+  it('drops an operator with no term to act on', () => {
+    expect(textQuery('AND a')).toBe(g('a'));
+    expect(textQuery('OR a')).toBe(g('a'));
+    expect(textQuery('a OR')).toBe(g('a'));
+    expect(textQuery('a AND')).toBe(g('a'));
+    expect(textQuery('a NOT')).toBe(g('a'));
+    expect(textQuery('a AND * ')).toBe(g('a'));
+    expect(textQuery('a AND * b')).toBe(`${g('a')} AND ${g('b')}`);
+    expect(textQuery('a NOT AND b')).toBe(`${g('a')} AND ${g('b')}`);
+  });
+  it('is null when the text has operators only', () => {
+    expect(textQuery('AND OR NOT')).toBeNull();
+    expect(textQuery('NOT')).toBeNull();
+    expect(textQuery('AND * OR')).toBeNull();
+  });
+  it('searches for lower-case, quoted and longer words as words', () => {
+    expect(phrases(textQuery('a and b')!)).toEqual(five('a', 'and', 'b'));
+    expect(phrases(textQuery('a Or Not b')!)).toEqual(five('a', 'Or', 'Not', 'b'));
+    expect(phrases(textQuery('a "OR" b')!)).toEqual(five('a', 'OR', 'b'));
+    expect(textQuery('"AND"')).toBe(g('AND'));
+    expect(phrases(textQuery('ANDY NOTE ORE')!)).toEqual(five('ANDY', 'NOTE', 'ORE'));
   });
   it.each(['"', '\\', ':', '*', '?', '(', ')', '[', ']', '{', '}', '~', '^', '!', '+', '-'])(
     'keeps %s inside a phrase, as text',
     (c) => {
       const query = textQuery(`x${c}y ${c}z`)!;
-      const expected = c === '*' || c === '?' ? ['x y', 'z'] : [`x${c}y`, `${c}z`];
-      expect(phrases(query)).toEqual(expected.flatMap((t) => Array(5).fill(t)));
+      expect(phrases(query)).toEqual(five(`x${c}y`, `${c}z`));
     },
   );
-  it.each(['AND', 'OR', 'NOT', 'and', 'TO'])('treats the operator %s as a word', (op) => {
-    expect(phrases(textQuery(`a ${op} b`)!)).toEqual(['a', op, 'b'].flatMap((t) => Array(5).fill(t)));
+  it.each(['TO', 'cm:name:"x"'])('treats %s as a word', (word) => {
+    expect(phrases(textQuery(`a ${word} b`)!)).toEqual(five('a', word, 'b'));
   });
   it('cannot be closed or extended by hostile input', () => {
-    for (const text of ['budget (2011)', 'a:b"c', 'x" OR cm:name:"*', '\\" OR TEXT:*', 'a\\', '") OR (TEXT:"x', 'NOT -+!^~ {a TO b] [c}']) {
+    for (const text of ['budget (2011)', 'a:b"c', 'x" OR cm:name:"*', '\\" OR TEXT:*', 'a\\', '") OR (TEXT:"x', 'NOT -+!^~ {a TO b] [c}', 'NOT ")" OR "(a"']) {
       expect(phrases(textQuery(text)!), text).not.toBeNull();
     }
-    expect(phrases(textQuery('x" OR cm:name:"*')!)).toEqual(['x"', 'OR', 'cm:name:"'].flatMap((t) => Array(5).fill(t)));
+    expect(phrases(textQuery('x" OR cm:name:"*')!)).toEqual(five('x"', 'cm:name:"*'));
   });
   it('escapes quotes and backslashes', () => {
     expect(quote('a"b\\c')).toBe('"a\\"b\\\\c"');

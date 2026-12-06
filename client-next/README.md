@@ -249,6 +249,10 @@ no request sent (another scope would answer a question nobody asked), the header
 as the scope (so searching again does not widen it), and the root is asked for again on the next load. Words are optional when a filter is set (e.g. only
 `mine=1`: what the signed-in user created or last modified; `locked=1`: locked or checked-out documents).
 
+In the search text `*` and `?` are wildcards (`Lor*`, `pr?ject`), also inside a "quoted phrase". The operators `AND`, `OR` and `NOT`
+must be in upper case: words are joined with AND by default, `a OR b` finds either, `NOT b` leaves out what has `b`, and AND is
+evaluated before OR. Put an operator in quotes (`"AND"`) to search for the word itself. Parentheses for grouping are not supported.
+
 Inside a site, or inside Shared Files or My Files, the browse panel's Filter section (titled "Search in the site",
 "Search in Shared Files" or "Search in My Files") opens this search scoped there, with its text or a
 quick filter (My documents, Modified last week, Checked out); the results page has the same quick

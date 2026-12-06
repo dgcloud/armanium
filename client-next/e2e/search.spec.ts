@@ -291,6 +291,17 @@ test('no query, no results and a server error each have their own state', async 
   await expect(page.getByRole('alert')).toContainText('The search could not be run');
 });
 
+test('wildcards are kept and an upper-case OR joins the terms instead of being searched for', async ({ page }) => {
+  await login(page, state());
+  const request = searchRequest(page);
+  await searchFor(page, 'Lor* OR ipsum');
+  const { query } = ((await request).postDataJSON() as Body).query;
+  expect(query).toContain('cm:name:"Lor*"');
+  expect(query).toContain(' OR (cm:name:"ipsum"');
+  expect(query).not.toContain('"OR"');
+  await expect(page.getByRole('main').getByRole('status').first()).toContainText('results for');
+});
+
 test('hostile query text is searched as words and hostile hits render as text', async ({ page }) => {
   const errors: Error[] = [];
   page.on('pageerror', (e) => errors.push(e));

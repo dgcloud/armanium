@@ -6,8 +6,10 @@ import { mapNode, type AppNode, type Page } from './nodes';
 import type { BrowseRoot, RootKind } from './roots';
 
 // Alfresco Search API (POST /search, AFTS). Behaviour checked against ACS 26.1 with Solr:
-// - inside a quoted phrase only `"` and `\` need escaping; `*` and `?` stay wildcards even when
-//   escaped, so they are removed (the analyzers split words on them anyway);
+// - inside a quoted phrase only `"` and `\` need escaping; `*` and `?` inside it work as wildcards in name,
+//   title, description and content, at any position and case-insensitively, and the matches are highlighted;
+// - AND binds tighter than OR; `NOT x` alone lists everything else in scope; a dangling or doubled
+//   operator (`a AND`, `a AND OR b`) is answered with HTTP 500;
 // - a malformed query is answered with HTTP 500;
 // - a filter query tagged and listed in a facet's `excludeFilters` leaves that facet's counts as if
 //   the filter were not there (multi-select facets); facet queries cannot exclude filters;
@@ -60,23 +62,37 @@ export const hasFilters = (p: SearchParams): boolean =>
 /** An AFTS phrase: only `"` and `\` mean something inside the quotes. */
 export const quote = (value: string): string => `"${value.replace(/[\\"]/g, '\\$&')}"`;
 
-/** Words and "quoted phrases" of the user's text, without wildcards; a term needs a letter or digit. */
-export function searchTerms(text: string): string[] {
-  const terms: string[] = [];
-  for (const [, phrase, word] of text.matchAll(/"([^"]*)"|(\S+)/g)) {
-    const term = (phrase ?? word).replace(/[*?]/g, ' ').replace(/\s+/g, ' ').trim();
-    if (/[\p{L}\p{N}]/u.test(term) && !terms.includes(term)) terms.push(term);
-  }
-  return terms.slice(0, MAX_TERMS);
-}
-
 const TEXT_FIELDS = ['cm:name', 'cm:title', 'cm:description', 'cm:content', 'TAG'];
 
-/** Every term in name, title, description, content or tags; null when the text has no term. */
+/**
+ * The terms (words and "quoted phrases", wildcards kept) of the user's text, joined by AND unless OR
+ * was typed, NOT before a term negating it. An unquoted upper-case AND, OR or NOT is an operator; one
+ * with no term to act on is dropped, since the repository answers a dangling or doubled operator with
+ * HTTP 500. No grouping: AND binds tighter than OR there too. Null when the text has no term.
+ * A term needs a letter or digit, and is searched in name, title, description, content or tags.
+ */
 export function textQuery(text: string): string | null {
-  const terms = searchTerms(text);
-  if (terms.length === 0) return null;
-  return terms.map((term) => `(${TEXT_FIELDS.map((f) => `${f}:${quote(term)}`).join(' OR ')})`).join(' AND ');
+  let query = '';
+  let terms = 0;
+  let join = 'AND';
+  let not = false;
+  for (const [, phrase, word] of text.matchAll(/"([^"]*)"|(\S+)/g)) {
+    if (word === 'AND' || word === 'OR') {
+      join = word;
+      not = false;
+    } else if (word === 'NOT') {
+      not = true;
+    } else {
+      const term = (phrase ?? word).replace(/\s+/g, ' ').trim();
+      if (!/[\p{L}\p{N}]/u.test(term)) continue;
+      if (terms++ === MAX_TERMS) break;
+      const group = `(${TEXT_FIELDS.map((f) => `${f}:${quote(term)}`).join(' OR ')})`;
+      query += `${terms > 1 ? ` ${join} ` : ''}${not ? 'NOT ' : ''}${group}`;
+      join = 'AND';
+      not = false;
+    }
+  }
+  return query || null;
 }
 
 const SITE_LIBRARIES = 'PATH:"/app:company_home/st:sites/*/cm:documentLibrary//*"';
