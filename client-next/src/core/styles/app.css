@@ -24,6 +24,9 @@ html:root { color-scheme: only light; }
   --folder-bg: #fff4dc;
   --folder-text: #8a5a00;
   --preview-bg: #e3e7ec;
+  /* The dark backdrop of the large preview (the mobile document page uses the same colour) and its text, 12:1. */
+  --stage-bg: #1e232a;
+  --stage-text: #dbe1e8;
   --highlight-bg: #fff1b8;
   /* Working-copy badge: 5.7:1, a different hue than the amber lock badge. */
   --working-copy-text: #00695c;
@@ -438,6 +441,33 @@ main, .panel-body { position: relative; }
 .thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
 /* Loading behind the chip: not display:none, which would keep a lazy image from loading. */
 .thumb img.thumb-loading { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+/* Large preview view: one document at a time on a dark panel, previous and next at its edges. */
+.preview-view { display: flex; flex-direction: column; gap: 10px; }
+.preview-panel {
+  position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden;
+  height: min(60vh, 720px); padding: 16px 64px; border-radius: 12px; background: var(--stage-bg); color: var(--stage-text);
+}
+.preview-open { flex: 1; min-width: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; background: transparent; color: inherit; }
+.preview-open[aria-disabled] { cursor: default; }
+/* Never larger than the image itself. */
+.preview-open img { max-width: 100%; max-height: 100%; object-fit: contain; background: var(--surface); }
+.preview-note { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.preview-nav {
+  position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; width: 40px; height: 40px;
+  display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: var(--surface); color: var(--text);
+}
+.preview-nav[data-pending] { cursor: progress; animation: preview-pending 0.9s ease-in-out infinite alternate; }
+@keyframes preview-pending { to { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .preview-nav[data-pending] { animation: none; opacity: 0.6; } }
+.preview-prev { left: 12px; }
+.preview-next { right: 12px; }
+.preview-panel :is(:focus-visible, [data-focus-visible]) { outline-color: #fff; }
+.preview-open:focus-visible { outline-offset: -3px; }
+.preview-caption { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.preview-caption .card-text { min-width: 200px; }
+.preview-caption :is(.doc-name-text, .doc-sub) { white-space: normal; overflow-wrap: anywhere; }
+.preview-count { color: var(--muted); white-space: nowrap; }
 
 /* ---- Right panel: details ---- */
 .details { display: flex; flex-direction: column; gap: 14px; }
@@ -1025,6 +1055,10 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
   .doc-card .card-check { top: 2px; left: 2px; }
   .doc-card .info-btn { position: absolute; top: 2px; right: 2px; background: var(--surface); }
   .thumb { height: 110px; }
+  .preview-panel { height: 60vh; padding: 8px 56px; }
+  .preview-nav { width: 44px; height: 44px; }
+  .preview-prev { left: 6px; }
+  .preview-next { right: 6px; }
 
   /* Touch targets: 44 x 44 CSS px at least. */
   .btn, .bar-btn, .link-btn, .tab, .menu-item, .header-search-btn, .nav-section-toggle, .tree-item, .nav-site, .nav-favourite,

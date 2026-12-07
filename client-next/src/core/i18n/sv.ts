@@ -86,6 +86,11 @@ export const sv: Messages = {
   viewMode: 'Visningsläge',
   viewList: 'Listvy',
   viewGrid: 'Rutnät',
+  viewPreview: 'Stor förhandsvisning',
+  previewPrevious: 'Föregående dokument',
+  previewNext: 'Nästa dokument',
+  previewPosition: 'Dokument {position} av {total}',
+  previewOpen: 'Öppna {name}',
 
   foldersHeading: 'Mappar',
   documentsHeading: 'Dokument',

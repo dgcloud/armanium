@@ -85,6 +85,11 @@ export const en = {
   viewMode: 'View mode',
   viewList: 'List view',
   viewGrid: 'Grid view',
+  viewPreview: 'Large preview',
+  previewPrevious: 'Previous document',
+  previewNext: 'Next document',
+  previewPosition: 'Document {position} of {total}',
+  previewOpen: 'Open {name}',
 
   foldersHeading: 'Folders',
   documentsHeading: 'Documents',

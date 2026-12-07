@@ -66,9 +66,16 @@ invented sample data.
   e-mail) and Grupper, each row a role select (saves at once) and a remove button, Visa fler and a filter over what is loaded, an
   explanation that people who are members only through a group are not listed, and *Lägg till person eller grupp* (a second
   dialog: search, role). Changing or removing oneself asks first.
-- **Main**: breadcrumb, toolbar (*Skapa* menu, *Ladda upp*, sort, list/grid), folder cards,
+- **Main**: breadcrumb, toolbar (*Skapa* menu, *Ladda upp*, sort, list/grid/large preview), folder cards,
   document table (checkbox, type chip, name + title, modified/by, version, size, ⋯), drop zone.
   When ≥1 row is checked the toolbar becomes a dark selection bar (download, copy, move, delete, clear).
+  The third view (*Stor förhandsvisning*, expand-frame icon) shows one document at a time: the `imgpreview` image,
+  centred and fully visible (never enlarged) on a dark rounded panel (`--stage-bg`) across the section's width,
+  height `min(60vh, 720px)` (60vh on mobile); a round ‹ and › at the middle of the panel's left and right edges;
+  below it one row with the name in bold, the badges beside it and the title muted under them on the left, "2 / 7" in
+  muted monospace and the ⋯ menu on the right. Previous and Next follow `?sel=` like the other views; Next on the last loaded document loads
+  the next page. After the shown document is deleted or moved away, the one in its place is shown and selected. No
+  checkboxes on documents in this view; the Folders section above is unchanged.
 - **Right panel** (document functions):
   - One document: header (type, name, size, version, favourite), quick actions
     (Visa, Ladda ner, Ladda ner som zip for a folder, then one **Mer** menu with every other action the user may do, in

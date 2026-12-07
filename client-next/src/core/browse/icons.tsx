@@ -12,6 +12,9 @@ export const ListIcon = () => <Icon><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 1
 export const GridIcon = () => (
   <Icon><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /></Icon>
 );
+export const ExpandIcon = () => <Icon><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></Icon>;
+export const ChevronLeftIcon = () => <Icon size={22}><path d="M15 6l-6 6 6 6" /></Icon>;
+export const ChevronRightIcon = () => <Icon size={22}><path d="M9 6l6 6-6 6" /></Icon>;
 export const FolderIcon = () => <Icon size={18}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></Icon>;
 export const LockIcon = () => <Icon size={11}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></Icon>;
 export const StarIcon = ({ filled }: { filled: boolean }) => (

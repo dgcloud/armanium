@@ -97,6 +97,10 @@ Hardening is better done once these are in, so they come before M7.
    `logout: "idp"` the provider's too (see `client-next/README.md`, Login with OpenID Connect). Not included: silent renew
    (an expired ticket means signing in again with the button), refresh tokens, a popup, both login forms at once, the
    js-api OAuth mode (implicit flow only).
+7. ~~**Large preview view.**~~ Done: a third view of the Documents section, after list and grid, showing one document at a
+   time as its `imgpreview` rendition with Previous and Next, a counter over the folder's total (Next fetches the next page),
+   Left and Right keys, and the current document (`?sel=`) shared with the details panel (see `client-next/README.md`,
+   Large preview). Not included: multi-selection in this view, zoom, swipe, preloading neighbours, the search page.
 
 ## Ideas (nice to have, to be decided later)
 

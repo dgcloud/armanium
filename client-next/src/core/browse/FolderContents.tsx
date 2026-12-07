@@ -18,15 +18,16 @@ import { useT } from '../i18n';
 import type { Messages } from '../i18n/en';
 import { DescriptionTooltip } from './DescriptionTooltip';
 import { DocumentGrid } from './DocumentGrid';
+import { DocumentPreviewView } from './DocumentPreviewView';
 import { CheckBox, DocumentTable, InfoButton } from './DocumentTable';
-import { ChevronDownIcon, FolderIcon, GridIcon, ListIcon, PlusIcon } from './icons';
+import { ChevronDownIcon, ExpandIcon, FolderIcon, GridIcon, ListIcon, PlusIcon } from './icons';
 import { ShowMore } from './ShowMore';
 import { useRevealSelected } from '../hooks/useRevealSelected';
 import { parseSort, SORT_VALUES, sortToOrderBy, type SortValue } from './sort';
 import { useChangeSearch } from '../routerLocation';
 
-type View = 'list' | 'grid';
-const parseView = (raw: string | null): View => (raw === 'grid' ? 'grid' : 'list');
+type View = 'list' | 'grid' | 'preview';
+const parseView = (raw: string | null): View => (raw === 'grid' || raw === 'preview' ? raw : 'list');
 
 const SORT_LABEL: Record<SortValue, keyof Messages> = {
   'name:asc': 'sortNameAsc',
@@ -104,9 +105,19 @@ export function FolderContents({ folderId }: { folderId: string }) {
   );
   const DocList = view === 'grid' ? DocumentGrid : DocumentTable;
   // Items that went away (deleted, moved) drop out of the selection by themselves.
-  const loaded = [...folderItems, ...docs];
+  // The large preview has no checkboxes: only what shows as checked may be in the selection.
+  const loaded = view === 'preview' ? folderItems : [...folderItems, ...docs];
   const checkedNodes = loaded.filter((n) => checkedIds.has(n.id));
-  const checkedDocs = new Set(docs.filter((d) => checkedIds.has(d.id)).map((d) => d.id));
+  const checkedDocs = new Set((view === 'preview' ? [] : docs).filter((d) => checkedIds.has(d.id)).map((d) => d.id));
+  const listProps = {
+    docs,
+    currentId: selectedId,
+    onCurrent: select,
+    checked: checkedDocs,
+    onCheck: (ids: Set<string>) => setChecked(new Set([...folderItems.filter((f) => checkedIds.has(f.id)).map((f) => f.id), ...ids])),
+    onOpen: (id: string) => navigate(`/document/${id}`),
+    onInfo: mobile ? openInfo : undefined,
+  };
   const toggleFolder = (id: string, on: boolean) => {
     const next = new Set(checkedIds);
     if (on) next.add(id);
@@ -142,6 +153,9 @@ export function FolderContents({ folderId }: { folderId: string }) {
             </ToggleButton>
             <ToggleButton aria-label={t('viewGrid')} isSelected={view === 'grid'} onChange={() => setView('grid')}>
               <GridIcon />
+            </ToggleButton>
+            <ToggleButton aria-label={t('viewPreview')} isSelected={view === 'preview'} onChange={() => setView('preview')}>
+              <ExpandIcon />
             </ToggleButton>
           </div>
           {mobile && folder && <InfoButton node={{ ...folder, name: folderName }} onInfo={() => openInfo(null)} />}
@@ -198,16 +212,22 @@ export function FolderContents({ folderId }: { folderId: string }) {
                 <h2 id="documents-heading" className="section-heading">
                   {t('documentsHeading')} <span className="section-count">{total(files)}</span>
                 </h2>
-                <DocList
-                  docs={docs}
-                  currentId={selectedId}
-                  onCurrent={select}
-                  checked={checkedDocs}
-                  onCheck={(ids) => setChecked(new Set([...folderItems.filter((f) => checkedIds.has(f.id)).map((f) => f.id), ...ids]))}
-                  onOpen={(id) => navigate(`/document/${id}`)}
-                  onInfo={mobile ? openInfo : undefined}
-                />
-                {more(files)}
+                {view === 'preview' ? (
+                  // Pages through Next instead of "Show more".
+                  <DocumentPreviewView
+                    key={folderId}
+                    {...listProps}
+                    total={total(files)}
+                    hasMore={files.hasNextPage}
+                    loadingMore={files.isFetchingNextPage}
+                    onMore={() => void files.fetchNextPage()}
+                  />
+                ) : (
+                  <>
+                    <DocList {...listProps} />
+                    {more(files)}
+                  </>
+                )}
               </section>
             )}
           </>

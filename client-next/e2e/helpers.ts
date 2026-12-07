@@ -354,6 +354,8 @@ export interface MockState {
   thumbnails?: string[];
   /** Documents whose thumbnail is never made (the transform fails): NOT_CREATED whatever is asked. */
   noThumbnail?: string[];
+  /** Documents with an `imgpreview` rendition (default none); others get one when it is asked for. */
+  imgpreviews?: string[];
   renditionFailures?: number;
   /** CMIS actions (`checkOut`, `checkIn`, `cancelCheckOut`) answered with this HTTP status instead. */
   cmisFailures?: Record<string, number>;
@@ -813,6 +815,7 @@ export async function mockBackend(page: Pick<Page, 'route'>, state: MockState = 
   // budget.xlsx cannot have one (404, as for a video); the rest do not exist yet.
   const renditionChecks: Record<string, number> = {};
   const thumbnails = (state.thumbnails ??= ['photo']);
+  const imgpreviews = (state.imgpreviews ??= []);
   const thumbnailable = (n: MockNode) => !!n.mime && n.mime !== 'application/octet-stream';
   // Copies: tests change them (rename, lock), and NODES is shared by all tests.
   const allNodes = (state.nodes = [...NODES, ...(state.extraNodes ?? [])].map((n) => ({ ...n })));
@@ -1001,16 +1004,16 @@ export async function mockBackend(page: Pick<Page, 'route'>, state: MockState = 
         if (pinned) pins.splice(pins.indexOf(pinned.id), 1);
         return route.fulfill({ status: 204 });
       }
-      // doclib thumbnails as ACS 26.1 answers: NOT_CREATED (content 404) until asked for with POST /renditions,
-      // nothing makes one by itself (a REST upload neither); application/octet-stream can have none (404, 400).
-      const rendition = pathname.match(/\/nodes\/([^/]+)\/renditions\/doclib(\/content)?$/);
+      // doclib thumbnails and imgpreview images as ACS 26.1 answers: NOT_CREATED (content 404) until asked for with
+      // POST /renditions, nothing makes one by itself (a REST upload neither); application/octet-stream can have none (404, 400).
+      const rendition = pathname.match(/\/nodes\/([^/]+)\/renditions\/(doclib|imgpreview)(\/content)?$/);
       if (rendition) {
         const doc = allNodes.find((n) => n.id === rendition[1] && !n.isFolder);
         if (!doc) return route.fulfill(apiError(404, `11020340 The entity with id: ${rendition[1]} was not found`));
-        if (!thumbnailable(doc)) return route.fulfill(apiError(404, `11040060 doclib is not applicable for the node's mimeType ${doc.mime}`));
-        const made = thumbnails.includes(doc.id);
-        if (rendition[2]) return made ? route.fulfill({ status: 200, contentType: 'image/png', body: PNG }) : route.fulfill(json({ error: { statusCode: 404 } }, 404));
-        return route.fulfill(json({ entry: { id: 'doclib', status: made ? 'CREATED' : 'NOT_CREATED' } }));
+        if (!thumbnailable(doc)) return route.fulfill(apiError(404, `11040060 ${rendition[2]} is not applicable for the node's mimeType ${doc.mime}`));
+        const made = (rendition[2] === 'doclib' ? thumbnails : imgpreviews).includes(doc.id);
+        if (rendition[3]) return made ? route.fulfill({ status: 200, contentType: 'image/png', body: PNG }) : route.fulfill(json({ error: { statusCode: 404 } }, 404));
+        return route.fulfill(json({ entry: { id: rendition[2], status: made ? 'CREATED' : 'NOT_CREATED' } }));
       }
       const versionList = pathname.match(/\/nodes\/([^/]+)\/versions$/);
       if (versionList) {
@@ -1062,7 +1065,13 @@ export async function mockBackend(page: Pick<Page, 'route'>, state: MockState = 
       const renditionCreate = pathname.match(/\/nodes\/([^/]+)\/renditions$/);
       if (renditionCreate && method === 'POST') {
         const doc = allNodes.find((n) => n.id === renditionCreate[1]);
-        if ((route.request().postDataJSON() as { id?: string }).id === 'doclib' && doc) {
+        const asked = (route.request().postDataJSON() as { id?: string }).id;
+        if (asked === 'imgpreview' && doc) {
+          if (!thumbnailable(doc)) return route.fulfill(apiError(400, `Local transform imgpreview from ${doc.mime} is unsupported`));
+          if (!imgpreviews.includes(doc.id)) imgpreviews.push(doc.id);
+          return route.fulfill({ status: 202 });
+        }
+        if (asked === 'doclib' && doc) {
           if (!thumbnailable(doc)) return route.fulfill(apiError(400, `Local transform doclib from ${doc.mime} is unsupported`));
           // Made by the time of the next status check, unless the transform fails.
           if (!state.noThumbnail?.includes(doc.id) && !thumbnails.includes(doc.id)) thumbnails.push(doc.id);
