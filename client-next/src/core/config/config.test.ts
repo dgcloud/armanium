@@ -62,10 +62,10 @@ describe('parseConfig', () => {
       defaultLanguage: 'sv',
       theme: { '--header-bg': '#003300', '--primary': '#005500' },
     };
-    // searchFacets, formsConfig, onlineEdit, sites and roots were added later; leaving them out keeps the defaults.
+    // searchFacets, formsConfig, onlineEdit, sites, roots and auth were added later; leaving them out keeps the defaults.
     expect(parseConfig(json)).toEqual({
       ...json, searchFacets: DEFAULT_CONFIG.searchFacets, formsConfig: 'forms.config.json', onlineEdit: { enabled: false }, sites: DEFAULT_CONFIG.sites,
-      roots: DEFAULT_CONFIG.roots,
+      roots: DEFAULT_CONFIG.roots, auth: { type: 'basic' },
     });
     expect(warn).not.toHaveBeenCalled();
   });
@@ -194,6 +194,43 @@ describe('parseConfig', () => {
     it('keeps only label texts of supported languages', () => {
       const [facet] = parseConfig({ searchFacets: [{ type: 'field', field: 'my:prop', label: { sv: 'Egen', de: 'Eigen', en: '' } }] }).searchFacets;
       expect(facet.label).toEqual({ sv: 'Egen' });
+    });
+  });
+
+  describe('auth', () => {
+    const issuer = 'https://idp.example.com/realms/acme';
+
+    it('is password login by default and when asked for', () => {
+      expect(parseConfig({}).auth).toEqual({ type: 'basic' });
+      expect(parseConfig({ auth: { type: 'basic' } }).auth).toEqual({ type: 'basic' });
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('takes an oidc block with defaults for scope and logout', () => {
+      expect(parseConfig({ auth: { type: 'oidc', oidc: { issuer, clientId: ' app ' } } }).auth).toEqual({
+        type: 'oidc', oidc: { issuer, clientId: 'app', scope: 'openid profile email', logout: 'local' },
+      });
+      expect(parseConfig({ auth: { type: 'oidc', oidc: { issuer: 'http://localhost:8180/realms/x', clientId: 'app', scope: 'openid api', logout: 'idp' } } }).auth)
+        .toEqual({ type: 'oidc', oidc: { issuer: 'http://localhost:8180/realms/x', clientId: 'app', scope: 'openid api', logout: 'idp' } });
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('falls back to password login when the oidc block is unusable', () => {
+      for (const bad of [
+        'oidc', { type: 'saml' }, { type: 'oidc' }, { type: 'oidc', oidc: { clientId: 'app' } },
+        { type: 'oidc', oidc: { issuer: 'http://idp.example.com', clientId: 'app' } },
+        { type: 'oidc', oidc: { issuer: 'javascript:alert(1)', clientId: 'app' } },
+        { type: 'oidc', oidc: { issuer, clientId: ' ' } },
+      ]) {
+        expect(parseConfig({ auth: bad }).auth).toEqual({ type: 'basic' });
+      }
+      expect(warn).toHaveBeenCalledTimes(7);
+    });
+
+    it('keeps the oidc block but defaults a bad scope or logout', () => {
+      const { auth } = parseConfig({ auth: { type: 'oidc', oidc: { issuer, clientId: 'app', scope: 7, logout: 'everywhere' } } });
+      expect(auth).toEqual({ type: 'oidc', oidc: { issuer, clientId: 'app', scope: 'openid profile email', logout: 'local' } });
+      expect(warn).toHaveBeenCalledTimes(2);
     });
   });
 });

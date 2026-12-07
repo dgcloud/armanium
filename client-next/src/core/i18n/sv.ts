@@ -11,6 +11,11 @@ export const sv: Messages = {
   loggingIn: 'Loggar in…',
   loginError: 'Fel användarnamn eller lösenord.',
   loginNetworkError: 'Det gick inte att nå servern. Försök igen senare.',
+  loginSso: 'Logga in med SSO',
+  loginSsoUnreachable: 'Det gick inte att nå inloggningstjänsten. Försök igen senare.',
+  loginSsoRefused: 'Inloggningstjänsten loggade inte in dig: {detail}',
+  loginSsoInvalid: 'Svaret från inloggningstjänsten gick inte att lita på. Logga in igen.',
+  loginSsoRepository: 'Arkivet godtog inte inloggningen (HTTP {status}).',
   restoreError: 'Det gick inte att återställa sessionen. Försök igen.',
   tryAgain: 'Försök igen',
 

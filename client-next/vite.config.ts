@@ -54,6 +54,8 @@ export default defineConfig({
       '/alfresco': {
         target: 'http://localhost:8080',
         changeOrigin: true,
+        // As nginx.conf.template: a 401 with a challenge would open the browser's own login dialog.
+        configure: (proxy) => proxy.on('proxyRes', (res) => delete res.headers['www-authenticate']),
       },
     },
   },

@@ -40,6 +40,9 @@ invented sample data.
 
 ## Layout – desktop
 
+- **Login**: a centred card with logo, app name and the username and password form; with single sign-on (`auth.type: "oidc"`)
+  the form is replaced by one button, *Logga in med SSO* / *Sign in with single sign-on*, and errors from the provider show in
+  the same alert.
 - **Header** (62px, accent bg): logo, site name + id + description, global search
   (→ search results), language SV/EN, user, logout. The scope list beside the search field offers *Alla samarbetsytor* and, inside
   a site or inside *Delade filer* or *Mina filer*, that one (on the search page: the one searched); the mobile chips offer the same.

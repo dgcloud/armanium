@@ -19,6 +19,17 @@ export interface AppConfig {
   sites: { createGroup: string | null };
   /** The Shared Files and My Files folders in the left panel (the repository's Shared folder and the user's home folder). */
   roots: { sharedFiles: boolean; myFiles: boolean };
+  /** How users sign in: the password form (`basic`) or an OpenID Connect provider (`oidc`). */
+  auth: { type: 'basic' } | { type: 'oidc'; oidc: OidcConfig };
+}
+
+export interface OidcConfig {
+  /** The provider's issuer; its discovery document is read from `<issuer>/.well-known/openid-configuration`. */
+  issuer: string;
+  clientId: string;
+  scope: string;
+  /** `local`: logout ends the Alfresco session only; `idp`: also the provider's session. */
+  logout: 'local' | 'idp';
 }
 
 /** The repository's administrators: the user's `isAdmin` capability stands for membership, so no request is made. */
@@ -68,12 +79,24 @@ export const DEFAULT_CONFIG: AppConfig = {
   onlineEdit: { enabled: false },
   sites: { createGroup: DEFAULT_CREATE_GROUP },
   roots: { sharedFiles: true, myFiles: true },
+  auth: { type: 'basic' },
 };
 
 const isLanguage = (v: unknown): v is Language =>
   (SUPPORTED_LANGUAGES as readonly unknown[]).includes(v);
 
 const isNonEmptyString = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
+
+/** An https URL, or http on the local machine (a provider in development); tokens never travel over anything else. */
+export function isSecureUrl(v: unknown): v is string {
+  if (typeof v !== 'string') return false;
+  try {
+    const url = new URL(v);
+    return url.protocol === 'https:' || (url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname));
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Validates untrusted JSON field by field. Every missing or invalid field falls
@@ -175,7 +198,35 @@ export function parseConfig(json: unknown): AppConfig {
   return {
     appName: str('appName'), logoText: str('logoText'), logoUrl, languages, defaultLanguage, theme,
     searchFacets: parseSearchFacets(raw.searchFacets, warn), formsConfig, onlineEdit, sites, roots,
+    auth: parseAuth(raw.auth, warn),
   };
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** An unusable `oidc` block is a config error like any other: the default (password login) is used. */
+function parseAuth(raw: unknown, warn: (field: string, why: string) => void): AppConfig['auth'] {
+  if (raw === undefined || (isObject(raw) && raw.type === 'basic')) return DEFAULT_CONFIG.auth;
+  if (!isObject(raw) || raw.type !== 'oidc') {
+    warn('auth', 'expected { "type": "basic" } or { "type": "oidc", "oidc": { ... } }');
+    return DEFAULT_CONFIG.auth;
+  }
+  const o = isObject(raw.oidc) ? raw.oidc : {};
+  if (!isSecureUrl(o.issuer)) {
+    warn('auth', '"oidc.issuer" must be an https URL (http only for localhost)');
+    return DEFAULT_CONFIG.auth;
+  }
+  if (!isNonEmptyString(o.clientId)) {
+    warn('auth', '"oidc.clientId" must be a non-empty string');
+    return DEFAULT_CONFIG.auth;
+  }
+  let scope = 'openid profile email';
+  if (isNonEmptyString(o.scope)) scope = o.scope.trim();
+  else if (o.scope !== undefined) warn('auth.oidc.scope', 'expected a non-empty string');
+  let logout: OidcConfig['logout'] = 'local';
+  if (o.logout === 'local' || o.logout === 'idp') logout = o.logout;
+  else if (o.logout !== undefined) warn('auth.oidc.logout', 'expected "local" or "idp"');
+  return { type: 'oidc', oidc: { issuer: o.issuer, clientId: o.clientId.trim(), scope, logout } };
 }
 
 function parseSearchFacets(raw: unknown, warn: (field: string, why: string) => void): SearchFacetConfig[] {

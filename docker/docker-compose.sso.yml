@@ -1,0 +1,42 @@
+# =============================================================================
+#  Optional single sign-on (OpenID Connect) for the local stack. Override file,
+#  placeholders only: the real values come from git-ignored files.
+#
+#  Use:
+#    ./gradlew reloadRepository -Psso     # repository accepts OIDC bearer tokens
+#    ./gradlew reloadClient -Psso         # client uses docker/client/app.config.sso.json
+#  The same tasks without -Psso switch it off again (this file is then not passed to compose).
+#
+#  Where the values come from (both git-ignored):
+#    gradle-local.properties (repository root):  identityServiceUrl, identityServiceClientId
+#      -> rendered by generateComposeEnv into docker/.env as IDENTITY_SERVICE_URL / IDENTITY_SERVICE_CLIENT_ID
+#    docker/client/app.config.sso.json: the client config with the OpenID Connect settings
+#
+#  - The issuer must equal the token's `iss` claim exactly. Entra ID:
+#    https://login.microsoftonline.com/<tenant>/v2.0 (no trailing slash).
+#  - The audience is checked: tokens issued for other apps are rejected.
+#  - Password login keeps working (second in the authentication chain).
+#  - The first single sign-on of a person creates the user in the repository.
+#
+#  CATALINA_OPTS is used (not JAVA_OPTS) because an override replaces a whole variable value,
+#  while catalina.sh appends CATALINA_OPTS to the options set in docker-compose.yml.
+# =============================================================================
+
+services:
+
+  alfresco:
+    environment:
+      CATALINA_OPTS: >-
+        -Dauthentication.chain=identity-service1:identity-service,alfrescoNtlm1:alfrescoNtlm
+        -Didentity-service.authentication.enabled=true
+        -Didentity-service.auth-server-url=${IDENTITY_SERVICE_URL}
+        -Didentity-service.issuer-url=${IDENTITY_SERVICE_URL}
+        -Didentity-service.realm=
+        -Didentity-service.resource=${IDENTITY_SERVICE_CLIENT_ID}
+        -Didentity-service.audience=${IDENTITY_SERVICE_CLIENT_ID}
+        -Didentity-service.public-client=true
+
+  client:
+    volumes:
+      # Same container path as in docker-compose.yml: compose merges volumes by target path, so this replaces that mount.
+      - ./client/app.config.sso.json:/usr/share/nginx/html/app.config.json:ro

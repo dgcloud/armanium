@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   getCurrentUser,
   login as apiLogin,
@@ -18,19 +18,28 @@ import {
 } from '../api/auth';
 import { endRestores } from '../actions/restoring';
 import { httpStatus, onUnauthorized } from '../api/client';
+import { getConfig } from '../config/config';
 import { dropDraft } from '../forms/draft';
 import { setLeaveGuard } from '../forms/leaveGuard';
+import { endProviderSession, finishLogin, startLogin, withoutProviderParams } from './oidc';
 
 interface AuthState {
   /** 'restore-failed': the stored session could not be checked (not rejected); it is kept for a retry. */
   status: 'restoring' | 'restore-failed' | 'anonymous' | 'authenticated';
   user: SessionUser | null;
   login: (username: string, password: string) => Promise<void>;
+  /** OpenID Connect mode: goes to the provider's sign-in page; the current page is opened after the sign-in. */
+  loginWithSso: () => Promise<void>;
+  /** Why the sign-in the provider has just returned from failed (an `OidcError` or another error), or null. */
+  loginError: unknown;
   logout: () => Promise<void>;
   retryRestore: () => void;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
+
+// Module level: StrictMode runs the start effect twice in development, and a code can be redeemed only once.
+let oidcReturn: ReturnType<typeof finishLogin> | null = null;
 
 /**
  * A session ends or another user signs in: nothing of an unsaved form is asked about or kept (on a 401 it goes
@@ -44,8 +53,15 @@ function forgetForms() {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthState['status']>('restoring');
   const [user, setUser] = useState<SessionUser | null>(null);
+  const [loginError, setLoginError] = useState<unknown>(null);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  // The login page is shown at the address the user opened, so that is where the sign-in returns to.
+  const location = useLocation();
+  const here = useRef('/');
+  here.current = location.pathname + location.search + location.hash;
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
   const signedIn = useRef(false);
   signedIn.current = status === 'authenticated';
   // A session that ends leaves its place: the next one (maybe another user) starts at "/" and lands
@@ -77,7 +93,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setStatus('anonymous');
     });
-    restore();
+    if (getConfig().auth.type !== 'oidc') return restore();
+    // Last resort: the helpers only return in-app paths, but a path the router refuses (it throws for another origin)
+    // or a helper that throws must not keep the app on "Loading…"; the status is set before this runs.
+    const go = (path: () => string) => {
+      try {
+        navigateRef.current(path(), { replace: true });
+      } catch {
+        navigateRef.current('/', { replace: true });
+      }
+    };
+    const start = here.current;
+    (oidcReturn ??= finishLogin()).then(
+      (done) => {
+        restore();
+        if (done) {
+          forgetForms();
+          go(() => done.returnTo);
+        }
+      },
+      (error) => {
+        setLoginError(error);
+        setStatus('anonymous');
+        // The address bar is already clean; the router still has the provider's parameters.
+        go(() => withoutProviderParams(start));
+      },
+    );
   }, [restore]);
 
   // After logout or a 401 (the next login may be another user) nothing cached may survive.
@@ -96,15 +137,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('authenticated');
   }, []);
 
+  const loginWithSso = useCallback(() => {
+    setLoginError(null);
+    return startLogin(here.current);
+  }, []);
+
   const logout = useCallback(async () => {
     await apiLogout();
     leave.current();
     setUser(null);
     setStatus('anonymous');
+    await endProviderSession();
   }, []);
 
   return (
-    <AuthContext.Provider value={{ status, user, login, logout, retryRestore: restore }}>{children}</AuthContext.Provider>
+    <AuthContext.Provider value={{ status, user, login, loginWithSso, loginError, logout, retryRestore: restore }}>{children}</AuthContext.Provider>
   );
 }
 

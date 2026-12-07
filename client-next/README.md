@@ -31,12 +31,69 @@ and are reported with `console.warn`.
 | `sites` | `{ "createGroup": "GROUP_ALFRESCO_ADMINISTRATORS" }`: the group whose members are offered **Create site**, see "Site administration". `""` or `null`: nobody (an administrator included); a name without the `GROUP_` prefix gets it |
 | `roots` | `{ "sharedFiles": true, "myFiles": true }`: the **Shared Files** and **My Files** rows above the Sites, see "Shared Files and My Files". A value that is not `true` or `false` is the default (on) |
 | `onlineEdit` | `{ "enabled": false }`: edit documents in the browser with the repository's OnlyOffice plugin, see "Online editing" (off in the shipped file; on in the local stack's `docker/client/app.config.json`) |
+| `auth` | `{ "type": "basic" }` (default): the username and password form. `{ "type": "oidc", "oidc": { ... } }`: single sign-on, see "Login with OpenID Connect". An unusable `oidc` block is reported and password login is used |
 
 `public/theme.css` is an optional per-customer stylesheet. The core styles are in a CSS cascade layer (`@layer core`), so unlayered rules in `theme.css` override them regardless of load order.
 
 Theme precedence, lowest to highest: core defaults, then `theme.css`, then `theme` in `app.config.json`. The config values are set as inline custom properties on `<html>`, so they override the same token in `theme.css`; `theme.css` overrides the core defaults and can also style elements directly.
 
 `nginx.conf.template` refuses the Solr tracking API (including Tomcat path-parameter tricks); `sh nginx-block-check.sh [base-url]` probes a running client (default `http://localhost:8082`) and exits non-zero on any mismatch.
+
+## Login with OpenID Connect
+
+```json
+{ "auth": { "type": "oidc", "oidc": {
+  "issuer": "https://idp.example.com/realms/acme", "clientId": "<client-id>",
+  "scope": "openid profile email", "logout": "local" } } }
+```
+
+`issuer` must be an https URL (http only on `localhost`/`127.0.0.1`), written without a trailing slash; `clientId` is
+required; `scope` defaults to `openid profile email`; `logout` is `local` (default) or `idp`. Any standard provider works
+(Keycloak, Entra ID, Authentik…); the client is public (no secret) and uses Authorization Code with PKCE (S256),
+hand-written in `src/core/auth/oidc.ts` (no library). The login page then has one button, **Sign in with single
+sign-on**, and no password form.
+
+The flow:
+
+1. The button reads `<issuer>/.well-known/openid-configuration` (the authorization and token endpoints must be https) and
+   sends the browser to the provider with a fresh PKCE verifier and state, kept in sessionStorage (`acn.oidc.pending`).
+2. The provider sends the browser back to the app root with a code; the app removes the code from the address bar and
+   checks the state, and the provider's `issuer` (discovery document and the `iss` parameter) against the configured one.
+   A code or error in the address bar without a sign-in started in this tab is removed too and refused with an alert.
+3. The code and verifier are posted to the token endpoint.
+4. The access token is used once: `GET …/authentication/versions/1/tickets/-me-` and `GET …/people/-me-` with
+   `Authorization: Bearer`, which give an ordinary Alfresco ticket and the user id.
+5. From then on the session is the same as after a password login (the ticket, its 401 handling), and the page the user
+   opened (a deep link) is shown. The access and refresh tokens are not kept.
+
+The repository must accept the provider's tokens: its identity-service subsystem (an `identity-service` entry in
+`authentication.chain`) configured with the provider's issuer, the audience the access tokens carry, and the claim that
+holds the Alfresco user id (the property names differ between repository versions; see its documentation). Without it
+the exchange answers 401 and the login page says the repository did not accept the sign-in.
+
+Register the app with the provider as a single-page application / public client with the redirect URI = the app root,
+with the trailing slash (`https://<host>/` or `https://<host>/<base path>/`), and the same URI as post-logout redirect
+URI when `logout` is `idp`. The token endpoint is called from the browser, so the provider must allow the app's origin
+(a single-page-app registration does that; with Keycloak, *Web origins*).
+
+Entra ID: the issuer is `https://login.microsoftonline.com/<tenant>/v2.0` (no trailing slash; a tenant id, since
+`common` and `organizations` publish a templated issuer that does not match). Expose an API scope on the
+app registration (e.g. `api://<client-id>/access`) and add it to `scope` (`openid profile email api://<client-id>/access`),
+since a token for Microsoft Graph cannot be validated by the repository; set the access token version to 2
+(`accessTokenAcceptedVersion`, or `requestedAccessTokenVersion`, `2` in the app manifest) so the token's issuer is the
+`v2.0` one.
+
+Logout always deletes the Alfresco ticket. `local` returns to the login page and leaves the provider's session alone:
+ending it would sign the user out of the provider's other applications too, and the next **Sign in with single sign-on**
+usually passes without a prompt. `idp` then goes to the provider's `end_session_endpoint` (if its discovery document has
+one) with `post_logout_redirect_uri` = the app root, `client_id` and `id_token_hint` (the id token is kept in
+sessionStorage, `acn.oidc.idToken`, for this only).
+
+Limits: no silent renew — when the ticket expires (401) the login page is shown, as for password login, and the user signs
+in again with the button; no password form in oidc mode; full-page redirect only (no popup).
+
+The web server and the dev proxy remove `WWW-Authenticate` from `/alfresco` responses: a Basic or Bearer challenge on a
+401 would make the browser open its own login dialog and hold the request.
 
 ## Properties and forms configuration
 

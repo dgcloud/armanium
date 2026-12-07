@@ -10,6 +10,11 @@ export const en = {
   loggingIn: 'Signing in…',
   loginError: 'Wrong username or password.',
   loginNetworkError: 'Could not reach the server. Try again later.',
+  loginSso: 'Sign in with single sign-on',
+  loginSsoUnreachable: 'Could not reach the sign-in service. Try again later.',
+  loginSsoRefused: 'The sign-in service did not sign you in: {detail}',
+  loginSsoInvalid: 'The answer from the sign-in service could not be trusted. Sign in again.',
+  loginSsoRepository: 'The repository did not accept the sign-in (HTTP {status}).',
   restoreError: 'Could not restore your session. Try again.',
   tryAgain: 'Try again',
 

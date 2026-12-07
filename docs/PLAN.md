@@ -90,7 +90,13 @@ Hardening is better done once these are in, so they come before M7.
    (`root=shared|my`; "All sites" still means the sites only) and destinations of Copy to…, Move to… and Restore to…. They are
    identified by node id (the folder names are repository data), never by name (see `client-next/README.md`, Shared Files and
    My Files). Not included: other users' homes, the rest of Company Home, a combined "everywhere" search scope.
-6. **Login with OpenID Connect / OAuth2.**
+6. ~~**Login with OpenID Connect / OAuth2.**~~ Done: `auth.type: "oidc"` in `app.config.json` (password login stays the
+   default) signs in with any standard provider (Keycloak, Entra ID, Authentik…) as a public client, Authorization Code with
+   PKCE, full-page redirect, no library; the access token is exchanged once for an ordinary Alfresco ticket through the
+   repository's identity-service subsystem, so the rest of the client is unchanged. Logout ends the Alfresco session, and with
+   `logout: "idp"` the provider's too (see `client-next/README.md`, Login with OpenID Connect). Not included: silent renew
+   (an expired ticket means signing in again with the button), refresh tokens, a popup, both login forms at once, the
+   js-api OAuth mode (implicit flow only).
 
 ## Ideas (nice to have, to be decided later)
 

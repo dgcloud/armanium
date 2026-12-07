@@ -6,6 +6,10 @@ build/
 # Generated docker env (rendered from gradle.properties by generateComposeEnv)
 docker/.env
 
+# Single sign-on: identity-provider ids stay local (see docker/docker-compose.sso.yml)
+gradle-local.properties
+docker/client/app.config.sso.json
+
 # Alfresco / runtime data
 docker/data/
 
