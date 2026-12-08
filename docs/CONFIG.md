@@ -19,8 +19,8 @@ General rules for `app.config.json`:
 
 | Key | Type | Default | Allowed values | What it does | Example |
 |-----|------|---------|----------------|--------------|---------|
-| `appName` | string | `"Alfresco Client"` | A non-empty string (trimmed) | Name in the header, the login heading and the browser tab title (`<page> – <appName>`) | `"appName": "Archive"` |
-| `logoText` | string | `"AC"` | A non-empty string (trimmed) | Text in the logo box in the header and on the login page, when `logoUrl` is not set | `"logoText": "AR"` |
+| `appName` | string | `"Armanium"` | A non-empty string (trimmed) | Name in the header, the login heading and the browser tab title (`<page> – <appName>`) | `"appName": "Archive"` |
+| `logoText` | string | `"A"` | A non-empty string (trimmed) | Text in the logo box in the header and on the login page, when `logoUrl` is not set | `"logoText": "AR"` |
 | `logoUrl` | string or `null` | `null` | A non-empty string (trimmed), or `null` | Image in the logo box, instead of `logoText`. Relative to the app base path, or absolute. The URL is not checked. | `"logoUrl": "logo.svg"` |
 
 ## Languages
@@ -110,8 +110,8 @@ This is the shipped `client-next/public/app.config.json`. It lists the defaults,
 
 ```json
 {
-  "appName": "Alfresco Client",
-  "logoText": "AC",
+  "appName": "Armanium",
+  "logoText": "A",
   "logoUrl": null,
   "languages": ["en", "sv"],
   "defaultLanguage": "en",

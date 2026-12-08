@@ -66,7 +66,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const pending = (state = 'S1', returnTo = '/site/demo?x=1#y') =>
-  session.set('acn.oidc.pending', JSON.stringify({ verifier: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk', state, returnTo }));
+  session.set('armanium.oidc.pending', JSON.stringify({ verifier: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk', state, returnTo }));
 
 it('makes the RFC 7636 appendix B challenge', async () => {
   expect(await pkceChallenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk')).toBe('E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
@@ -103,7 +103,7 @@ describe('startLogin', () => {
     expect(fetchMock).toHaveBeenCalledWith(`${ISSUER}/.well-known/openid-configuration`);
     const url = new URL(loc.assign.mock.calls[0][0]);
     expect(url.origin + url.pathname).toBe(DISCOVERY.authorization_endpoint);
-    const stored = JSON.parse(session.get('acn.oidc.pending')!);
+    const stored = JSON.parse(session.get('armanium.oidc.pending')!);
     expect(Object.fromEntries(url.searchParams)).toEqual({
       response_type: 'code', client_id: 'web', redirect_uri: APP, scope: 'openid profile email', state: stored.state,
       code_challenge: await pkceChallenge(stored.verifier), code_challenge_method: 'S256',
@@ -143,7 +143,7 @@ describe('finishLogin', () => {
     at(`${APP}?code=C&state=S1`);
     expect(await finishLogin()).toBeNull();
     expect(loc.href).toBe(`${APP}?code=C&state=S1`);
-    expect(session.has('acn.oidc.pending')).toBe(true);
+    expect(session.has('armanium.oidc.pending')).toBe(true);
   });
 
   it('refuses a callback it did not start, with the URL cleaned and no request', async () => {
@@ -204,7 +204,7 @@ describe('finishLogin', () => {
     pending();
     at(`${APP}?code=C&state=S1`);
     await finishLogin();
-    expect([...session.entries()]).toEqual([['acn.oidc.idToken', 'IDT']]);
+    expect([...session.entries()]).toEqual([['armanium.oidc.idToken', 'IDT']]);
   });
 
   it('does not follow a hostile or unparsable returnTo', async () => {
@@ -267,7 +267,7 @@ describe('endProviderSession', () => {
   it('goes to the end-session endpoint with logout "idp"', async () => {
     useOidc('idp');
     backend();
-    session.set('acn.oidc.idToken', 'IDT');
+    session.set('armanium.oidc.idToken', 'IDT');
     await endProviderSession();
     const url = new URL(loc.assign.mock.calls[0][0]);
     expect(url.origin + url.pathname).toBe(DISCOVERY.end_session_endpoint);

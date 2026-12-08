@@ -270,7 +270,7 @@ test.describe('landing on /', () => {
   const visit = async (page: Page, last: string | null, extra: Partial<MockState>) => {
     await login(page, state(extra));
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await page.evaluate((id) => (id ? localStorage.setItem('acn.lastSite.admin', id) : localStorage.removeItem('acn.lastSite.admin')), last);
+    await page.evaluate((id) => (id ? localStorage.setItem('armanium.lastSite.admin', id) : localStorage.removeItem('armanium.lastSite.admin')), last);
     await page.goto('/');
   };
 
@@ -294,7 +294,7 @@ test.describe('landing on /', () => {
     await visit(page, 's05', { pinned: { admin: ['s12', 's07'] } });
     await expect(page).toHaveURL(/\/browse\/lib-s07$/);
     await page.goto('/');
-    await page.evaluate(() => localStorage.setItem('acn.lastSite.admin', 'gone'));
+    await page.evaluate(() => localStorage.setItem('armanium.lastSite.admin', 'gone'));
     await page.goto('/');
     await expect(page).toHaveURL(/\/browse\/lib-s07$/);
   });

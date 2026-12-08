@@ -3,8 +3,8 @@
 import { resetApi, storeSession } from '../api/client';
 import { getConfig, isSecureUrl } from '../config/config';
 
-const PENDING = 'acn.oidc.pending';
-const ID_TOKEN = 'acn.oidc.idToken';
+const PENDING = 'armanium.oidc.pending';
+const ID_TOKEN = 'armanium.oidc.idToken';
 
 /**
  * `unreachable`: the provider did not answer; `refused`: it answered with an error (`detail` is its description);

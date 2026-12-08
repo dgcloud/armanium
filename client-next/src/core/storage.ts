@@ -1,4 +1,4 @@
-const PREFIX = 'acn.';
+const PREFIX = 'armanium.';
 
 // localStorage can throw (private mode, blocked site data); persistence is best effort.
 export function readStored(key: string): string | null {

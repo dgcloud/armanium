@@ -137,8 +137,8 @@ test('a tampered returnTo that normalises to another origin ends signed in at th
   await oidc(page);
   // Rewrites the pending entry on the way back from the provider, before the app reads it.
   await page.addInitScript(() => {
-    const raw = location.hostname === 'localhost' && location.search.includes('code=') && sessionStorage.getItem('acn.oidc.pending');
-    if (raw) sessionStorage.setItem('acn.oidc.pending', JSON.stringify({ ...JSON.parse(raw), returnTo: '/.//evil.example.com' }));
+    const raw = location.hostname === 'localhost' && location.search.includes('code=') && sessionStorage.getItem('armanium.oidc.pending');
+    if (raw) sessionStorage.setItem('armanium.oidc.pending', JSON.stringify({ ...JSON.parse(raw), returnTo: '/.//evil.example.com' }));
   });
   await page.goto('/search?q=report');
   await page.getByRole('button', { name: SSO }).click();

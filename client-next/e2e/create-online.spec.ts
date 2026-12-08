@@ -122,7 +122,7 @@ test.describe('the new tab', () => {
     expect(await tab.evaluate(() => window.opener)).toBeNull();
     // The editor was prepared for the new document, and the title is its name.
     expect(s.pluginRequests!.filter((r) => r.startsWith('prepare?nodeRef'))).toHaveLength(1);
-    await expect(tab).toHaveTitle('Document.docx – Alfresco Client');
+    await expect(tab).toHaveTitle('Document.docx – Armanium');
     // The original tab: nothing yet, then on its next focus the listing has the new document.
     await expect(table.getByRole('row', { name: /Document\.docx/ })).toHaveCount(0);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -245,7 +245,7 @@ test.describe('the messages', () => {
     await expect.poll(() => asked).toBe(1);
     await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'The document could not be created' })).toHaveCount(0);
-    expect(await page.evaluate(() => localStorage.getItem('acn.ticket'))).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem('armanium.ticket'))).toBeNull();
     // Signed in again (the plugin answers now): the session works and the create that got the 401 made nothing.
     await page.unroute('**/onlyoffice/prepare*');
     await page.getByLabel('Username').fill('admin');

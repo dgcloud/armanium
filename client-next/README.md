@@ -1,4 +1,4 @@
-# client-next
+# Armanium web client (`client-next/`)
 
 Web client for the Alfresco repository (React, Vite, TypeScript). Milestone M0: config,
 English/Swedish UI, login and the app shell. See `../docs/PLAN.md` and `../design/README.md`.
@@ -56,7 +56,7 @@ sign-on**, and no password form.
 The flow:
 
 1. The button reads `<issuer>/.well-known/openid-configuration` (the authorization and token endpoints must be https) and
-   sends the browser to the provider with a fresh PKCE verifier and state, kept in sessionStorage (`acn.oidc.pending`).
+   sends the browser to the provider with a fresh PKCE verifier and state, kept in sessionStorage (`armanium.oidc.pending`).
 2. The provider sends the browser back to the app root with a code; the app removes the code from the address bar and
    checks the state, and the provider's `issuer` (discovery document and the `iss` parameter) against the configured one.
    A code or error in the address bar without a sign-in started in this tab is removed too and refused with an alert.
@@ -87,7 +87,7 @@ Logout always deletes the Alfresco ticket. `local` returns to the login page and
 ending it would sign the user out of the provider's other applications too, and the next **Sign in with single sign-on**
 usually passes without a prompt. `idp` then goes to the provider's `end_session_endpoint` (if its discovery document has
 one) with `post_logout_redirect_uri` = the app root, `client_id` and `id_token_hint` (the id token is kept in
-sessionStorage, `acn.oidc.idToken`, for this only).
+sessionStorage, `armanium.oidc.idToken`, for this only).
 
 Limits: no silent renew — when the ticket expires (401) the login page is shown, as for password login, and the user signs
 in again with the button; no password form in oidc mode; full-page redirect only (no popup).

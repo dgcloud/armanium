@@ -186,7 +186,7 @@ test.describe('opening the editor', () => {
     await expect(tab).toHaveURL(/\/edit\/budget$/);
     await expect(stubEditor(tab)).toHaveAttribute('title', 'Stub editor: budget.xlsx');
     expect(await tab.evaluate(() => window.opener)).toBeNull();
-    await expect(tab).toHaveTitle('budget.xlsx – Alfresco Client');
+    await expect(tab).toHaveTitle('budget.xlsx – Armanium');
     // No header or panels; the one h1 is the document's name.
     await expect(tab.getByRole('heading', { level: 1 })).toHaveText('budget.xlsx');
     await expect(tab.getByRole('banner')).toHaveCount(0);
@@ -381,7 +381,7 @@ test.describe('the editor page', () => {
     await expect.poll(() => asked).toBe(true);
     await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'The document could not be opened for editing' })).toHaveCount(0);
-    expect(await page.evaluate(() => localStorage.getItem('acn.ticket'))).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem('armanium.ticket'))).toBeNull();
   });
 
   test('a document that does not exist (404)', async ({ page }) => {

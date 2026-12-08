@@ -1,4 +1,4 @@
-# Alf-Client-Next (arbetsnamn)
+# Armanium
 
 A new client for Alfresco repository.
 

@@ -2,15 +2,15 @@ import { expect, test, type Page } from '@playwright/test';
 import { axe, mockBackend } from './helpers';
 
 const VALIDATE = '**/authentication/versions/1/tickets/-me-';
-const ticket = (page: Page) => page.evaluate(() => localStorage.getItem('acn.ticket'));
+const ticket = (page: Page) => page.evaluate(() => localStorage.getItem('armanium.ticket'));
 
 /** A stored session as left by an earlier visit, then a reload so the app restores it. */
 async function withStoredSession(page: Page) {
   await mockBackend(page);
   await page.goto('/');
   await page.evaluate(() => {
-    localStorage.setItem('acn.ticket', 'TICKET_test');
-    localStorage.setItem('acn.user', 'admin');
+    localStorage.setItem('armanium.ticket', 'TICKET_test');
+    localStorage.setItem('armanium.user', 'admin');
   });
 }
 
@@ -52,7 +52,7 @@ test('a rejected ticket clears the session and shows the login page', async ({ p
 
 test('the restore error is shown in Swedish', async ({ page }) => {
   await withStoredSession(page);
-  await page.evaluate(() => localStorage.setItem('acn.language', 'sv'));
+  await page.evaluate(() => localStorage.setItem('armanium.language', 'sv'));
   await page.route(VALIDATE, (route) => route.fulfill({ status: 503, body: '' }));
   await page.reload();
   await expect(page.getByRole('button', { name: 'Försök igen' })).toBeVisible();

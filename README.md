@@ -25,7 +25,7 @@ repository/              ← repository customization  → build/dist/*.amp   (s
 share/                   ← Share customization       → build/dist/*.amp   (sample form config + Surf ext)
 repository-docker/       ← builds loftux/alfresco-repository:<tag> from the repo AMP
 share-docker/            ← builds loftux/alfresco-share:<tag>      from the share AMP
-client-next/             ← React + Vite web client; Dockerfile builds loftux/alf-client-next:<tag> (nginx)
+client-next/             ← React + Vite web client; Dockerfile builds loftux/armanium:<tag> (nginx)
 
 docker/
   docker-compose.yml     ← full dev stack (uses the custom images for alfresco, share + client)
@@ -84,7 +84,7 @@ the **custom image names**, and the Maven coordinates. Change a value there and 
 ./gradlew buildImages
 # -> loftux/alfresco-repository:local
 # -> loftux/alfresco-share:local
-# -> loftux/alf-client-next:local
+# -> loftux/armanium:local
 # or individually:
 ./gradlew :repository-docker:buildDockerImage
 ./gradlew :share-docker:buildDockerImage
@@ -222,7 +222,7 @@ The Share config is token-filtered at build time, so `@project.version@` in
 
 1. `./gradlew build` → AMPs exist under `*/build/dist/`.
 2. `./gradlew buildImages` → `docker images` shows `loftux/alfresco-repository:local`,
-   `loftux/alfresco-share:local` and `loftux/alf-client-next:local`.
+   `loftux/alfresco-share:local` and `loftux/armanium:local`.
 3. `./gradlew composeUp`, wait a few minutes, open http://localhost:8080/alfresco,
    http://localhost:8081/share and http://localhost:8082 (the web client) (admin/admin); the
    sample aspect appears in Share's content form.

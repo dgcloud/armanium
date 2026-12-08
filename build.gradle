@@ -157,7 +157,7 @@ tasks.register('generateComposeEnv') {
 // -----------------------------------------------------------------------------
 tasks.register('buildClientImage', Exec) {
     group = 'docker'
-    description = 'Build the web client image (loftux/alf-client-next).'
+    description = 'Build the web client image (loftux/armanium).'
     // Same daemon the plugin-based image builds use (-PdockerHost > $DOCKER_HOST > context).
     environment 'DOCKER_HOST', rootProject.ext.dockerDaemonHost
     commandLine 'docker', 'build', '-t',

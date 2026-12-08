@@ -1,4 +1,4 @@
-# alf-client-next – UI design
+# Armanium – UI design
 
 Design reference for the client. Source of truth for layout and behaviour until the
 real components exist. Live, clickable canvas (Claude Design):

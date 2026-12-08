@@ -68,8 +68,8 @@ const builtInFacet = (kind: Exclude<FacetKind, 'field'>): SearchFacetConfig => (
 });
 
 export const DEFAULT_CONFIG: AppConfig = {
-  appName: 'Alfresco Client',
-  logoText: 'AC',
+  appName: 'Armanium',
+  logoText: 'A',
   logoUrl: null,
   languages: [...SUPPORTED_LANGUAGES],
   defaultLanguage: 'en',

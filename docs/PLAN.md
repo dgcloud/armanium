@@ -1,4 +1,4 @@
-# alf-client-next – project plan
+# Armanium – project plan
 
 Status: draft, 2026-12-02. Requirements: `CLAUDE.md`. UI spec: `design/README.md`.
 

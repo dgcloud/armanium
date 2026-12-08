@@ -32,7 +32,7 @@ async function toSwedish(page: Page) {
 test.describe('views: overflow, touch targets and axe', () => {
   for (const language of ['en', 'sv'] as const) {
     test(`login (${language})`, async ({ page }) => {
-      if (language === 'sv') await page.addInitScript(() => localStorage.setItem('acn.language', 'sv'));
+      if (language === 'sv') await page.addInitScript(() => localStorage.setItem('armanium.language', 'sv'));
       await mockBackend(page);
       await page.goto('/');
       await expect(page.getByRole('button', { name: /^(Sign in|Logga in)$/ })).toBeVisible();

@@ -32,7 +32,7 @@ test('the login page is titled Sign in; a failed sign-in from the button keeps f
     return route.fallback();
   });
   await page.goto('/');
-  await expect(page).toHaveTitle('Sign in – Alfresco Client');
+  await expect(page).toHaveTitle('Sign in – Armanium');
   await page.getByLabel('Username').fill('admin');
   await page.getByLabel('Password').fill('nope');
   const button = page.getByRole('button', { name: /^(Sign in|Signing in…)$/ });
@@ -143,7 +143,7 @@ for (const target of ['/search?q=annual%20report', '/document/notes']) {
 test('a 401 from any API call clears the session and shows the login page', async ({ page }) => {
   const state = { expired: false };
   await login(page, state);
-  expect(await page.evaluate(() => localStorage.getItem('acn.ticket'))).toBeTruthy();
+  expect(await page.evaluate(() => localStorage.getItem('armanium.ticket'))).toBeTruthy();
   state.expired = true;
   // No M0 user action makes an authenticated call, so call the app's own api module directly.
   await page.evaluate(async () => {
@@ -151,7 +151,7 @@ test('a 401 from any API call clears the session and shows the login page', asyn
     await apis.people.getPerson('-me-').catch(() => undefined);
   });
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem('acn.ticket'))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('armanium.ticket'))).toBeNull();
 });
 
 test('customer theme.css overrides theme tokens regardless of load order', async ({ page }) => {
@@ -230,7 +230,7 @@ test('nothing cached for one user is shown to the next, after logout and after a
 
 test.describe('the place of an ended session is not the next one\'s', () => {
   const lastSites = (page: Page) =>
-    page.evaluate(() => [localStorage.getItem('acn.lastSite.admin'), localStorage.getItem('acn.lastSite.bob')]);
+    page.evaluate(() => [localStorage.getItem('armanium.lastSite.admin'), localStorage.getItem('armanium.lastSite.bob')]);
 
   test('after logout the next user lands by the normal rule', async ({ page }) => {
     await login(page, { expired: false }, '/browse/alpha');
@@ -270,7 +270,7 @@ test.describe('the place of an ended session is not the next one\'s', () => {
     await expect(page).toHaveURL(/\/browse\/alpha$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Alpha');
 
-    await page.evaluate(() => localStorage.setItem('acn.ticket', 'TICKET_old'));
+    await page.evaluate(() => localStorage.setItem('armanium.ticket', 'TICKET_old'));
     await page.route('**/authentication/versions/1/tickets/-me-', (route) =>
       route.request().method() === 'GET' ? route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }) : route.fallback(),
     );

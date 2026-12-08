@@ -110,13 +110,13 @@ test('a folder or document that fails to load does not keep the previous title',
   await expect(page).toHaveTitle(/^Alpha – /);
   await goInApp('/browse/no-such-folder');
   await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Alpha');
-  await expect(page).toHaveTitle('Alfresco Client');
+  await expect(page).toHaveTitle('Armanium');
 
   await page.goto('/document/report');
   await expect(page).toHaveTitle(/^report\.pdf – /);
   await goInApp('/document/no-such-document');
   await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('report.pdf');
-  await expect(page).toHaveTitle('Alfresco Client');
+  await expect(page).toHaveTitle('Armanium');
 });
 
 test('activating a tree folder updates the URL, breadcrumb, heading and focus', async ({ page }) => {

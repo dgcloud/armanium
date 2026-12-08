@@ -633,8 +633,8 @@ test.describe('what the server answers is checked', () => {
 
 test.describe('a 401 ends the session', () => {
   const signInButton = (page: Page) => page.getByRole('button', { name: 'Sign in' });
-  const ticket = (page: Page) => page.evaluate(() => localStorage.getItem('acn.ticket'));
-  const session = (page: Page) => page.evaluate(() => localStorage.getItem('acn.user'));
+  const ticket = (page: Page) => page.evaluate(() => localStorage.getItem('armanium.ticket'));
+  const session = (page: Page) => page.evaluate(() => localStorage.getItem('armanium.user'));
   const unauthorized = (route: { fulfill: (o: object) => Promise<void> }) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' });
 
   test('during the conversion: the login page, nothing written; signed in again, the app works', async ({ page }) => {
