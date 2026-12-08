@@ -121,10 +121,10 @@ main:focus { outline: none; }
 }
 .app-name { font-weight: 700; font-size: 17px; }
 
-/* Darker (not lighter) overlays keep white text above 4.5:1 on any accent. */
+/* Darker (not lighter) overlays keep white text above 4.5:1 on any accent; the borders are 3:1 on the default accent. */
 .header-search {
   display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 4px 0 12px; flex: 0 1 480px; min-width: 300px;
-  border-radius: var(--radius); background: rgba(0, 0, 0, 0.2); border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: var(--radius); background: rgba(0, 0, 0, 0.2); border: 1px solid rgba(255, 255, 255, 0.7);
 }
 .header-search .react-aria-TextField, .header-search > div { flex: 1; min-width: 0; display: flex; }
 .header-search input {
@@ -134,7 +134,7 @@ main:focus { outline: none; }
 .header-search:has(input:focus-visible) { outline: 2px solid var(--header-text); outline-offset: 2px; }
 .header-search input::placeholder { color: var(--header-text); opacity: 0.85; }
 .header-scope {
-  height: 30px; max-width: 160px; padding: 0 6px; border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 6px;
+  height: 30px; max-width: 160px; padding: 0 6px; border: 1px solid rgba(255, 255, 255, 0.7); border-radius: 6px;
   background: transparent; color: var(--header-text); font-size: 12px;
 }
 .header-scope option { background: var(--surface); color: var(--text); }
@@ -150,6 +150,8 @@ main:focus { outline: none; }
 }
 .lang-switch button[data-selected] { background: #fff; color: var(--primary-text); }
 .lang-switch button:focus-visible { outline-offset: -3px; }
+/* A white ring is invisible on the selected (white) button. */
+.lang-switch button[data-selected]:is(:focus-visible, [data-focus-visible]) { outline-color: var(--primary-text); }
 
 .user-name { font-size: 12px; }
 .header-icon-btn {
@@ -222,7 +224,11 @@ main, .panel-body { position: relative; }
 .rail-right { border-left: 1px solid var(--border); }
 .rail-label { writing-mode: vertical-rl; color: var(--muted); font-weight: 600; letter-spacing: 0.04em; }
 
-.resize-handle { flex: none; width: 6px; cursor: col-resize; touch-action: none; background: transparent; }
+/* The grip makes the separator visible at rest (3:1 on --bg and on white). */
+.resize-handle {
+  flex: none; width: 6px; cursor: col-resize; touch-action: none;
+  background: linear-gradient(var(--border-strong), var(--border-strong)) center / 2px 32px no-repeat;
+}
 .resize-handle:hover, .resize-handle.dragging { background: rgba(21, 101, 192, 0.45); }
 .resize-handle:focus-visible { outline: none; background: var(--primary); }
 
@@ -273,7 +279,8 @@ main, .panel-body { position: relative; }
 .nav-favourite-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .nav-favourite-icon { display: flex; flex: none; color: var(--folder-text); }
 .nav-site:hover, .nav-favourite:hover, .tree-item:hover { background: var(--surface-2); }
-.nav-site[aria-current] { background: var(--primary-soft); color: var(--primary-text); }
+/* Current or selected: the tint plus a 3px accent bar (as the bottom nav), so the state does not rest on colour alone. */
+.nav-site[aria-current] { background: var(--primary-soft); color: var(--primary-text); box-shadow: inset 3px 0 0 var(--primary); }
 .nav-site-title { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .nav-site-row { display: flex; align-items: center; gap: 6px; }
@@ -343,7 +350,7 @@ main, .panel-body { position: relative; }
   display: flex; align-items: center; justify-content: center;
 }
 .view-switch button + button { border-left: 1px solid var(--border-strong); }
-.view-switch button[data-selected] { background: var(--primary-soft); color: var(--primary-text); }
+.view-switch button[data-selected] { background: var(--primary-soft); color: var(--primary-text); box-shadow: inset 0 -3px 0 var(--primary); }
 .view-switch button:focus-visible { outline-offset: -3px; }
 
 .list-section { margin-bottom: 22px; }
@@ -394,7 +401,8 @@ main, .panel-body { position: relative; }
 .checkout-link { margin: 0; font-size: 13px; }
 
 /* Table (list view) */
-.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+/* Positioned: it holds the visually hidden header text, which against main would widen main's scroll area. */
+.table-wrap { position: relative; overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
 .doc-table { width: 100%; min-width: 640px; border-collapse: collapse; }
 .doc-table th {
   padding: 9px 12px; text-align: left; background: var(--surface-2); border-bottom: 1px solid var(--border);
@@ -406,6 +414,7 @@ main, .panel-body { position: relative; }
 .doc-row[data-hovered] { background: var(--surface-2); }
 .doc-row[data-selected] { background: #f3f7fc; }
 .doc-row[data-current] { background: var(--primary-soft); }
+.doc-row[data-current] > td:first-child { box-shadow: inset 3px 0 0 var(--primary); }
 .doc-row[data-focus-visible] { outline: 2px solid var(--primary); outline-offset: -2px; }
 .doc-table th:focus-visible { outline-offset: -2px; }
 
@@ -416,8 +425,6 @@ main, .panel-body { position: relative; }
 .trash-table th:first-child, .trash-table td:first-child { width: 64px; }
 /* A row whose Restore is running. */
 .row-actions[aria-busy='true'] { opacity: 0.5; cursor: progress; }
-/* A positioned wrap holds the visually hidden header text; against main it would widen main's scroll area. */
-.trash-page .table-wrap { position: relative; }
 /* Below 640px of room (a phone, or a narrow column between side panels): the details go under the name. */
 .doc-table.trash-table { min-width: 0; }
 .doc-table.trash-compact { table-layout: fixed; }
@@ -437,6 +444,7 @@ main, .panel-body { position: relative; }
 .doc-card[data-current] { background: var(--primary-soft); border-color: var(--primary); }
 .doc-card[data-focus-visible] { outline: 2px solid var(--primary); outline-offset: 2px; }
 .doc-card .card-text { padding: 8px 10px 10px; gap: 3px; flex: none; }
+.card-sub { display: contents; }
 .thumb { position: relative; height: 120px; display: flex; align-items: center; justify-content: center; background: var(--surface-2); border-bottom: 1px solid var(--border); }
 .thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
 /* Loading behind the chip: not display:none, which would keep a lazy image from loading. */
@@ -479,7 +487,8 @@ main, .panel-body { position: relative; }
 /* The same box as a document's large file-type chip. */
 .details-head .folder-icon { width: 46px; height: 54px; border-radius: 7px; }
 .quick-actions { margin: 0; padding: 0 0 14px; list-style: none; display: flex; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--border); }
-.detail-list { margin: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px 12px; }
+/* At least 96px, wider when a word of a label needs it (large text): labels never run into the values. */
+.detail-list { margin: 0; display: grid; grid-template-columns: minmax(96px, min-content) minmax(0, 1fr); gap: 8px 12px; }
 .detail-list dt { color: var(--muted); }
 .detail-list dd { margin: 0; overflow-wrap: anywhere; }
 
@@ -568,7 +577,7 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
 }
 .hit:last-child { border-bottom: 0; }
 .hit[data-hovered] { background: var(--surface-2); }
-.hit[data-selected] { background: var(--primary-soft); }
+.hit[data-selected] { background: var(--primary-soft); box-shadow: inset 3px 0 0 var(--primary); }
 .hit[data-focus-visible] { outline: 2px solid var(--primary); outline-offset: -2px; }
 .hit > [role='gridcell'] { display: flex; gap: 14px; align-items: flex-start; flex: 1; min-width: 0; }
 .hit-folder {
@@ -577,6 +586,8 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
 }
 .hit-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .hit-name-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* Wrappers that only name what describes a hit to assistive technology. */
+.hit-badges, .hit-details { display: contents; }
 .hit-name { color: var(--primary-text); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .hit-where { font-size: 12px; color: var(--chip-text); overflow-wrap: anywhere; }
 .hit-snippet { margin: 2px 0 0; line-height: 1.5; color: var(--chip-text); overflow-wrap: anywhere; }
@@ -652,6 +663,27 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
 .field input[data-invalid], .field textarea[data-invalid] { border-color: #b71c1c; }
 .field-error { color: #b71c1c; font-size: 12px; }
 .dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+/* ---- Command palette (Cmd/Ctrl+K) ---- */
+.palette-overlay { align-items: flex-start; }
+.palette-overlay .palette { max-width: 560px; max-height: min(100%, 75vh); margin-top: min(10vh, 80px); scroll-padding-top: 54px; }
+.palette-dialog { outline: none; }
+/* The modal scrolls, not the list: a scroll container must hold something focusable (the field, kept in view). */
+.palette-field { position: sticky; top: 0; z-index: 1; display: flex; }
+.palette-field input {
+  flex: 1; min-width: 0; padding: 12px 14px; border: 0; border-bottom: 1px solid var(--border-strong); border-radius: 12px 12px 0 0;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 15px;
+}
+.palette-field input::placeholder { color: var(--muted); }
+.palette-field input:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.palette-list { padding: 6px; outline: none; }
+.palette-heading { padding: 8px 10px 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.palette-item { padding: 8px 10px; border-radius: 6px; color: var(--text); font-size: 13px; cursor: pointer; outline: none; overflow-wrap: anywhere; }
+/* The active option: the tint plus a 3px accent bar, as current items elsewhere. */
+.palette-item[data-focused] { background: var(--primary-soft); color: var(--primary-text); box-shadow: inset 3px 0 0 var(--primary); }
+.palette-empty { margin: 0; padding: 10px; color: var(--muted); font-size: 13px; }
+.palette-btn { width: auto; padding: 0 8px; }
+.palette-btn kbd { font-family: inherit; font-size: 12px; font-weight: 600; }
 
 /* Upload queue and notices: in the flow after the page, sticking to the bottom of the main area, so they never hide the last row. */
 .dock {
@@ -1131,3 +1163,12 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
 .editor-host, .editor-host > div, .editor-host iframe { display: block; width: 100%; height: 100%; border: 0; }
 .editor-message { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--bg); }
 .editor-message .state-message { padding: 0; }
+
+/* Forced colours drop backgrounds and box shadows: an outline in a system colour keeps focus and selection visible. */
+@media (forced-colors: active) {
+  .resize-handle:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
+  .lang-switch button[data-selected], .view-switch button[data-selected], .nav-site[aria-current], .doc-row[data-current], .hit[data-selected],
+  .palette-item[data-focused] {
+    outline: 2px solid Highlight; outline-offset: -4px;
+  }
+}

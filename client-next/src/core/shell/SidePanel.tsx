@@ -19,10 +19,12 @@ function Chevron({ points }: { points: string }) {
 interface Props {
   spec: PanelSpec;
   title: string;
+  /** A named region instead of the side's landmark (nav or aside), for a panel of form controls. */
+  region?: boolean;
   children: ReactNode;
 }
 
-export function SidePanel({ spec, title, children }: Props) {
+export function SidePanel({ spec, title, region = false, children }: Props) {
   const t = useT();
   const [{ width, open }, setState] = useState<PanelState>(() =>
     parsePanelState(spec, readStored(`panel.${spec.id}`)),
@@ -57,7 +59,7 @@ export function SidePanel({ spec, title, children }: Props) {
   const hide = () => void (spec.side === 'right' ? confirmLeave() : Promise.resolve(true)).then((ok) => ok && setOpen(false));
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter'].includes(e.key)) return;
     e.preventDefault();
     resize(width, { type: 'key', key: e.key, shift: e.shiftKey });
   };
@@ -76,7 +78,7 @@ export function SidePanel({ spec, title, children }: Props) {
     setDragging(false);
   };
 
-  const Landmark = spec.side === 'left' ? 'nav' : 'aside';
+  const Landmark = region ? 'section' : spec.side === 'left' ? 'nav' : 'aside';
   const hideIcon = <Chevron points={spec.side === 'left' ? '15 18 9 12 15 6' : '9 18 15 12 9 6'} />;
   const showIcon = <Chevron points={spec.side === 'left' ? '9 18 15 12 9 6' : '15 18 9 12 15 6'} />;
 

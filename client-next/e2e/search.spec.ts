@@ -24,7 +24,7 @@ const weekAgo = () => {
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const hits = (page: Page) => page.getByRole('main').getByRole('grid'); // its name is translated
 const hitRows = (page: Page) => hits(page).getByRole('row');
-const refine = (page: Page) => page.getByRole('navigation', { name: 'Refine' });
+const refine = (page: Page) => page.getByRole('region', { name: 'Refine' });
 const details = (page: Page) => page.getByRole('complementary');
 const sortBox = (page: Page) => page.getByRole('main').getByRole('combobox', { name: /^Sort/ });
 const searchbox = (page: Page) => page.getByRole('banner').getByRole('searchbox');
@@ -215,6 +215,15 @@ test('selecting a hit shows its details and snippets; Open and Show in folder le
   await expect(details(page).getByRole('heading', { level: 3 })).toHaveText('report.pdf');
   await details(page).getByRole('link', { name: 'Show in folder' }).click();
   await expect(page).toHaveURL(/\/browse\/lib\?sel=report$/);
+});
+
+test('a hit row is named by its name and described by its type, place, snippet and the rest', async ({ page }) => {
+  await login(page, state(), '/search?q=annual');
+  const report = hits(page).getByRole('row', { name: 'report.pdf', exact: true });
+  await expect(report).toHaveAccessibleDescription(/^PDF Annual report Demo Site … The annual report .* … Modified .* by Ann Author v1\.2 2 MB Matched in: title, content$/);
+  await expect(hits(page).getByRole('row', { name: 'minutes.docx', exact: true })).toHaveAccessibleDescription(/^DOC Locked by Carl Creator Board minutes /);
+  await page.goto('/search?q=alpha');
+  await expect(hits(page).getByRole('row', { name: 'Alpha One', exact: true })).toHaveAccessibleDescription(/^Folder Demo Site \/ Alpha /);
 });
 
 test('the row action opens a document, or a folder in browse', async ({ page }) => {

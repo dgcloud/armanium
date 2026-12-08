@@ -34,7 +34,7 @@ test('a PDF opens with breadcrumb, heading, title, preview and details', async (
   // The right panel: header, favourite, actions without View, details.
   const panel = details(page);
   await expect(panel.getByRole('heading', { level: 3 })).toHaveText('report.pdf');
-  await expect(panel.getByRole('button', { name: 'Add to favourites' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Favourite', exact: true })).toBeVisible();
   await expect(panel.getByRole('list', { name: 'Document actions' }).getByRole('link')).toHaveText(['Download']);
   await expect(panel.getByText('Annual report')).toBeVisible();
   await expect(panel.getByText('application/pdf')).toBeVisible();
@@ -95,6 +95,24 @@ test('zoom in, out and fit width change the page size', async ({ page }) => {
   await expect.poll(() => canvasWidth(page)).toBeLessThan(fit - 10);
   await page.getByRole('button', { name: 'Fit width' }).click();
   await expect.poll(() => canvasWidth(page)).toBeCloseTo(fit, 0);
+});
+
+test('a page or zoom change is said in a live region, nothing while the PDF opens; focus stays on the button', async ({ page }) => {
+  await login(page, undefined, '/document/report');
+  await expectPdfShown(page);
+  const toolbar = page.getByRole('group', { name: 'Page and zoom' });
+  const said = toolbar.getByRole('status');
+  const zoom = toolbar.locator('.pdf-zoom');
+  // Fitted to the width by now, which nobody asked for: nothing is said.
+  await expect(said).toHaveText(['', '']);
+  const next = page.getByRole('button', { name: 'Next page' });
+  await next.click();
+  await expect(said).toHaveText(['Page 2', '']);
+  await expect(next).toBeFocused();
+  const before = await zoom.textContent();
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(zoom).not.toHaveText(before!);
+  await expect(said).toHaveText(['Page 2', (await zoom.textContent())!]);
 });
 
 test('the page area is focusable and scrolls with the keyboard', async ({ page }) => {

@@ -200,7 +200,7 @@ test.describe('what is offered', () => {
       await expect(heading(page)).toHaveText(label);
       await expect(createButton(page)).toBeVisible();
       await expect(details(page).getByRole('tab')).toHaveCount(0);
-      await expect(details(page).getByRole('button', { name: /favourites/i })).toHaveCount(0);
+      await expect(details(page).getByRole('button', { name: 'Favourite', exact: true })).toHaveCount(0);
       await expect(details(page).getByRole('button', { name: /Edit properties|Delete|Rename|Move to…|Copy to…|zip/ })).toHaveCount(0);
       expect(await panelMore(page).count()).toBe(0);
       // The same node chosen as the details' item (the repository's alias is the only way to it, but a URL says so too).
@@ -216,7 +216,7 @@ test.describe('what is offered', () => {
     expect(await offered(page, 'Projects')).toEqual(['Download as zip', 'Copy to…', 'Move to…', 'Delete']);
     await page.goto('/browse/home-admin?sel=home-admin-projects');
     await expect(details(page).getByRole('tab')).toHaveText(['Properties', 'Permissions', /^Comments/]);
-    await expect(details(page).getByRole('button', { name: /favourites/i })).toBeVisible();
+    await expect(details(page).getByRole('button', { name: 'Favourite', exact: true })).toBeVisible();
     expect(await panelHasItem(page, 'Delete')).toBe(true);
     await page.keyboard.press('Escape');
     await main(page).getByRole('region', { name: /^Folders/ }).getByRole('checkbox', { name: 'Select Projects' }).check({ force: true });

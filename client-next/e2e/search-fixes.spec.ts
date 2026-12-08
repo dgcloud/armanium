@@ -128,7 +128,7 @@ test('search text is capped at 500 characters, so a reload still shows the resul
 // must be built from the URL, not from the search the page still shows, or it drops the first.
 test.describe('a change right after another keeps both', () => {
   const pdfBox = (page: Page) =>
-    page.getByRole('navigation', { name: 'Refine' }).getByRole('group', { name: 'File type' }).getByRole('checkbox', { name: /Adobe PDF Document/ });
+    page.getByRole('region', { name: 'Refine' }).getByRole('group', { name: 'File type' }).getByRole('checkbox', { name: /Adobe PDF Document/ });
 
   test('a facet, then at once a sort', async ({ page }) => {
     await login(page, state(), '/search?q=annual');

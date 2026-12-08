@@ -40,10 +40,13 @@ const BY_MIME: [RegExp, FileKind][] = [
   [/^image\//, 'image'],
 ];
 
-/** File-type chip: `kind` picks the CSS class (`chip-<kind>`), `label` is the text on it. */
-export function fileChip(mimeType: string | null, name: string): { kind: FileKind; label: string } {
+/**
+ * File-type chip: `kind` picks the CSS class (`chip-<kind>`), `label` is the text on it. Format names stay as they are;
+ * `words` (from the dictionaries) name an image and a file without extension.
+ */
+export function fileChip(mimeType: string | null, name: string, words = { image: 'IMG', file: 'FILE' }): { kind: FileKind; label: string } {
   const kind = BY_MIME.find(([re]) => re.test(mimeType ?? ''))?.[1] ?? 'generic';
-  if (kind !== 'generic') return { kind, label: { pdf: 'PDF', word: 'DOC', excel: 'XLS', powerpoint: 'PPT', image: 'IMG' }[kind] };
-  const ext = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : '';
-  return { kind, label: (ext.slice(0, 4) || 'FILE').toUpperCase() };
+  if (kind !== 'generic') return { kind, label: { pdf: 'PDF', word: 'DOC', excel: 'XLS', powerpoint: 'PPT', image: words.image }[kind] };
+  const ext = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).slice(0, 4).toUpperCase() : '';
+  return { kind, label: ext || words.file };
 }

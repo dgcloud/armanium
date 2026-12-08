@@ -147,6 +147,21 @@ function batchResult(t: ReturnType<typeof useT>, items: UploadItem[]): Notice {
   return { kind: failed > 0 ? 'error' : 'success', text };
 }
 
+/** Says once that the newest batch started, in a live region that is there before the first upload (the queue is not). */
+export function UploadStarted() {
+  const t = useT();
+  const { state } = useUploads();
+  const last = state.items.at(-1);
+  const batch = last ? batchItems(state, last.batch) : [];
+  return (
+    <p className="visually-hidden" role="status">
+      {!batch.some(isActive) ? '' : batch.length === 1
+        ? t('uploadStartedOne', { name: batch[0].file.name, folder: batch[0].folderName })
+        : t('uploadStartedMany', { count: String(batch.length), folder: batch[0].folderName })}
+    </p>
+  );
+}
+
 /**
  * The upload queue: stays while the user moves around the app. At its bottom, in the notice style,
  * what each batch says: its result, or its name conflicts with the one "Choose what to do" button.

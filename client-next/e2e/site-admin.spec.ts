@@ -412,6 +412,13 @@ test.describe('the members dialog', () => {
     await expect(roleSelect(page, 'Rita Reader').locator('option')).toHaveText(['Site Manager', 'Site Collaborator', 'Site Contributor', 'Site Consumer']);
   });
 
+  test('each member says in words whether it is a user or a group', async ({ page }) => {
+    await as(page, 'admin', '/browse/lib', seeded());
+    await membersButton(page).click();
+    await expect(rowOf(usersList(page), 'Rita Reader').getByRole('img')).toHaveAccessibleName('User');
+    await expect(rowOf(groupsList(page), 'Reviewers').getByRole('img')).toHaveAccessibleName('Group');
+  });
+
   test('no members at all: a line says so; Escape closes and focus returns to the button', async ({ page }) => {
     await as(page, 'admin', '/browse/lib', seeded({ memberships: { demo: { users: { admin: 'SiteManager' }, groups: {} } } }));
     await membersButton(page).press('Enter');
@@ -447,6 +454,15 @@ test.describe('the members dialog', () => {
     await expect(more).toHaveCount(0);
     expect(asked).toEqual(['0', '50', '100']);
     await expect(membersDialog(page).getByRole('status').filter({ hasText: 'Showing 121 of 121' })).toBeVisible();
+  });
+
+  test('the filter says per list how many members match', async ({ page }) => {
+    await as(page, 'admin', '/browse/lib', seeded());
+    await membersButton(page).click();
+    await expect.poll(() => rows(usersList(page))).toHaveLength(4);
+    await membersDialog(page).getByRole('searchbox', { name: 'Filter members' }).fill('rita');
+    await expect(membersDialog(page).getByRole('status').filter({ hasText: 'Users: 1 of 4 match the filter' })).toHaveCount(1);
+    await expect(membersDialog(page).getByRole('status').filter({ hasText: 'Groups: 0 of 1 match the filter' })).toHaveCount(1);
   });
 
   test('a role changes at once with one request; the row is busy meanwhile; every place shows it', async ({ page }) => {

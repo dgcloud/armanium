@@ -36,6 +36,9 @@ export default function PdfViewer({ url, downloadUrl, onLoadFailed }: { url: str
   const [page, setPage] = useState(1);
   const [pageInput, setPageInput] = useState('1');
   const [scale, setScale] = useState(1);
+  // The live regions stay empty while the document opens (it fits its width then) until the page or zoom changes.
+  const [pageSaid, setPageSaid] = useState(false);
+  const [zoomSaid, setZoomSaid] = useState(false);
   const loadFailed = useRef(onLoadFailed);
   loadFailed.current = onLoadFailed;
 
@@ -71,6 +74,7 @@ export default function PdfViewer({ url, downloadUrl, onLoadFailed }: { url: str
     eventBus.on('pagechanging', ({ pageNumber }: { pageNumber: number }) => {
       setPage(pageNumber);
       setPageInput(String(pageNumber));
+      setPageSaid(true);
     });
     eventBus.on('scalechanging', ({ scale }: { scale: number }) => setScale(scale));
     // pdf.js does not refit by itself when the area changes size (panels, window).
@@ -130,6 +134,11 @@ export default function PdfViewer({ url, downloadUrl, onLoadFailed }: { url: str
     if (Number.isInteger(n) && n >= 1 && n <= pages && viewerRef.current) viewerRef.current.currentPageNumber = n;
     else setPageInput(String(page));
   };
+  const zoom = (change: (viewer: PDFViewer) => void) => () => {
+    setZoomSaid(true);
+    if (viewerRef.current) change(viewerRef.current);
+  };
+  const percent = new Intl.NumberFormat(language, { style: 'percent' }).format(scale);
   // aria-disabled, not disabled: a disabled button would drop keyboard focus at the first/last page.
   const pageButton = (label: string, disabled: boolean, go: () => void, icon: ReactNode) => (
     <button type="button" className="pdf-btn" aria-label={label} title={label} aria-disabled={disabled} onClick={() => !disabled && go()}>
@@ -154,15 +163,18 @@ export default function PdfViewer({ url, downloadUrl, onLoadFailed }: { url: str
             />
           </label>
           <span>{t('pdfPageOf', { total: String(pages) })}</span>
+          {/* The field's value changes silently; this says the page reached by the buttons or by scrolling. */}
+          <span className="visually-hidden" role="status">{pageSaid && t('pdfPageLandmark', { page: String(page) })}</span>
           {pageButton(t('pdfNextPage'), page >= pages, () => viewerRef.current?.nextPage(), <path d="M9 6l6 6-6 6" />)}
           <span className="pdf-separator" />
-          {pageButton(t('pdfZoomOut'), false, () => viewerRef.current?.decreaseScale(), <path d="M5 12h14" />)}
-          <span className="pdf-zoom">{new Intl.NumberFormat(language, { style: 'percent' }).format(scale)}</span>
-          {pageButton(t('pdfZoomIn'), false, () => viewerRef.current?.increaseScale(), <path d="M12 5v14M5 12h14" />)}
+          {pageButton(t('pdfZoomOut'), false, zoom((v) => v.decreaseScale()), <path d="M5 12h14" />)}
+          <span className="pdf-zoom">{percent}</span>
+          <span className="visually-hidden" role="status">{zoomSaid && percent}</span>
+          {pageButton(t('pdfZoomIn'), false, zoom((v) => v.increaseScale()), <path d="M12 5v14M5 12h14" />)}
           {pageButton(
             t('pdfFitWidth'),
             false,
-            () => viewerRef.current && (viewerRef.current.currentScaleValue = 'page-width'),
+            zoom((v) => (v.currentScaleValue = 'page-width')),
             <path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4" />,
           )}
         </div>

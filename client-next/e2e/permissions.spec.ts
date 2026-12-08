@@ -81,6 +81,12 @@ test('read-only for a collaborator: names, roles, Denied and both sections, with
   expect(await axe(page).then((r) => r.violations)).toEqual([]);
 });
 
+test('each entry says in words whether it is a user or a group', async ({ page }) => {
+  await open(page, '/browse/case');
+  await expect(rows(local(page)).filter({ hasText: 'Ann Author' }).first().getByRole('img')).toHaveAccessibleName('User');
+  await expect(rows(local(page)).filter({ hasText: 'Editors' }).first().getByRole('img')).toHaveAccessibleName('Group');
+});
+
 test('a consumer sees it read-only too; an empty local list says so', async ({ page }) => {
   await open(page, '/browse/alpha', { user: 'rita' });
   await expect(panel(page).getByText('No permissions are set on this item.')).toBeVisible();

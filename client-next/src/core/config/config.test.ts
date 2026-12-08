@@ -191,6 +191,11 @@ describe('parseConfig', () => {
       expect(warn).toHaveBeenCalledTimes(8);
     });
 
+    it('rejects inherited object names as a facet type', () => {
+      expect(parseConfig({ searchFacets: [{ type: 'toString' }, { type: 'constructor' }] }).searchFacets).toEqual([]);
+      expect(warn).toHaveBeenCalledTimes(2);
+    });
+
     it('keeps only label texts of supported languages', () => {
       const [facet] = parseConfig({ searchFacets: [{ type: 'field', field: 'my:prop', label: { sv: 'Egen', de: 'Eigen', en: '' } }] }).searchFacets;
       expect(facet.label).toEqual({ sv: 'Egen' });

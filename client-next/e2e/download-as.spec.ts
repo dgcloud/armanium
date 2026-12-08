@@ -187,6 +187,8 @@ test.describe('downloading', () => {
     await openDialog(page);
     let downloads = 0;
     page.on('download', () => downloads++);
+    // The live region is there before its text, so the text is announced.
+    await expect(dialog(page).getByRole('status')).toHaveText('');
     await downloadButton(page).click();
     await expect(dialog(page).getByRole('status')).toHaveText('Converting “letter.docx”…');
     await expect(downloadButton(page)).toHaveAttribute('aria-busy', 'true');

@@ -908,7 +908,8 @@ The queue (`src/core/upload/queue.ts`, a pure state machine run by `UploadProvid
 keeps running while the user moves around the app; leaving or reloading the page while files are uploading asks
 first. At most three files upload at once. Each file shows its progress (`progressbar`) and one button that
 changes with its state: Cancel, then Retry (failed, cancelled) or Remove (done, skipped). The files of one pick or
-drop are a batch: when it is finished, its folder's list is refreshed once and the result is announced once at
+drop are a batch: its start is announced once ("Uploading 3 files to …", a live region in the dock that is there
+before the popup); when it is finished, its folder's list is refreshed once and the result is announced once at
 the bottom of the upload popup, in the notice style; so is a batch's name conflict, with the one "Choose what to do"
 button. Uploads never add separate notices. **Close** (the popup's ×, "Close uploads") dismisses all of it, keeping
 nothing in the message centre; it is not offered while a file uploads or waits, and a file waiting for a conflict
@@ -988,6 +989,42 @@ content shows. Checked on ACS 26.1:
   can be NOT_CREATED for a moment, so the preview checks it again; a rendition that still fails to load is tried
   again up to four times, through the same status polling, before the preview says it could not be loaded.
 
+## Command palette
+
+**Cmd+K** on macOS, **Ctrl+K** elsewhere, opens a modal list of commands from anywhere in the app, also while typing in a
+field; the same keys close it again (held down, they toggle once), as does Escape, and focus returns to where it was. The keys do nothing while another
+dialog or sheet is open, and no other key is captured. On the desktop layout the header has a small button showing the
+keys (named "Commands ⌘K" / "Kommandon ⌘K", with "Ctrl K" off macOS); the mobile layout has none, the keys still work there.
+The code is `src/core/palette/` (`CommandPalette` in the shell, the header's `PaletteButton`).
+
+- Typing filters the list (case-insensitive "contains" on the label, react-aria's `useFilter`); Up and Down move, Enter runs
+  the active command and closes the palette. It is react-aria's `Autocomplete` (a text field over a `ListBox`): the active
+  option is `aria-activedescendant`, groups are labelled `group`s, and a status line says how many commands are listed (or
+  that none match). After a deleting edit (Backspace, undo) react-aria has no active option; Enter then runs the option
+  shown as focused, else the first command listed.
+- **Go to**: Shared Files and My Files (each only when switched on under `roots`), Favourites, Trashcan.
+- **Sites**: from 2 characters, after a pause in typing, the first page (25) of the same site search the Sites filter uses
+  (`GET /queries/sites`); a site opens as from the left panel. All sites are never listed, nor sites found for older text.
+  When the sites arrive while only "Search for" matched and the user has not moved with the arrow keys, the first site
+  becomes the active option, so typing a site's name and Enter opens it; Enter before they arrive searches. Otherwise the
+  active option stays where it was.
+- **Actions**: on a folder page, the folder's Create actions (New folder; the online-create ones as "Create: Document" and so
+  on) and Upload (when the user may create there), once the page shows the folder and its Create button (not while it
+  or the roots load). Then what the details panel shows, with the actions it offers, named
+  "<action> – <name>": the item in `?sel=` (on a folder page or the search page; no View for a document there) or the
+  document page's document (no View); on a folder page with nothing selected (or a selection that is gone), the folder
+  itself, under the name the panel gives it (a site's document library, Shared Files and My Files offer nothing). Like the
+  panel, nothing is offered until the roots are known. `/site/…`, `/shared` and `/my` open a folder page; Favourites and the
+  trashcan have no current item, so no item actions. They come from `getDocumentActions`
+  through `useActions`, with the same checks as the menus, and run through `ActionHost` as the menus do: a dialog opens once the
+  palette has closed, and focus goes back to where it was before the palette when that dialog closes.
+- **Other**: switch to each other configured language; Log out.
+- **Search**: "Search for “<text>”" whenever text is typed, last, so Enter runs the search only when nothing else matches; it
+  opens the search page as submitting the header field does (`useSubmitSearch`: on the search page in the scope searched, with
+  its filters; elsewhere all sites).
+- Every command that leaves the page (navigation, language, Log out) asks first when the Properties form has unsaved changes,
+  as other navigation does.
+
 ## Mobile layout
 
 One breakpoint: below 768 CSS px wide the mobile layout applies (`useIsMobile` in `src/core/hooks/useIsMobile.ts`
@@ -1032,5 +1069,6 @@ changes. What moves where:
 ## Core and custom
 
 - `src/core/` is the product. Customers never edit it.
-- `src/custom/index.ts` is the customer extension entry (currently string overrides in `messages`).
+- `src/custom/index.ts` is the customer extension entry (string overrides in `messages`, extra actions in `documentActions`).
   Customer forks edit only this folder and their config files, so upstream merges stay conflict-free.
+- Guide for forks: `docs/FORK-GUIDE.md`. Every config key: `docs/CONFIG.md`.

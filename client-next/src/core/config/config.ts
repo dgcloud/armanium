@@ -247,7 +247,7 @@ function parseSearchFacets(raw: unknown, warn: (field: string, why: string) => v
       if (typeof e.field !== 'string' || !FIELD_NAME.test(e.field)) return warn(at, 'a field facet needs a property name in "field"');
       if (Object.keys(label).length === 0) return warn(at, 'a field facet needs "label" with a text per language');
       facet = { id: e.field, kind: 'field', field: e.field, size: DEFAULT_FACET_SIZE, label };
-    } else if (typeof e.type === 'string' && e.type in BUILT_IN_FIELDS) {
+    } else if (typeof e.type === 'string' && Object.hasOwn(BUILT_IN_FIELDS, e.type)) {
       facet = builtInFacet(e.type as Exclude<FacetKind, 'field'>);
     } else {
       return warn(at, `"type" must be one of ${[...Object.keys(BUILT_IN_FIELDS), 'field'].join(', ')}`);

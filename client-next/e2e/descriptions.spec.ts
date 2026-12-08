@@ -156,6 +156,20 @@ test.describe('tooltips in the lists', () => {
     await expect(row(page, 'report.pdf')).toBeFocused();
   });
 
+  test('Escape closes a tooltip opened by hover, while the pointer stays on the row or card', async ({ page }) => {
+    await login(page, state(), '/browse/lib');
+    await row(page, 'report.pdf').hover();
+    await expect(shown(page)).toHaveText('Draft for review');
+    await page.keyboard.press('Escape');
+    await expect(tooltip(page)).toHaveCount(0);
+    await page.waitForTimeout(700); // longer than the hover delay: it does not come back by itself
+    await expect(tooltip(page)).toHaveCount(0);
+    await folderCard(page, 'Plans').hover();
+    await expect(tooltip(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(tooltip(page)).toHaveCount(0);
+  });
+
   test('a document card in the grid view', async ({ page }) => {
     await login(page, state(), '/browse/lib');
     await main(page).getByRole('radio', { name: 'Grid' }).or(main(page).getByRole('button', { name: 'Grid' })).click();

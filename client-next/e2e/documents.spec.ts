@@ -117,6 +117,71 @@ test('the list/grid switch exposes its state, persists and shows thumbnails with
   await expect(cards(page).getByRole('row', { name: /minutes\.docx/ })).toContainText('Locked');
 });
 
+test('the current row, site, view and search hit are marked by an accent bar, not by the tint alone', async ({ page }) => {
+  const bar = /rgb\(21, 101, 192\) (-?3px 0px|0px -3px) 0px 0px inset/; // --primary, 4.6:1 on --primary-soft
+  await login(page, undefined, '/browse/lib?sel=report');
+  await expect(table(page).locator('tr[data-current] > td').first()).toHaveCSS('box-shadow', bar);
+  await expect(page.locator('.nav-site[aria-current]')).toHaveCSS('box-shadow', bar);
+  await expect(page.getByRole('button', { name: 'List view' })).toHaveCSS('box-shadow', bar);
+  await page.goto('/search?q=annual&sel=report');
+  await expect(page.locator('.hit[data-selected]')).toHaveCSS('box-shadow', bar);
+});
+
+test('a list wider than the main area scrolls inside its frame, never the main area sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 }); // main is narrower than the table between the two panels
+  await login(page);
+  await expect(table(page)).toBeVisible();
+  const wrap = page.locator('.table-wrap').first();
+  expect(await wrap.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  expect(await page.getByRole('main').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+});
+
+test('in forced colours the selection and the separator focus are still drawn, as an outline', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await login(page, undefined, '/browse/lib?sel=report');
+  for (const el of [
+    page.getByRole('radio', { name: /^EN/ }),
+    page.getByRole('button', { name: 'List view' }),
+    page.locator('.nav-site[aria-current]'),
+    table(page).locator('tr[data-current]'),
+  ]) await expect(el).toHaveCSS('outline-style', 'solid');
+  const separator = page.getByRole('separator', { name: 'Resize Browse' });
+  await separator.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(separator).toHaveCSS('outline-style', 'solid');
+  await page.goto('/search?q=annual&sel=report');
+  await expect(page.locator('.hit[data-selected]')).toHaveCSS('outline-style', 'solid');
+});
+
+test('details labels do not run into their values when the text is twice as large', async ({ page }) => {
+  await login(page, undefined, '/browse/lib?sel=report');
+  const list = details(page).locator('dl.detail-list').first();
+  await expect(list).toBeVisible();
+  // At the normal size the label column keeps its 96px.
+  expect(await list.locator('dt').first().evaluate((dt) => dt.getBoundingClientRect().width)).toBe(96);
+  await page.addStyleTag({ content: '.detail-list { font-size: 26px; }' });
+  const overlaps = await list.evaluate((dl) => [...dl.querySelectorAll('dt')].filter((dt) => {
+    const dd = dt.nextElementSibling!;
+    return dt.scrollWidth > dt.clientWidth || dt.getBoundingClientRect().right > dd.getBoundingClientRect().left;
+  }).map((dt) => dt.textContent));
+  expect(overlaps).toEqual([]);
+});
+
+test('the type chip of an image is in the UI language', async ({ page }) => {
+  await login(page);
+  const photo = page.locator('table.doc-table').getByRole('row', { name: /photo\.png/ }); // the table's name is translated
+  await expect(photo.locator('.chip')).toHaveText('IMG');
+  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await expect(photo.locator('.chip')).toHaveText('BILD');
+});
+
+test('a grid card is named like the list row: name, title and lock', async ({ page }) => {
+  await login(page);
+  await expect(table(page).getByRole('row', { name: /minutes\.docx/ })).toHaveAccessibleName('minutes.docx Locked by Carl Creator Board minutes');
+  await page.getByRole('button', { name: 'Grid view' }).click();
+  await expect(cards(page).getByRole('row', { name: /minutes\.docx/ })).toHaveAccessibleName('minutes.docx Board minutes Locked by Carl Creator');
+});
+
 test('selecting a document puts it in the URL and shows its details; a reload restores them', async ({ page }) => {
   await login(page);
   // Nothing selected: the current folder.
@@ -162,20 +227,21 @@ test('a selection that does not exist shows a message and the list stays usable'
   await expect(details(page).getByRole('heading', { level: 3 })).toHaveText('budget.xlsx');
 });
 
-test('the favourite toggle sends add/remove and updates aria-pressed and its label', async ({ page }) => {
+test('the favourite toggle sends add/remove and updates aria-pressed under one name', async ({ page }) => {
   await login(page, undefined, '/browse/lib?sel=report');
-  const add = details(page).getByRole('button', { name: 'Add to favourites' });
+  const add = details(page).getByRole('button', { name: 'Favourite', exact: true });
   await expect(add).toHaveAttribute('aria-pressed', 'false');
   const post = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/people/-me-/favorites'));
   await add.click();
   expect((await post).postDataJSON()).toEqual({ target: { file: { guid: 'report' } } });
-  const remove = details(page).getByRole('button', { name: 'Remove from favourites' });
+  // The name stays; only the pressed state says whether it is a favourite.
+  const remove = details(page).getByRole('button', { name: 'Favourite', exact: true });
   await expect(remove).toHaveAttribute('aria-pressed', 'true');
 
   const del = page.waitForRequest((r) => r.method() === 'DELETE' && r.url().endsWith('/people/-me-/favorites/report'));
   await remove.click();
   await del;
-  await expect(details(page).getByRole('button', { name: 'Add to favourites' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(details(page).getByRole('button', { name: 'Favourite', exact: true })).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('a folder can be a favourite: listed with a folder icon, opens the folder; not the library root', async ({ page }) => {
@@ -183,7 +249,7 @@ test('a folder can be a favourite: listed with a folder icon, opens the folder; 
   // The site's document library: no favourite (the site is pinned instead), but the folder icon and "Folder".
   await expect(details(page).getByRole('heading', { level: 3 })).toHaveText('Demo Site');
   await expect(details(page).locator('.details-head .folder-icon')).toHaveAttribute('aria-hidden', 'true');
-  await expect(details(page).getByRole('button', { name: /favourites/ })).toHaveCount(0);
+  await expect(details(page).getByRole('button', { name: 'Favourite', exact: true })).toHaveCount(0);
   const nav = page.getByRole('navigation', { name: 'Browse' });
   await nav.getByRole('button', { name: /Favourites/ }).click();
   const favourites = nav.getByRole('region', { name: /Favourites/ });
@@ -192,9 +258,9 @@ test('a folder can be a favourite: listed with a folder icon, opens the folder; 
   await page.goto('/browse/lib?sel=alpha');
   await expect(details(page).getByRole('heading', { level: 3 })).toHaveText('Alpha');
   const post = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/people/-me-/favorites'));
-  await details(page).getByRole('button', { name: 'Add to favourites' }).click();
+  await details(page).getByRole('button', { name: 'Favourite', exact: true }).click();
   expect((await post).postDataJSON()).toEqual({ target: { folder: { guid: 'alpha' } } });
-  await expect(details(page).getByRole('button', { name: 'Remove from favourites' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(details(page).getByRole('button', { name: 'Favourite', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(favourites.getByRole('link')).toHaveText(['Alpha', 'notes.txt']);
   // The icon says it is a folder, to assistive technology too; the document has none.
   await expect(favourites.getByRole('link', { name: 'Folder Alpha' })).toHaveAttribute('href', /\/browse\/alpha$/);
@@ -206,9 +272,9 @@ test('a folder can be a favourite: listed with a folder icon, opens the folder; 
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toContainText('Alpha');
   // The open folder's own panel has the toggle too.
   const del = page.waitForRequest((r) => r.method() === 'DELETE' && r.url().endsWith('/people/-me-/favorites/alpha'));
-  await details(page).getByRole('button', { name: 'Remove from favourites' }).click();
+  await details(page).getByRole('button', { name: 'Favourite', exact: true }).click();
   await del;
-  await expect(details(page).getByRole('button', { name: 'Add to favourites' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(details(page).getByRole('button', { name: 'Favourite', exact: true })).toHaveAttribute('aria-pressed', 'false');
   await expect(favourites.getByRole('link')).toHaveText(['notes.txt']);
 });
 
@@ -217,9 +283,9 @@ test('a failing favourite request shows an alert', async ({ page }) => {
   await page.route(/\/people\/-me-\/favorites$/, (route) =>
     route.request().method() === 'POST' ? route.fulfill({ status: 500, body: '{}' }) : route.fallback(),
   );
-  await details(page).getByRole('button', { name: 'Add to favourites' }).click();
+  await details(page).getByRole('button', { name: 'Favourite', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Could not update the favourite');
-  await expect(details(page).getByRole('button', { name: 'Add to favourites' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(details(page).getByRole('button', { name: 'Favourite', exact: true })).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('the row action (double-click) and View open the document view', async ({ page }) => {
@@ -349,7 +415,7 @@ for (const language of ['en', 'sv'] as const) {
     });
     test('a PDF selected, favourited', async ({ page }) => {
       await prepare(page, '/browse/lib?sel=report');
-      await details(page).getByRole('button', { name: language === 'sv' ? 'Lägg till som favorit' : 'Add to favourites' }).click();
+      await details(page).getByRole('button', { name: language === 'sv' ? 'Favorit' : 'Favourite', exact: true }).click();
       await expect(details(page).getByRole('button', { pressed: true })).toBeVisible();
       await clean(page);
     });

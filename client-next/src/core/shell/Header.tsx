@@ -15,6 +15,7 @@ import { latestSearchParams } from '../routerLocation';
 import { parseSearchUrl, searchUrl } from '../search/searchUrl';
 import { ROOT_LABEL, searchOrigin } from '../search/common';
 import { plainText } from '../markdown/plainText';
+import { PaletteButton } from '../palette/CommandPalette';
 import { MenuDrawer } from './MobileNav';
 
 export function Header() {
@@ -64,6 +65,7 @@ export function Header() {
       </div>
 
       {!mobile && search}
+      {!mobile && <PaletteButton />}
       {!mobile && <LanguageSwitch />}
       {!mobile && <span className="user-name">{user?.displayName}</span>}
       <MessageCentre />
@@ -114,17 +116,39 @@ function LogoutButton() {
 }
 
 /**
+ * Opens the search page for `text` in scope `to` ('' all sites, a site's short name, or `root:` and the root's kind), as
+ * the header field submits it; false when there is nothing to search.
+ */
+export function useSubmitSearch() {
+  const config = getConfig();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const onSearch = useMatch('/search') !== null;
+  return (text: string, to: string): boolean => {
+    // On the results page the filters stay, so the scope can be widened (or the words changed) without losing them.
+    const current = onSearch ? parseSearchUrl(latestSearchParams(), config.searchFacets) : DEFAULT_SEARCH;
+    const filters = { ...current.filters };
+    // A site or root scope makes Site facet selections meaningless (that facet is hidden then).
+    if (to) for (const f of config.searchFacets) if (f.kind === 'site') delete filters[f.id];
+    const toRoot = to.startsWith('root:') ? (to.slice('root:'.length) as RootKind) : null;
+    const next = { ...current, text: text.trim(), siteId: to && !toRoot ? to : null, root: toRoot, filters };
+    if (!searchQuery(next)) return false;
+    // %20 rather than + for spaces, as links to searches have always had (a typed + is %2B).
+    navigate(`/search?${searchUrl(next).toString().replace(/\+/g, '%20')}`, { state: searchOrigin(location) });
+    return true;
+  };
+}
+
+/**
  * Search all sites or, besides that, the site or Shared Files or My Files the user is in (on the search page: the one searched).
  * `chips`: the mobile search page's own field, with the scope as chips that search at once.
  */
 export function HeaderSearch({ siteId, root = null, chips = false }: { siteId: string | null; root?: RootKind | null; chips?: boolean }) {
   const t = useT();
   const config = getConfig();
-  const navigate = useNavigate();
   const [query, setQuery] = useState('');
   // On the search page the field and the scope show the search in the URL.
   const onSearch = useMatch('/search') !== null;
-  const location = useLocation();
   // Leaving the search, however it happens, empties the field.
   useEffect(() => {
     if (!onSearch) setQuery('');
@@ -163,18 +187,9 @@ export function HeaderSearch({ siteId, root = null, chips = false }: { siteId: s
     e.preventDefault();
     go(scopeValue);
   };
+  const submitSearch = useSubmitSearch();
   const go = (to: string) => {
-    // On the results page the filters stay, so the scope can be widened (or the words changed) without losing them.
-    const current = onSearch ? parseSearchUrl(latestSearchParams(), config.searchFacets) : DEFAULT_SEARCH;
-    const filters = { ...current.filters };
-    // A site or root scope makes Site facet selections meaningless (that facet is hidden then).
-    if (to) for (const f of config.searchFacets) if (f.kind === 'site') delete filters[f.id];
-    const toRoot = to.startsWith('root:') ? (to.slice('root:'.length) as RootKind) : null;
-    const next = { ...current, text: query.trim(), siteId: to && !toRoot ? to : null, root: toRoot, filters };
-    if (!searchQuery(next)) return;
-    submitted.current = `${next.text}\n${to}`;
-    // %20 rather than + for spaces, as links to searches have always had (a typed + is %2B).
-    navigate(`/search?${searchUrl(next).toString().replace(/\+/g, '%20')}`, { state: searchOrigin(location) });
+    if (submitSearch(query, to)) submitted.current = `${query.trim()}\n${to}`;
   };
   const searchLabel = option && scopeValue ? t('searchInSiteLabel', { site: option.title }) : t('searchLabel');
 

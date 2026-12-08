@@ -7,7 +7,7 @@ const SEARCH = /\/search\/versions\/1\/search$/;
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const closeSearch = (page: Page) => page.getByRole('main').getByRole('link', { name: 'Close search' });
 const searchbox = (page: Page) => page.getByRole('banner').getByRole('searchbox');
-const refine = (page: Page) => page.getByRole('navigation', { name: 'Refine' });
+const refine = (page: Page) => page.getByRole('region', { name: 'Refine' });
 const details = (page: Page) => page.getByRole('complementary');
 const hitRows = (page: Page) => page.getByRole('main').getByRole('grid').getByRole('row');
 

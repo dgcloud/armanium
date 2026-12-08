@@ -117,6 +117,10 @@ function ActiveFilters({ params, facets, buckets, update, focusAfter }: {
   );
 }
 
+const hitPart = (hit: SearchHit, part: 'type' | 'badges' | 'details') => `hit-${hit.id}-${part}`;
+/** The row is named by the name alone (`textValue`, also used by typeahead); everything else describes it. */
+const hitDescribedBy = (hit: SearchHit) => (['type', 'badges', 'details'] as const).map((part) => hitPart(hit, part)).join(' ');
+
 function HitRow({ hit }: { hit: SearchHit }) {
   const t = useT();
   const { language } = useLanguage();
@@ -130,28 +134,30 @@ function HitRow({ hit }: { hit: SearchHit }) {
   return (
     <>
       {hit.isFolder ? (
-        <span className="hit-folder"><FolderIcon /><span className="visually-hidden">{t('folder')}</span></span>
+        <span className="hit-folder" id={hitPart(hit, 'type')}><FolderIcon /><span className="visually-hidden">{t('folder')}</span></span>
       ) : (
-        <FileChip node={hit} />
+        <FileChip node={hit} id={hitPart(hit, 'type')} />
       )}
       <div className="hit-body">
         <span className="hit-name-line">
           <span className="hit-name">{name ? <Highlight snippet={name} /> : hit.name}</span>
-          <NodeBadges node={hit} />
+          <span className="hit-badges" id={hitPart(hit, 'badges')}><NodeBadges node={hit} /></span>
         </span>
-        {hit.title && <span className="doc-sub">{hit.title}</span>}
-        <span className="hit-where">
-          {hit.siteId && <SiteTitle siteId={hit.siteId} />}
-          {hit.root && t(ROOT_LABEL[hit.root])}
-          {hit.folderPath.length > 0 && <span className="muted"> / {hit.folderPath.join(' / ')}</span>}
-        </span>
-        {snippet && <p className="hit-snippet">… <Highlight snippet={snippet} /> …</p>}
-        <span className="hit-meta">
-          <span>{t('hitModified', { date: formatDateTime(hit.modifiedAt, language), user: hit.modifiedBy })}</span>
-          {hit.versionLabel && <span className="mono">{t('versionShort', { version: hit.versionLabel })}</span>}
-          {hit.isFile && <span>{formatSize(hit.sizeInBytes, language)}</span>}
-          {matched.length > 0 && <span>{t('matchedIn', { fields: matched.join(', ') })}</span>}
-        </span>
+        <div className="hit-details" id={hitPart(hit, 'details')}>
+          {hit.title && <span className="doc-sub">{hit.title}</span>}
+          <span className="hit-where">
+            {hit.siteId && <SiteTitle siteId={hit.siteId} />}
+            {hit.root && t(ROOT_LABEL[hit.root])}
+            {hit.folderPath.length > 0 && <span className="muted"> / {hit.folderPath.join(' / ')}</span>}
+          </span>
+          {snippet && <p className="hit-snippet">… <Highlight snippet={snippet} /> …</p>}
+          <span className="hit-meta">
+            <span>{t('hitModified', { date: formatDateTime(hit.modifiedAt, language), user: hit.modifiedBy })}</span>
+            {hit.versionLabel && <span className="mono">{t('versionShort', { version: hit.versionLabel })}</span>}
+            {hit.isFile && <span>{formatSize(hit.sizeInBytes, language)}</span>}
+            {matched.length > 0 && <span>{t('matchedIn', { fields: matched.join(', ') })}</span>}
+          </span>
+        </div>
       </div>
     </>
   );
@@ -367,7 +373,7 @@ export function SearchPage() {
             dependencies={[language, mobile]}
           >
             {(hit) => (
-              <GridListItem id={hit.id} textValue={hit.name} className="hit">
+              <GridListItem id={hit.id} textValue={hit.name} className="hit" render={(props) => <div {...props} aria-describedby={hitDescribedBy(hit)} />}>
                 <HitRow hit={hit} />
                 {mobile && <InfoButton node={hit} onInfo={(id) => (select(id), setInfoOpen(true))} />}
               </GridListItem>

@@ -40,6 +40,10 @@ export function nextWidth(spec: PanelSpec, width: number, input: ResizeInput): n
     case 'drag':
       return clampWidth(spec, width + dir * input.dx);
     case 'key': {
+      // Window splitter keys: Home/End to the smallest/largest panel, Enter back to the default (as a double-click).
+      if (input.key === 'Home') return spec.min;
+      if (input.key === 'End') return spec.max;
+      if (input.key === 'Enter') return spec.default;
       if (input.key !== 'ArrowLeft' && input.key !== 'ArrowRight') return width;
       const step = input.shift ? KEY_STEP_SHIFT : KEY_STEP;
       return clampWidth(spec, width + dir * (input.key === 'ArrowRight' ? step : -step));

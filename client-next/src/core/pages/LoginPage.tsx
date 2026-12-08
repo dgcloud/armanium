@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button, Form, Input, Label, TextField } from 'react-aria-components';
 import { useAuth } from '../auth/AuthContext';
 import { OidcError } from '../auth/oidc';
 import { getConfig } from '../config/config';
 import { useT, type Translate } from '../i18n';
+import { useDocumentTitle } from './PageHeading';
 
 function ssoErrorText(t: Translate, error: unknown): string {
   if (!(error instanceof OidcError)) return t('loginNetworkError');
@@ -22,6 +23,12 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const sso = config.auth.type === 'oidc';
+  useDocumentTitle(t('loginButton'));
+  const submitRef = useRef<HTMLButtonElement>(null);
+  // The button is disabled while signing in, which drops keyboard focus: give it back when that fails.
+  useEffect(() => {
+    if (error && document.activeElement === document.body) submitRef.current?.focus();
+  }, [error]);
 
   // In SSO mode the page is left for the provider's sign-in page, so busy stays on unless that fails.
   const submit = async (e: FormEvent) => {
@@ -60,7 +67,7 @@ export function LoginPage() {
           </>
         )}
         {shown && <div role="alert" className="login-error">{shown}</div>}
-        <Button className="login-submit" type="submit" isDisabled={busy || (!sso && (!username || !password))}>
+        <Button ref={submitRef} className="login-submit" type="submit" isDisabled={busy || (!sso && (!username || !password))}>
           {busy ? t('loggingIn') : t(sso ? 'loginSso' : 'loginButton')}
         </Button>
       </Form>

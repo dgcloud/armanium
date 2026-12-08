@@ -33,10 +33,10 @@ export function PageHeading({ children }: { children: ReactNode }) {
   );
 }
 
-/** "<name> – <app name>" as the browser title while mounted. */
+/** "<name> – <app name>" as the browser title while mounted; the app name alone while there is no name. */
 export function useDocumentTitle(name: string | null | undefined) {
   useEffect(() => {
-    if (name) document.title = `${name} – ${getConfig().appName}`;
+    document.title = name ? `${name} – ${getConfig().appName}` : getConfig().appName;
   }, [name]);
   useEffect(() => () => void (document.title = getConfig().appName), []);
 }

@@ -72,7 +72,7 @@ test('favourites load a page at a time; Show more loads the rest, announces it a
 
   // The star on an item still updates the list (the loaded pages are fetched again).
   await favourites.getByRole('link', { name: 'Folder Child 00' }).click();
-  await page.getByRole('complementary').getByRole('button', { name: 'Remove from favourites' }).click();
+  await page.getByRole('complementary').getByRole('button', { name: 'Favourite', exact: true, pressed: true }).click();
   await expect(favourites.getByRole('link')).toHaveCount(29);
   await expect(favourites.getByRole('status')).toHaveText('Showing 29 of 29');
   await expect(toggle).toContainText('29');
@@ -99,6 +99,24 @@ test('"Show more" loads the next page of a long folder', async ({ page }) => {
   await tree(page).getByRole('treeitem', { name: 'Show more' }).click();
   await expect(tree(page).getByRole('treeitem', { name: /^Child / })).toHaveCount(60);
   await expect(tree(page).getByRole('treeitem', { name: 'Show more' })).toHaveCount(0);
+});
+
+test('a folder or document that fails to load does not keep the previous title', async ({ page }) => {
+  const goInApp = (path: string) => page.evaluate((p) => {
+    history.pushState({}, '', p);
+    dispatchEvent(new PopStateEvent('popstate'));
+  }, path);
+  await login(page, undefined, '/browse/alpha');
+  await expect(page).toHaveTitle(/^Alpha – /);
+  await goInApp('/browse/no-such-folder');
+  await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Alpha');
+  await expect(page).toHaveTitle('Alfresco Client');
+
+  await page.goto('/document/report');
+  await expect(page).toHaveTitle(/^report\.pdf – /);
+  await goInApp('/document/no-such-document');
+  await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('report.pdf');
+  await expect(page).toHaveTitle('Alfresco Client');
 });
 
 test('activating a tree folder updates the URL, breadcrumb, heading and focus', async ({ page }) => {
@@ -150,7 +168,9 @@ test('choosing a site goes to its library and / returns there next time', async 
 // M2: the search route's left panel refines the search instead (e2e/search.spec.ts).
 test('the search route shows the Refine panel instead of the navigation', async ({ page }) => {
   await login(page, undefined, '/search');
-  await expect(page.getByRole('navigation', { name: 'Refine' })).toBeVisible();
+  // Filters, not links: a region, not a navigation landmark.
+  await expect(page.getByRole('region', { name: 'Refine' })).toBeVisible();
+  await expect(page.getByRole('navigation')).toHaveCount(0);
   await expect(tree(page)).toHaveCount(0);
 });
 
@@ -181,6 +201,30 @@ test('tree keyboard navigation: arrows, expand/collapse, Home/End and Enter', as
   await expect(alpha).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/browse\/alpha$/);
+});
+
+test('a tree folder found to have no subfolders is no longer collapsible, and says so', async ({ page }) => {
+  await login(page, undefined, '/browse/alpha-deep');
+  const deep = item(page, 'Alpha Deep');
+  await expect(deep).toHaveAttribute('aria-expanded', 'false');
+  await deep.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tree(page).getByRole('status')).toHaveText('No subfolders');
+  await expect(deep).not.toHaveAttribute('aria-expanded');
+  await expect(deep).toBeFocused();
+});
+
+test('ArrowLeft on an opened folder without subfolders first hides its "No subfolders" row, then goes to the parent', async ({ page }) => {
+  await login(page, undefined, '/browse/alpha-deep');
+  const deep = item(page, 'Alpha Deep');
+  await deep.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tree(page).getByRole('status')).toHaveText('No subfolders');
+  await page.keyboard.press('ArrowLeft');
+  await expect(tree(page).getByText('No subfolders')).toHaveCount(0);
+  await expect(deep).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(item(page, 'Alpha One')).toBeFocused();
 });
 
 test('the browse view with the tree expanded has no axe violations', async ({ page }) => {
@@ -282,7 +326,7 @@ test('deleting a favourite on a page not loaded yet: the count drops without a r
   await expect(toggle).toContainText('30');
   const panel = page.getByRole('complementary');
   // The document's own isFavorite says it is one; it is not in the first page of 25.
-  await expect(panel.getByRole('button', { name: 'Remove from favourites' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Favourite', exact: true, pressed: true })).toBeVisible();
   const before = requests.length;
   await panelAction(page, 'Delete');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();

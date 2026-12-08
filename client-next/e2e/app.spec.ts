@@ -21,6 +21,31 @@ test('wrong credentials show an alert and raise no page error', async ({ page })
   expect(errors).toEqual([]);
 });
 
+test('the login page is titled Sign in; a failed sign-in from the button keeps focus on it, and a second press while signing in sends nothing', async ({ page }) => {
+  await mockBackend(page);
+  let posts = 0;
+  let release = () => {};
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route('**/authentication/versions/1/tickets', async (route) => {
+    posts++;
+    await held;
+    return route.fallback();
+  });
+  await page.goto('/');
+  await expect(page).toHaveTitle('Sign in – Alfresco Client');
+  await page.getByLabel('Username').fill('admin');
+  await page.getByLabel('Password').fill('nope');
+  const button = page.getByRole('button', { name: /^(Sign in|Signing in…)$/ });
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await expect(button).toHaveText('Signing in…');
+  await page.keyboard.press('Enter');
+  release();
+  await expect(page.getByRole('alert')).toHaveText('Wrong username or password.');
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeFocused();
+  expect(posts).toBe(1);
+});
+
 test('logging in shows the shell without axe violations', async ({ page }) => {
   await login(page);
   await expect(page.getByRole('main')).toBeVisible();
@@ -35,6 +60,20 @@ test('keyboard resizing the left separator changes aria-valuenow by 16', async (
   await separator.focus();
   await page.keyboard.press('ArrowRight');
   await expect(separator).toHaveAttribute('aria-valuenow', String(before + 16));
+});
+
+test('the separator goes to its minimum with Home, its maximum with End and back to the default with Enter', async ({ page }) => {
+  await login(page);
+  const separator = page.getByRole('separator', { name: 'Resize Browse' });
+  const width = (attr: string) => separator.getAttribute(attr);
+  const [initial, min, max] = [await width('aria-valuenow'), await width('aria-valuemin'), await width('aria-valuemax')];
+  await separator.focus();
+  await page.keyboard.press('Home');
+  await expect(separator).toHaveAttribute('aria-valuenow', min!);
+  await page.keyboard.press('End');
+  await expect(separator).toHaveAttribute('aria-valuenow', max!);
+  await page.keyboard.press('Enter');
+  await expect(separator).toHaveAttribute('aria-valuenow', initial!);
 });
 
 test('switching language changes html lang and a visible label', async ({ page }) => {
@@ -143,6 +182,25 @@ test('language buttons: accessible name starts with the visible text and axe doe
   const results = await axe(page);
   const ids = [...results.violations, ...results.incomplete].map((r) => r.id);
   expect(ids).not.toContain('label-content-name-mismatch');
+});
+
+test('the selected language button shows a focus ring that contrasts with its white background', async ({ page }) => {
+  await login(page);
+  const en = page.getByRole('radio', { name: /^EN/ });
+  await page.getByRole('radio', { name: /^SV/ }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(en).toBeFocused();
+  await expect(en).toHaveAttribute('aria-checked', 'true');
+  await expect(en).toHaveCSS('outline-color', 'rgb(13, 71, 161)'); // --primary-text on #fff, 8.6:1
+});
+
+test('the header search field, its scope list and the panel separators are visible at rest (3:1)', async ({ page }) => {
+  await login(page);
+  // White at 0.7 over the default accent #1565c0: 3.7:1.
+  await expect(page.locator('.header-search')).toHaveCSS('border-top-color', 'rgba(255, 255, 255, 0.7)');
+  await expect(page.locator('.header-scope')).toHaveCSS('border-top-color', 'rgba(255, 255, 255, 0.7)');
+  // A grip in --border-strong (#7d8896): 3.2:1 on --bg, 3.6:1 on white.
+  await expect(page.getByRole('separator', { name: 'Resize Browse' })).toHaveCSS('background-image', /rgb\(125, 136, 150\)/);
 });
 
 test('nothing cached for one user is shown to the next, after logout and after a 401', async ({ page }) => {

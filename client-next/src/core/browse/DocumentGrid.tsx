@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Checkbox, GridList, GridListItem } from 'react-aria-components';
+import { Checkbox, GridList, GridListItem, Text } from 'react-aria-components';
 import { thumbnailUrl } from '../api/content';
 import type { AppNode } from '../api/nodes';
 import { useThumbnail } from '../hooks/queries';
@@ -74,8 +74,11 @@ export function DocumentGrid({ docs, currentId, onCurrent, checked, onCheck, onO
               <span className="doc-name">
                 <span className="doc-name-text">{d.name}</span>
               </span>
-              {d.title && <span className="doc-sub">{d.title}</span>}
-              <NodeBadges node={d} />
+              {/* Read with the name, as in the list view, where the name cell carries them. */}
+              <Text slot="description" className="card-sub">
+                {d.title && <span className="doc-sub">{d.title}</span>}
+                <NodeBadges node={d} />
+              </Text>
             </div>
             {onInfo ? <InfoButton node={d} onInfo={onInfo} /> : <RowActions node={d} />}
           </GridListItem>

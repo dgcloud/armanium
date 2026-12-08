@@ -123,8 +123,11 @@ export function TrashcanPage() {
               </svg>
             </Button>
           </SearchField>
+          <p className="visually-hidden filter-status" role="status">
+            {filter.trim() ? t('filterMatches', { count: String(items.length), total: String(loaded.length) }) : ''}
+          </p>
           {items.length === 0 ? (
-            <p className="muted" role="status">{t('trashNoMatch')}</p>
+            <p className="muted">{t('trashNoMatch')}</p>
           ) : (
             <div className="table-wrap">
               <Table aria-label={t('trashTable')} className={wide ? 'doc-table trash-table' : 'doc-table trash-table trash-compact'}>

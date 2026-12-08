@@ -33,7 +33,7 @@ export function Row({ label, children }: { label: string; children: ReactNode })
   );
 }
 
-/** `text`: a visible label (it is then the name; pressed tells the state), else an icon button. */
+/** `text`: a visible label, else an icon button; either way the name stays and pressed tells the state. */
 export function FavouriteToggle({ node, text, className = 'icon-btn fav-btn' }: { node: AppNode; text?: string; className?: string }) {
   const t = useT();
   const add = useAddFavourite();
@@ -48,7 +48,7 @@ export function FavouriteToggle({ node, text, className = 'icon-btn fav-btn' }: 
     <>
       <ToggleButton
         className={className}
-        aria-label={text ? undefined : t(isFavourite ? 'favouriteRemove' : 'favouriteAdd')}
+        aria-label={text ? undefined : t('favourite')}
         isSelected={isFavourite}
         onChange={toggle}
       >

@@ -368,6 +368,8 @@ test.describe('while it runs', () => {
     s.onlyOffice = { convertHold: new Promise<void>((resolve) => (release = resolve)) };
     await open(page, s);
     await openDialog(page, 'report.odt');
+    // The live region is there before its text, so the text is announced.
+    await expect(dialog(page).getByRole('status')).toHaveText('');
     await convertButton(page).click();
     await expect(dialog(page).getByRole('status')).toHaveText('Converting “report.odt”…');
     await convertButton(page).click();

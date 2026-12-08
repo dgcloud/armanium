@@ -197,9 +197,10 @@ export function PermissionsTab({ node }: { node: AppNode }) {
 }
 
 function Row({ row, children }: { row: PermissionRow; children: ReactNode }) {
+  const t = useT();
   return (
     <li className="perm-row">
-      <span className="perm-icon">{row.isGroup ? <GroupIcon /> : <UserIcon />}</span>
+      <span className="perm-icon" role="img" aria-label={t(row.isGroup ? 'permGroup' : 'permUser')}>{row.isGroup ? <GroupIcon /> : <UserIcon />}</span>
       <span className="perm-name">{row.displayName}</span>
       {children}
     </li>

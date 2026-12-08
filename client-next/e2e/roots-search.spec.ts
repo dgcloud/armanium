@@ -20,7 +20,7 @@ const hitRows = (page: Page) => hits(page).getByRole('row');
 const summary = (page: Page) => main(page).getByRole('status').first();
 const details = (page: Page) => page.getByRole('complementary');
 const nav = (page: Page) => page.getByRole('navigation', { name: /^(Browse|Bläddra)$/ });
-const refine = (page: Page) => page.getByRole('navigation', { name: /^(Refine|Förfina)$/ });
+const refine = (page: Page) => page.getByRole('region', { name: /^(Refine|Förfina)$/ });
 const filterSection = (page: Page) => nav(page).getByRole('region', { name: /^(Filter)$/ });
 const crumbs = (page: Page) => main(page).getByRole('navigation', { name: /^(Breadcrumb|Sökväg)$/ }).getByRole('listitem');
 const notices = (page: Page) => page.getByRole('region', { name: /^(Notifications|Aviseringar)$/ });

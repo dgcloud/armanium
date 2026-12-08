@@ -82,7 +82,7 @@ test('search page from the bottom navigation: its own field, scope chips, Search
   await expect(bottomNav(page).locator('[aria-current]')).toHaveCount(1);
   // No side panels; the header's field stays in the drawer.
   await expect(page.getByRole('complementary')).toHaveCount(0);
-  await expect(page.getByRole('navigation', { name: 'Refine' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Refine' })).toHaveCount(0);
   await expect(page.getByRole('banner').getByRole('search')).toHaveCount(0);
 
   await expect(scope(page).getByRole('radio')).toHaveText(['All sites']);

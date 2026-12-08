@@ -105,7 +105,7 @@ function ConvertForm({ node, onClose, target, version, newDocument }: ActionDial
         ) : (
           <p className="muted">{t(version ? 'convertOnlyVersion' : 'convertOnlyDocument')}</p>
         )}
-        {busy && <p role="status">{t('convertBusy', { name: node.name })}</p>}
+        <div role="status">{busy && <p>{t('convertBusy', { name: node.name })}</p>}</div>
         {error && (
           <p role="alert" className="field-error">
             {t(ERROR_TEXT[error], { name: node.name, to: newName })}

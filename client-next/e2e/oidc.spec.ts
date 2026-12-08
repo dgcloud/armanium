@@ -88,6 +88,16 @@ test('the login page offers only single sign-on, without axe violations (en, and
   expect((await axe(page)).violations).toEqual([]);
 });
 
+test('an unreachable provider keeps focus on the sign-in button', async ({ page }) => {
+  await oidc(page);
+  await page.route(`${ISSUER}/.well-known/openid-configuration`, (route) => route.abort('connectionrefused'));
+  await page.goto('/');
+  await page.getByRole('button', { name: SSO }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('Could not reach the sign-in service. Try again later.');
+  await expect(page.getByRole('button', { name: SSO })).toBeFocused();
+});
+
 test('a deep link signs in through the provider and lands on the deep link', async ({ page }) => {
   const provider = await oidc(page);
   await page.goto('/search?q=annual%20report#x');

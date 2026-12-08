@@ -86,7 +86,7 @@ function DownloadAsForm({ node, onClose, formats }: ActionDialogProps & { format
           </select>
         </div>
         {images && <p id={`${id}-images`} className="muted">{t('downloadAsImages')}</p>}
-        {busy && <p role="status">{t('downloadAsBusy', { name: node.name })}</p>}
+        <div role="status">{busy && <p>{t('downloadAsBusy', { name: node.name })}</p>}</div>
         {error && <p role="alert" className="field-error">{t(ERROR_TEXT[error], { name: node.name, to: node.name })}</p>}
         <div className="dialog-buttons">
           <Button className="btn" onPress={cancel}>{t('cancel')}</Button>

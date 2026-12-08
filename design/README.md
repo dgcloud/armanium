@@ -44,7 +44,8 @@ invented sample data.
   the form is replaced by one button, *Logga in med SSO* / *Sign in with single sign-on*, and errors from the provider show in
   the same alert.
 - **Header** (62px, accent bg): logo, site name + id + description, global search
-  (→ search results), language SV/EN, user, logout. The scope list beside the search field offers *Alla samarbetsytor* and, inside
+  (→ search results), a small **⌘K** button (*Kommandon*, Ctrl K off macOS) opening the command palette, language SV/EN,
+  user, logout. The scope list beside the search field offers *Alla samarbetsytor* and, inside
   a site or inside *Delade filer* or *Mina filer*, that one (on the search page: the one searched); the mobile chips offer the same.
   *Alla samarbetsytor* never includes the two folders. On the results page the line next to the count says *i Delade filer* /
   *i Mina filer*, the Site facet is hidden as for a site, a hit shows the root's name and the folders below it, and *Plats* in a
@@ -86,6 +87,10 @@ invented sample data.
     Properties tab starts with a read-only summary, then the groups from the forms config; view mode and edit mode
     (form, Spara/Avbryt).
   - Several checked: bulk panel (shared tag/status update, zip download, start workflow).
+- **Command palette** (⌘K / Ctrl+K, or the header button): a modal near the top with a text field *Skriv ett kommando eller
+  sök* over a list grouped as *Gå till*, *Samarbetsytor* (server matches from 2 characters), *Åtgärder* (the current folder's
+  Skapa actions and Ladda upp, the selected item's panel actions as "<åtgärd> – <namn>"), *Övrigt* (language, Logga ut) and
+  last *Sök efter ”…”*. The active option has the tint and the 3px accent bar of current items. Not in the mockups.
 - Not everything shown at once: extra metadata, version history and comments live in tabs.
 - **Trashcan page** (`/trashcan`, heading *Papperskorg*): the user's deleted items, newest first, 50 at a time
   (*Visa fler*): type chip or folder icon, name, original location (path from the site's title; "Den ursprungliga
@@ -103,8 +108,8 @@ invented sample data.
 | Right (browse/search) | 360px | 280px | 600px |
 | Right (document view) | 380px | 280px | 640px |
 
-- 6px drag handle between panel and main (`role="separator"`, keyboard: ←/→ 16px, Shift 48px,
-  double-click resets).
+- 6px drag handle between panel and main with a centred 2×32px grip in `--border-strong` (`role="separator"`,
+  keyboard: ←/→ 16px, Shift 48px, Home/End min/max, Enter or double-click resets).
 - Hide button in panel header collapses to a 44px rail with a "show" button and vertical label.
 - Persist width + open state per user (e.g. localStorage).
 
@@ -143,6 +148,9 @@ Status "Godkänd" `#1b5e20/#e6f4e7`, locked `#8a4b00/#fff1dc`, search highlight 
 Real `<button>`/`<a>`/`<input>` + labels throughout, `aria-label` on icon-only buttons,
 tabs with `role="tab"`/`aria-selected`, checkboxes as `role="checkbox"`/`aria-checked`,
 separators keyboard-operable, text contrast ≥ 4.5:1 (the `--faint` grey is decoration only).
+The current document row, the selected search hit and the current site or root carry a 3px `--primary` bar on the
+left, the selected list/grid/preview button one at the bottom, besides the `--primary-soft` tint (not colour alone);
+in forced colours they, the selected language and the focused separator get a `Highlight` outline.
 
 ## Open points
 

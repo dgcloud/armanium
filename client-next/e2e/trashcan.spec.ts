@@ -37,7 +37,9 @@ const notices = (page: Page) => page.getByRole('region', { name: /^(Notification
 const dialog = (page: Page) => page.getByRole('dialog').or(page.getByRole('alertdialog'));
 const filter = (page: Page) => main(page).getByRole('searchbox', { name: 'Filter deleted items' });
 const panelSection = (page: Page) => page.getByRole('region', { name: /^(Trashcan|Papperskorg)$/ });
-const status = (page: Page) => page.locator('.trash-page').getByRole('status');
+// Not the filter's count, which is said only to assistive technology.
+const status = (page: Page) => page.locator('.trash-page [role=status]:not(.filter-status)');
+const filterStatus = (page: Page) => main(page).getByRole('status').filter({ hasText: /match the filter$/ });
 const folderTree = (page: Page) => dialog(page).getByRole('tree');
 const treeItem = (page: Page, name: string) => folderTree(page).getByRole('treeitem', { name: new RegExp(`^${name}`) });
 const trashWrites = (s: MockState) => s.writes!.filter((w) => w.path.includes('/deleted-nodes')).map((w) => `${w.method} ${w.path.replace(`${API}/deleted-nodes/`, '')} ${w.body ?? ''}`.trim());
@@ -247,11 +249,20 @@ test.describe('paging and the filter', () => {
     // No more items are left, so no note about the loaded ones.
     await expect(main(page).getByText('the filter covers')).toHaveCount(0);
     await filter(page).fill('zzz');
-    await expect(status(page)).toHaveText('No deleted items match the filter.');
+    await expect(main(page).getByText('No deleted items match the filter.')).toBeVisible();
     await expect(grid(page)).toHaveCount(0);
     await main(page).getByRole('button', { name: 'Clear filter' }).click();
     await expect(names(page)).toHaveCount(4);
   });
+});
+
+test('the filter says how many items match in a status that is there before typing', async ({ page }) => {
+  await open(page, state());
+  await expect(main(page).locator('.filter-status[role=status]')).toHaveText('');
+  await filter(page).fill('REPORT');
+  await expect(filterStatus(page)).toHaveText('1 of 4 match the filter');
+  await filter(page).fill('zzz');
+  await expect(filterStatus(page)).toHaveText('0 of 4 match the filter');
 });
 
 test.describe('Restore', () => {

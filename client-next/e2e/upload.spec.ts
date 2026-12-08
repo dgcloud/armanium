@@ -89,6 +89,19 @@ test('picker: several files, at most three at a time, progress, one refresh and 
   await expect(main(page).getByRole('heading', { level: 1 })).toBeFocused();
 });
 
+test('the start of a batch is said in a live region that is there before the first upload', async ({ page }) => {
+  const { s, release } = held();
+  await login(page, s, '/browse/alpha');
+  const region = await page.locator('.dock > [role=status]').elementHandle();
+  expect(await region!.textContent()).toBe('');
+  await pick(page, ['a.txt', 'b.txt']);
+  await expect.poll(() => region!.evaluate((e) => e.isConnected && e.textContent)).toBe('Uploading 2 files to “Alpha”.');
+  await expect(uploadButton(page)).toBeFocused();
+  release();
+  await expect(uploads(page).getByRole('status')).toHaveText('Upload to “Alpha” finished: 2 of 2 uploaded.');
+  expect(await region!.textContent()).toBe('');
+});
+
 test('drop: a visible, announced drop zone; folders are refused by name, the files are uploaded', async ({ page }) => {
   const s = state();
   await login(page, s, '/browse/beta');

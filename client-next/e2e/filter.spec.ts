@@ -25,7 +25,7 @@ const LOCKED = 'ASPECT:"cm:lockable" OR ASPECT:"cm:checkedOut"';
 
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const browse = (page: Page) => page.getByRole('navigation', { name: 'Browse' });
-const refine = (page: Page) => page.getByRole('navigation', { name: 'Refine' });
+const refine = (page: Page) => page.getByRole('region', { name: 'Refine' });
 const quick = (page: Page) => refine(page).getByRole('group', { name: 'Quick filters' });
 const filterField = (page: Page) => browse(page).getByRole('searchbox', { name: 'Search in the site' });
 const hitRows = (page: Page) => page.getByRole('main').getByRole('grid').getByRole('row');
@@ -203,7 +203,7 @@ for (const language of ['en', 'sv'] as const) {
     await page.goto('/search?q=&site=demo&sort=modified&mine=1&locked=1');
     await expect(heading(page)).toHaveText(language === 'sv' ? '1 träff' : '1 result');
     await expect(page.getByRole('button', { name: language === 'sv' ? 'Rensa alla filter' : 'Clear all filters' })).toBeVisible();
-    await expect(page.getByRole('navigation', { name: language === 'sv' ? 'Förfina' : 'Refine' }).getByRole('group', { name: language === 'sv' ? 'Snabbval' : 'Quick filters' })).toBeVisible();
+    await expect(page.getByRole('region', { name: language === 'sv' ? 'Förfina' : 'Refine' }).getByRole('group', { name: language === 'sv' ? 'Snabbval' : 'Quick filters' })).toBeVisible();
     expect((await axe(page)).violations).toEqual([]);
   });
 }

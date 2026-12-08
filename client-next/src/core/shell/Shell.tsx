@@ -7,6 +7,7 @@ import { useT } from '../i18n';
 import { NavPanel } from '../nav/NavPanel';
 import { NotificationProvider, NotificationRegion } from '../notifications';
 import { PageFocusProvider } from '../pages/PageHeading';
+import { CommandPalette } from '../palette/CommandPalette';
 import { SearchDetails } from '../search/SearchDetails';
 import { SearchFacets } from '../search/SearchFacets';
 import { Header } from './Header';
@@ -15,7 +16,7 @@ import { MOBILE_QUERY, useIsMobile } from '../hooks/useIsMobile';
 import { useNode } from '../hooks/queries';
 import { DocumentBar } from '../pages/DocumentBar';
 import { PANELS } from './panelSize';
-import { UploadPanel } from '../upload/UploadPanel';
+import { UploadPanel, UploadStarted } from '../upload/UploadPanel';
 import { UploadProvider } from '../upload/UploadProvider';
 import { SidePanel } from './SidePanel';
 
@@ -53,6 +54,7 @@ export function Shell() {
     <NotificationProvider>
     <UploadProvider>
     <ActionHost>
+    <CommandPalette>
     <div className={isDocument ? 'shell shell-document' : 'shell'}>
       {/* <base href="/"> makes a plain #main link navigate to the site root, so focus manually. */}
       <a
@@ -69,7 +71,7 @@ export function Shell() {
       <div className="shell-body">
         {/* The document view is preview plus details (design/Dokumentvy.dc.html). */}
         {panels && !isDocument && (
-          <SidePanel spec={PANELS.left} title={t(isSearch ? 'panelRefine' : 'panelBrowse')}>
+          <SidePanel spec={PANELS.left} title={t(isSearch ? 'panelRefine' : 'panelBrowse')} region={isSearch}>
             {isSearch ? <SearchFacets /> : <NavPanel />}
           </SidePanel>
         )}
@@ -79,6 +81,7 @@ export function Shell() {
           </PageFocusProvider>
           {/* Sticks to the bottom of the main area, after the page, so it never hides the last row. */}
           <div className="dock">
+            <UploadStarted />
             <UploadPanel />
             <NotificationRegion />
           </div>
@@ -107,6 +110,7 @@ export function Shell() {
           !documentNode.isPending && <BottomNav />
         ))}
     </div>
+    </CommandPalette>
     </ActionHost>
     </UploadProvider>
     </NotificationProvider>

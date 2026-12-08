@@ -43,20 +43,25 @@ function Trigger({ triggerRef, children }: { triggerRef: { current: Element | nu
   // The id TooltipTrigger gives its Tooltip.
   const tooltipId = (useContext(TooltipContext) as { id?: string } | null)?.id;
   const { isOpen } = state;
+  // The listeners must outlive re-renders: the first key press after a hover changes the input modality, which
+  // re-renders the list (a new `state`) while that Escape is still on its way to the document.
+  const stateRef = useRef(state);
+  stateRef.current = state;
   useEffect(() => {
     if (!isOpen) return;
+    const close = () => stateRef.current.close(true);
     // A hover delay that ran out after a dialog opened: the trigger is behind it now.
     const behindDialog = () => !!triggerRef.current?.closest('[inert]');
-    if (behindDialog()) return state.close(true);
+    if (behindDialog()) return close();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       // First Escape closes only the tooltip (unless a dialog is open: that one closes).
       if (!behindDialog()) e.stopPropagation();
-      state.close(true);
+      close();
     };
     // A sheet, dialog or menu that opens takes focus: the tooltip would otherwise stay over it.
     const onFocusIn = (e: FocusEvent) => {
-      if ((e.target as Element).closest?.('[role=dialog], [role=alertdialog], [role=menu]')) state.close(true);
+      if ((e.target as Element).closest?.('[role=dialog], [role=alertdialog], [role=menu]')) close();
     };
     document.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('focusin', onFocusIn, true);
@@ -64,7 +69,7 @@ function Trigger({ triggerRef, children }: { triggerRef: { current: Element | nu
       document.removeEventListener('keydown', onKeyDown, true);
       document.removeEventListener('focusin', onFocusIn, true);
     };
-  }, [isOpen, state, triggerRef]);
+  }, [isOpen, triggerRef]);
 
   const own = children.props;
   const chain = (name: string, handler: (e: SyntheticEvent<Element>) => void) => (e: SyntheticEvent<Element>) => {

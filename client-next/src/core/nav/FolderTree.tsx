@@ -68,6 +68,9 @@ function FolderItem({ node, level, setSize, position, tree, ancestors, label = n
   const href = useHref(to);
   const navigate = useNavigate();
   const open = tree.expanded.has(node.id);
+  // Its folders as far as loaded (never fetched here): once known to be none, it is a leaf, not collapsed.
+  const loaded = useChildren(node.id, { kind: 'folders', enabled: false });
+  const expandedState = loaded.isSuccess && flatItems(loaded.data).length === 0 ? undefined : open;
   const chevron = (
     <span
       className="tree-chevron"
@@ -92,7 +95,7 @@ function FolderItem({ node, level, setSize, position, tree, ancestors, label = n
           aria-level={level}
           aria-setsize={setSize}
           aria-posinset={position}
-          aria-expanded={open}
+          aria-expanded={expandedState}
           aria-selected={pick.selectedId === node.id}
           aria-disabled={problem ? true : undefined}
           tabIndex={tree.tabKey === node.id ? 0 : -1}
@@ -124,7 +127,7 @@ function FolderItem({ node, level, setSize, position, tree, ancestors, label = n
         aria-level={level}
         aria-setsize={setSize}
         aria-posinset={position}
-        aria-expanded={open}
+        aria-expanded={expandedState}
         aria-current={node.id === tree.currentId ? 'page' : undefined}
         tabIndex={tree.tabKey === node.id ? 0 : -1}
         className="tree-item"
@@ -152,7 +155,8 @@ function Branch({ parentId, level, tree, ancestors }: { parentId: string; level:
   if (children.isPending) return <StatusItem level={level}><span role="status">{t('loading')}</span></StatusItem>;
   if (children.isError) return <StatusItem level={level}><span role="alert">{t('loadError')}</span></StatusItem>;
   const folders = flatItems(children.data);
-  if (folders.length === 0) return <StatusItem level={level}>{t('navNoSubfolders')}</StatusItem>;
+  // In the same live region as "Loading…" when it replaces it, so it is announced.
+  if (folders.length === 0) return <StatusItem level={level}><span role="status">{t('navNoSubfolders')}</span></StatusItem>;
   const total = children.data.pages[children.data.pages.length - 1].totalItems;
   const moreKey = `more:${parentId}`;
   const loadMore = (button: HTMLButtonElement) => {
@@ -269,7 +273,8 @@ export function FolderTree({ rootId, currentId, ancestorIds, label, pick, root, 
         else if (state === 'true' && items[i + 1] && levelOf(items[i + 1]) > levelOf(item)) target = items[i + 1];
         break;
       case 'ArrowLeft':
-        if (state === 'true') toggle(item.dataset.key!);
+        // Also a leaf that is open (no aria-expanded): its "No subfolders" row goes first.
+        if (expanded.has(item.dataset.key!)) toggle(item.dataset.key!);
         else target = items.slice(0, i).reverse().find((el) => levelOf(el) < levelOf(item));
         break;
       default: return; // Enter on a folder is the native activation of its link (or chooses it, see FolderItem)

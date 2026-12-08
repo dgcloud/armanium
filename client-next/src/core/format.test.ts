@@ -50,6 +50,12 @@ describe('fileChip', () => {
     expect(fileChip(null, 'README')).toEqual({ kind: 'generic', label: 'FILE' });
     expect(fileChip('application/x-foo', 'a.verylong')).toEqual({ kind: 'generic', label: 'VERY' });
   });
+  it('takes the words for an image and a file without extension from the caller', () => {
+    const words = { image: 'BILD', file: 'FIL' };
+    expect(fileChip('image/png', 'photo.png', words)).toEqual({ kind: 'image', label: 'BILD' });
+    expect(fileChip(null, 'README', words)).toEqual({ kind: 'generic', label: 'FIL' });
+    expect(fileChip('application/pdf', 'a.pdf', words)).toEqual({ kind: 'pdf', label: 'PDF' });
+  });
 });
 
 describe('formatNumber and formatDay', () => {

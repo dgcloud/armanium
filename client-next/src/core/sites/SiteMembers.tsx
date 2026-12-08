@@ -266,6 +266,11 @@ function MemberSection({ site, kind, filter, busy, pending, heading, onRole, onR
   return (
     <section className="perm-results" aria-labelledby={id}>
       <h3 id={id} ref={heading} tabIndex={-1} className="picker-heading">{t(kind === 'users' ? 'siteMembersUsers' : 'siteMembersGroups')}</h3>
+      <p className="visually-hidden" role="status">
+        {filter.trim() && query.data ? t('filterMatchesIn', {
+          list: t(kind === 'users' ? 'siteMembersUsers' : 'siteMembersGroups'), count: String(items.length), total: String(loaded.length),
+        }) : ''}
+      </p>
       {query.isPending ? (
         <p className="muted" role="status">{t('loading')}</p>
       ) : (
@@ -274,7 +279,7 @@ function MemberSection({ site, kind, filter, busy, pending, heading, onRole, onR
           {loaded.length === 0 ? (
             !query.isError && <p className="muted">{t(kind === 'users' ? 'siteMembersNoUsers' : 'siteMembersNoGroups')}</p>
           ) : items.length === 0 ? (
-            <p className="muted" role="status">{t('siteMembersNoMatch')}</p>
+            <p className="muted">{t('siteMembersNoMatch')}</p>
           ) : (
             <ul className="perm-list" aria-labelledby={id}>
               {items.map((m) => {
@@ -282,7 +287,7 @@ function MemberSection({ site, kind, filter, busy, pending, heading, onRole, onR
                 const working = busy.has(key);
                 return (
                   <li key={key} className="perm-row" aria-busy={working || undefined}>
-                    <span className="perm-icon">{m.isGroup ? <GroupIcon /> : <UserIcon />}</span>
+                    <span className="perm-icon" role="img" aria-label={t(m.isGroup ? 'permGroup' : 'permUser')}>{m.isGroup ? <GroupIcon /> : <UserIcon />}</span>
                     <span className="perm-name">
                       {m.name}
                       {m.detail && <span className="muted perm-detail">{m.detail}</span>}
