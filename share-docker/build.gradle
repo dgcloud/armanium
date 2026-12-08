@@ -34,7 +34,7 @@ dependencies {
         //shareAmp "se.loftux.alfresco.i18n:share-sv-se:${svLangVersion}"
     shareSM "org.orderofthebee.support-tools:support-tools-share:$supportToolsVersion"
 
-    // Optional: the OnlyOffice plugin, built locally (see README.md, "Online editing (OnlyOffice)").
+    // Optional: the OnlyOffice plugin, built locally (see docs/DEVELOPMENT.md, "Online editing (OnlyOffice)").
     if (rootProject.ext.onlyOfficeEnabled) {
         shareSM("com.onlyoffice.alfresco:onlyoffice-integration-share-jar:$onlyOfficeVersion") {
             exclude group: 'com.fasterxml.jackson.core', module: 'jackson-annotations'

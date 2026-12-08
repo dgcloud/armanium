@@ -1,230 +1,112 @@
-# Loftux Alfresco SDK (template)
+# Armanium
 
-A Gradle-based template for building **Alfresco Community** customizations and running
-them in Docker. It contains two customization projects — one for the **repository** and
-one for **Share** — that build **AMP** files, plus optional projects that bake those AMPs
-into Docker images on top of the official Alfresco base images.
+Armanium is a web client for the Alfresco repository: browse, search, preview and edit documents
+in a fast, keyboard-friendly interface that works on desktop and mobile.
 
-Built on the [Xenit](https://github.com/xenit-eu) plugins:
-- `eu.xenit.alfresco` + `eu.xenit.amp` — build AMPs.
-- `eu.xenit.docker-alfresco` — build Alfresco/Share Docker images with AMPs (and any other
-  AMP / Dynamic Extension / Simple Module you pull in from Maven) applied.
+It talks to a stock repository through the public REST API, so nothing has to be installed in
+Alfresco to use it. It is built to be configured per installation and extended per customer
+without editing the product code.
 
-Target stack: **ACS Community 26.1.0** (all versions are configurable — see below).
+![Browsing a site: folders, documents and the details panel](docs/images/browse.png)
 
----
+## Screenshots
 
-## Layout
+| | |
+|---|---|
+| ![Document view with preview and properties](docs/images/document.png) Document view | ![Search results with facets and hit details](docs/images/search.png) Search |
+| ![Grid view with thumbnails](docs/images/grid.png) Grid view | ![Large preview of one document at a time](docs/images/large-preview.png) Large preview |
+| ![Command palette with places and actions](docs/images/command-palette.png) Command palette | <img src="docs/images/mobile-browse.png" alt="Browsing on a phone" width="48%"> <img src="docs/images/mobile-document.png" alt="Document view on a phone" width="48%"> Mobile |
 
-```
-gradle.properties        ← SINGLE source of truth: all versions, image names, coordinates
-settings.gradle          ← subprojects + plugin versions (read from gradle.properties)
-build.gradle             ← Java 17 toolchain + docker convenience tasks
+## Features
 
-repository/              ← repository customization  → build/dist/*.amp   (sample content model)
-share/                   ← Share customization       → build/dist/*.amp   (sample form config + Surf ext)
-repository-docker/       ← builds loftux/alfresco-repository:<tag> from the repo AMP
-share-docker/            ← builds loftux/alfresco-share:<tag>      from the share AMP
-client-next/             ← React + Vite web client; Dockerfile builds loftux/armanium:<tag> (nginx)
+- **Browse:** sites with pinning and filtering, a folder tree, list, grid and large preview views,
+  Shared Files and My Files, favourites.
+- **Search:** full text with wildcards and AND, OR, NOT, scoped to all sites or one, with
+  configurable facets.
+- **Documents:** preview (office documents and PDF through the PDF rendition, and images), details, versions (upload new, revert, delete),
+  comments, check out and lock.
+- **Write operations:** upload with a queue, new folder, rename, copy, move, delete, zip download,
+  and a trashcan with restore.
+- **Properties:** forms built from the repository's content model and a JSON forms file, so custom
+  types and aspects show up with the right fields, read-only or editable.
+- **Permissions:** who has access and why, change roles, add users and groups, switch inheritance.
+- **Sites:** create a site, manage members, public or private.
+- **Online editing:** "Edit online", convert and download as another format through the OnlyOffice
+  repository plugin (optional).
+- **Login:** username and password, or single sign-on with OpenID Connect (Keycloak, Entra ID and
+  other standard providers).
+- **Command palette:** Cmd/Ctrl+K to go to a place, find a site or run an action.
+- **Languages:** English and Swedish.
+- **Accessibility:** built for WCAG 2.1 AA with keyboard and screen reader support. It has been
+  audited with automated checks and code review, not yet with a full manual screen reader test.
 
-docker/
-  docker-compose.yml     ← full dev stack (uses the custom images for alfresco, share + client)
-  .env                   ← generated from gradle.properties by `generateComposeEnv`
-  .env.example           ← committed defaults (copy to .env to run compose without Gradle)
-  run/                   ← standalone `docker run` scripts (individual containers)
-```
+Not included yet: share links, workflows and tasks, and Edit in Microsoft Office.
 
-## Prerequisites
+## Requirements
 
-- **JDK 17** (the build pins a Java 17 toolchain).
-- **Docker** (Docker Desktop, Colima, Rancher Desktop, …) and **docker-compose**.
-- The Gradle **wrapper pins Gradle 8.14** — the Xenit SDK plugins are not yet Gradle 9
-  compatible, so always build with `./gradlew`, not a system Gradle 9.
-- ~8 GB RAM free for the full stack. The ACS 26 images are multi-arch, so they run natively on
-  both Apple Silicon (arm64) and x86_64 — no platform pin is set. If you need to force an
-  architecture (e.g. to reproduce a prod amd64 issue), add `platform: linux/amd64` to a service.
+- Alfresco Content Services 7.0 or later. Development targets Community 26.1.
+- For online editing: the OnlyOffice plugin in the repository and a document server.
 
----
+## Try it
 
-## Central configuration
-
-Everything you'd normally need to bump lives in [`gradle.properties`](gradle.properties):
-plugin versions, the Alfresco image tags, the support-service image tags, the base images,
-the **custom image names**, and the Maven coordinates. Change a value there and it flows to:
-
-- the Gradle build (subprojects read these as project properties), and
-- docker-compose / the run scripts, via the generated `docker/.env`:
+Run the whole stack locally (repository, search, Share and Armanium) with Docker:
 
 ```bash
-./gradlew generateComposeEnv     # re-render docker/.env after editing gradle.properties
+./gradlew composeUp
 ```
 
-> **Image tag vs WAR version.** The Docker images are tagged 3-part (`26.1.0`) but the Maven
-> WARs are 4-part (`26.1.0.61`). The lean image build overlays the AMP onto the WAR already in
-> the base image, so `alfrescoWarVersion` / `shareWarVersion` **must match the WAR inside the
-> image**. After changing the image tag, check the bundled version with:
-> ```bash
-> docker run --rm --entrypoint sh alfresco/alfresco-content-repository-community:26.1.0 \
->   -c 'ls /usr/local/tomcat/alfresco-mmt/'      # -> alfresco-mmt-26.1.0.61.jar
-> ```
+Then open http://localhost:8082 and sign in with `admin` / `admin`. It takes a few minutes the
+first time. Prerequisites and every other way to build and run are in
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
----
-
-## Build the AMPs (default output)
+To work on the client against a repository that already runs on `localhost:8080`:
 
 ```bash
-./gradlew build
-# -> repository/build/dist/repository-*.amp
-# -> share/build/dist/share-*.amp
+cd client-next
+npm install
+npm run dev
 ```
 
-## Build the Docker images (optional)
+## Deploy
+
+Armanium ships as one nginx container that serves the client and proxies `/alfresco` to the
+repository, so the browser sees a single origin.
 
 ```bash
-./gradlew buildImages
-# -> loftux/alfresco-repository:local
-# -> loftux/alfresco-share:local
-# -> loftux/armanium:local
-# or individually:
-./gradlew :repository-docker:buildDockerImage
-./gradlew :share-docker:buildDockerImage
 ./gradlew buildClientImage
 ```
 
-The web client image (`client-next/Dockerfile`) builds the React app with Node and serves it with
-nginx, which also reverse-proxies `/alfresco` to the repository. Container settings:
-`ALFRESCO_UPSTREAM` (default `alfresco:8080`) and `BASE_PATH` (default `/`, e.g. `/client/`).
-Customers mount their own `app.config.json` / `theme.css` over the defaults in
-`/usr/share/nginx/html/`.
+| Setting | Default | Meaning |
+|---|---|---|
+| `ALFRESCO_UPSTREAM` | `alfresco:8080` | Host and port of the repository |
+| `BASE_PATH` | `/` | Path the client is served under, for example `/client/` |
 
-The Docker daemon endpoint is auto-detected from your active `docker context` (override with
-`-PdockerHost=...` or `$DOCKER_HOST`).
+Mount your own `app.config.json` over the default in `/usr/share/nginx/html/` to configure an
+installation without rebuilding.
 
----
+## Configure and customise
 
-## Run the stack
+- **Configuration:** name, logo, theme, languages, search facets, forms, login and feature
+  switches live in `app.config.json`. Every key is listed in [docs/CONFIG.md](docs/CONFIG.md).
+- **Customer versions:** fork the repository, keep your changes in `client-next/src/custom/` and
+  merge upstream updates. See [docs/FORK-GUIDE.md](docs/FORK-GUIDE.md).
 
-### Option A — docker-compose
+## Documentation
 
-```bash
-./gradlew composeUp        # = generateComposeEnv + docker-compose up -d (whole stack)
-# or directly:
-docker-compose --env-file docker/.env -f docker/docker-compose.yml up -d
-```
-
-Start only selected services (e.g. just the back-end while you work on the repo):
-
-```bash
-docker-compose --env-file docker/.env -f docker/docker-compose.yml up -d postgres solr6 activemq transform-core-aio
-```
-
-Endpoints (login `admin` / `admin`):
-
-| Service | URL |
+| Document | Content |
 |---|---|
-| Repository | http://localhost:8080/alfresco |
-| Share | http://localhost:8081/share |
-| Web client | http://localhost:8082 |
-| Solr admin | http://localhost:8083/solr |
-| ActiveMQ console | http://localhost:8161 |
+| [client-next/README.md](client-next/README.md) | How each feature behaves, client commands and tests |
+| [docs/CONFIG.md](docs/CONFIG.md) | Configuration reference |
+| [docs/FORK-GUIDE.md](docs/FORK-GUIDE.md) | Building a customer version |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Building and running the local stack |
+| [docs/PLAN.md](docs/PLAN.md) | Decisions, milestones and what is deferred |
+| [design/README.md](design/README.md) | UI design and behaviour |
 
-Tear down: `./gradlew composeDown` (or `docker-compose ... down`).
+## Built with
 
-### Option B — individual containers (`docker run`)
+React, TypeScript, Vite, the Alfresco JS API, TanStack Query and React Aria Components.
 
-```bash
-docker/run/up.sh             # network + all containers, in order
-docker/run/run-repository.sh # (re)start just the repository
-docker/run/run-share.sh      # (re)start just Share
-docker/run/run-client.sh     # (re)start just the web client
-docker/run/down.sh           # remove all containers + network
-```
+## Trademarks
 
----
-
-## Reload changed code into ONE container (no full-stack restart)
-
-This is the core dev loop. After editing code in `repository/` or `share/`, rebuild that one
-image and recreate **only** its container — Postgres, Solr, ActiveMQ and Transform keep
-running:
-
-```bash
-./gradlew reloadRepository   # rebuild repo image, recreate ONLY the alfresco container
-./gradlew reloadShare        # rebuild share image, recreate ONLY the share container
-./gradlew reloadClient       # rebuild client image, recreate ONLY the client container
-```
-
-Equivalent manual steps:
-
-```bash
-./gradlew :repository-docker:buildDockerImage
-docker-compose --env-file docker/.env -f docker/docker-compose.yml up -d --no-deps --force-recreate alfresco
-```
-
-For the standalone (`docker run`) workflow use `docker/run/reload-repository.sh` /
-`reload-share.sh` / `reload-client.sh`, which rebuild the image and recreate only that one container.
-
----
-
-## Online editing (OnlyOffice), optional
-
-The client's "Edit online" needs the OnlyOffice plugin in the repository and a document server. Neither is
-shipped with this project, and the plugin is not in any public artifact repository, so the local stack leaves
-both out unless you turn them on:
-
-1. Build the plugin from https://github.com/ONLYOFFICE/onlyoffice-alfresco (version `onlyOfficeVersion` in
-   `gradle.properties`) and install it into your local Maven repository (`~/.m2`), following that project's own
-   build instructions. The artifacts used are `com.onlyoffice.alfresco:onlyoffice-integration-platform-jar` and
-   `com.onlyoffice.alfresco:onlyoffice-integration-share-jar`.
-2. Set `onlyOfficeEnabled=true`, either per command (`-PonlyOfficeEnabled=true`) or once in
-   `~/.gradle/gradle.properties`. The repository and Share images then include the plugin, and the generated
-   `docker/.env` gets `COMPOSE_PROFILES=onlyoffice`, which starts the `onlyoffice` document server
-   (http://localhost:8088).
-3. `./gradlew composeUp` (or `reloadRepository` and `reloadShare` on a running stack).
-4. As an administrator open http://localhost:8080/alfresco/s/onlyoffice/onlyoffice-config and set: the document
-   server address as the browser reaches it, the address the repository uses to reach it (`http://onlyoffice`),
-   the repository address the document server uses (`http://alfresco:8080/alfresco`), and the JWT secret from
-   `docker/docker-compose.yml`.
-
-The client side is always built in; it is switched with `onlineEdit.enabled` in `app.config.json` (on in
-`docker/client/app.config.json`). Without the plugin the action is simply not offered.
-See `client-next/README.md`, "Online editing".
-
-## What the samples do
-
-- **`repository/`** defines a `loftux:classified` aspect (a `Classification` list property and a
-  `Review date`) in `loftuxContentModel.xml`, registered via a bootstrap Spring context. After
-  deploy it's available in the repository data dictionary.
-- **`share/`** adds `share-config-custom.xml` that makes the aspect selectable in the Document
-  Library and shows its properties on the content form, plus a minimal Surf extension module and
-  a sample web resource.
-
-Replace these with your own model/config. Module metadata (id/title/description) lives in
-[gradle.properties](gradle.properties); `module.version` is taken from the project `version`.
-The Share config is token-filtered at build time, so `@project.version@` in
-`loftux-extension.xml` becomes the project version in the built AMP.
-
----
-
-## Notes / caveats
-
-- **Gradle 8.14** is pinned in the wrapper because the Xenit SDK (v1.2.0) uses APIs removed in
-  Gradle 9. Use `./gradlew`.
-- **Stray empty webapp.** The docker-alfresco plugin runs both the alfresco and share WAR
-  pipelines per project, so the repository image contains an empty `/webapps/share` and the
-  Share image an empty `/webapps/alfresco`. They are never routed to and are harmless.
-- **Architecture.** ACS 26 images are multi-arch; the build produces host-native images (arm64
-  on Apple Silicon, amd64 on x86_64) and the compose stack runs them natively — no emulation.
-- A small `*-test.amp` is also produced next to each main AMP (from the test source set); the
-  Docker projects consume only the main `amp` artifact.
-
-## Verification (end-to-end)
-
-1. `./gradlew build` → AMPs exist under `*/build/dist/`.
-2. `./gradlew buildImages` → `docker images` shows `loftux/alfresco-repository:local`,
-   `loftux/alfresco-share:local` and `loftux/armanium:local`.
-3. `./gradlew composeUp`, wait a few minutes, open http://localhost:8080/alfresco,
-   http://localhost:8081/share and http://localhost:8082 (the web client) (admin/admin); the
-   sample aspect appears in Share's content form.
-4. Edit a file under `repository/`, run `./gradlew reloadRepository`, and confirm with
-   `docker ps` that only the `alfresco` container was recreated.
+Alfresco is a trademark of Hyland Software, Inc. and its affiliates. Armanium is an independent
+project and is not affiliated with or endorsed by Hyland.

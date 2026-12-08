@@ -37,7 +37,7 @@ dependencies {
     // alfrescoAmp "se.loftux.alfresco.i18n:repository-sv-se:${svLangVersion}@amp"
     alfrescoSM "org.orderofthebee.support-tools:support-tools-repo:$supportToolsVersion"
 
-    // Optional: the OnlyOffice plugin, built locally (see README.md, "Online editing (OnlyOffice)").
+    // Optional: the OnlyOffice plugin, built locally (see docs/DEVELOPMENT.md, "Online editing (OnlyOffice)").
     if (rootProject.ext.onlyOfficeEnabled) {
         alfrescoSM("com.onlyoffice.alfresco:onlyoffice-integration-platform-jar:$onlyOfficeVersion") {
             exclude group: 'com.fasterxml.jackson.core', module: 'jackson-annotations'
