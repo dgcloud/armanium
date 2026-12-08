@@ -7,6 +7,11 @@ RUN npm run build
 
 FROM nginx:stable-alpine
 
+LABEL org.opencontainers.image.title="Armanium" \
+      org.opencontainers.image.vendor="Loftux AB" \
+      org.opencontainers.image.url="https://loftux.com" \
+      org.opencontainers.image.licenses="Apache-2.0"
+
 # Upstream Alfresco repository; override per deployment (compose/env).
 ENV ALFRESCO_UPSTREAM=alfresco:8080
 # Path the app is served under (e.g. /client/); base-path.envsh adds a missing leading or trailing slash.

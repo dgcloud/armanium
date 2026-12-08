@@ -1,0 +1,12 @@
+Armanium
+Copyright 2026 Loftux AB
+https://loftux.com
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Alfresco is a trademark of Hyland Software, Inc. and its affiliates. Armanium is an
+independent project and is not affiliated with or endorsed by Hyland.
+
+The built client and its container image include third-party software and fonts. Their
+licences and notices are collected at build time in THIRD-PARTY-NOTICES.txt, served next to
+the client (client-next/scripts/third-party-notices.mjs).

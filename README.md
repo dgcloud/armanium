@@ -110,3 +110,11 @@ React, TypeScript, Vite, the Alfresco JS API, TanStack Query and React Aria Comp
 
 Alfresco is a trademark of Hyland Software, Inc. and its affiliates. Armanium is an independent
 project and is not affiliated with or endorsed by Hyland.
+
+## License
+
+Armanium is developed by [Loftux AB](https://loftux.com) and licensed under the
+[Apache License, Version 2.0](LICENSE). Copyright 2026 Loftux AB, see [NOTICE](NOTICE).
+
+The built client includes third-party software and fonts. Their licences are collected at build
+time and served next to the client as `THIRD-PARTY-NOTICES.txt`.

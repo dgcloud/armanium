@@ -9,7 +9,7 @@ English/Swedish UI, login and the app shell. See `../docs/PLAN.md` and `../desig
 |---------|--------------|
 | `npm install` | Install dependencies |
 | `npm run dev` | Dev server on http://localhost:5173, proxies `/alfresco` to `http://localhost:8080` |
-| `npm run build` | Type-check (`tsc -b`) and build to `dist/` |
+| `npm run build` | Type-check (`tsc -b`) and build to `dist/`; also writes `dist/THIRD-PARTY-NOTICES.txt` (licences of the bundled packages) |
 | `npm test` | Vitest unit tests (pure logic) |
 | `npm run e2e` | Playwright + axe-core against the dev server, backend mocked. First run: `npx playwright install chromium` |
 
