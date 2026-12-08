@@ -191,6 +191,7 @@ Mount your files read-only over them, or add files next to them:
 | `/usr/share/nginx/html/forms.config.json` | When `formsConfig` is the default name |
 | `/usr/share/nginx/html/<name>.json` | When `formsConfig` names another file (a path with folders needs the folders in the mount path too) |
 | `/usr/share/nginx/html/theme.css` | For your `theme.css` |
+| `/usr/share/nginx/html/favicon.svg`, `favicon.png` (32 × 32), `apple-touch-icon.png` (180 × 180) | For your own browser tab icon; replace all three |
 | `/usr/share/nginx/html/<logo file>` | For `logoUrl` |
 
 ```yaml
