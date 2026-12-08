@@ -61,6 +61,8 @@ button:disabled, button[data-disabled], .dialog-buttons .btn[aria-disabled='true
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
+/* The page heading takes focus after navigation so it is announced; it is not a control, so no ring. */
+h1:focus-visible { outline: none; }
 .app-header :focus-visible, .app-header [data-focus-visible] {
   outline-color: var(--header-text);
 }
