@@ -12,6 +12,7 @@ describe('formatSize', () => {
   });
   it('uses the decimal separator of the language', () => {
     expect(formatSize(1536, 'sv')).toBe('1,5 KB');
+    expect(formatSize(1536, 'pt-BR')).toBe('1,5 KB');
   });
   it('returns an empty string for missing or invalid sizes', () => {
     expect(formatSize(null, 'en')).toBe('');
@@ -25,6 +26,7 @@ describe('formatDateTime', () => {
   it('formats in the UI language', () => {
     expect(formatDateTime(iso, 'en', 'UTC')).toMatch(/Mar 5, 2024.*2:07\s?PM/);
     expect(formatDateTime(iso, 'sv', 'UTC')).toMatch(/5 mars 2024.*14:07/);
+    expect(formatDateTime(iso, 'pt-BR', 'UTC')).toMatch(/5 de mar\.? de 2024.*14:07/);
   });
   it('returns an empty string for missing or invalid dates', () => {
     expect(formatDateTime(null, 'en')).toBe('');
@@ -62,7 +64,9 @@ describe('formatNumber and formatDay', () => {
   it('follow the UI language', () => {
     expect(formatNumber(12345, 'en')).toBe('12,345');
     expect(formatNumber(12345, 'sv')).toBe('12\u00a0345');
+    expect(formatNumber(12345, 'pt-BR')).toBe('12.345');
     expect(formatDay('2024-01-31', 'en')).toBe('Jan 31, 2024');
     expect(formatDay('2024-01-31', 'sv')).toBe('31 jan. 2024');
+    expect(formatDay('2024-01-31', 'pt-BR')).toBe('31 de jan. de 2024');
   });
 });

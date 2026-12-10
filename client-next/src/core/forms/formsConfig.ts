@@ -61,7 +61,7 @@ export const DEFAULT_EXCLUDE_PREFIXES = [
 export const DEFAULT_FORMS_CONFIG: FormsConfig = {
   groups: [{
     id: 'general',
-    label: { en: 'General', sv: 'Allmänt' },
+    label: { en: 'General', sv: 'Allmänt', 'pt-BR': 'Geral' },
     appliesTo: ['cm:content', 'cm:folder'],
     properties: [{ name: 'cm:name' }, { name: 'cm:title' }, { name: 'cm:description', widget: 'textarea' }],
   }],

@@ -3,11 +3,11 @@ import { axe, controlRoot, login, mockBackend, OTHER_SITE, signIn, SITE, type Mo
 
 // The command palette: Cmd+K (macOS) or Ctrl+K, and the header's Commands button.
 
-const palette = (page: Page) => page.getByRole('dialog', { name: /^(Commands|Kommandon)$/ });
-const field = (page: Page) => palette(page).getByRole('textbox', { name: /^(Type a command or search|Skriv ett kommando eller sök)$/ });
+const palette = (page: Page) => page.getByRole('dialog', { name: /^(Commands|Kommandon|Comandos)$/ });
+const field = (page: Page) => palette(page).getByRole('textbox', { name: /^(Type a command or search|Skriv ett kommando eller sök|Digite um comando ou pesquisa)$/ });
 const option = (page: Page, name: string | RegExp) => palette(page).getByRole('option', { name });
 const options = (page: Page) => palette(page).getByRole('option');
-const button = (page: Page) => page.getByRole('banner').getByRole('button', { name: /^(Commands|Kommandon) / });
+const button = (page: Page) => page.getByRole('banner').getByRole('button', { name: /^(Commands|Kommandon|Comandos) / });
 const state = (extra: Partial<MockState> = {}): MockState => ({ expired: false, ...extra });
 
 /** Cmd+K or Ctrl+K, as the app reads the platform. */
@@ -157,6 +157,18 @@ test('switching the language, and axe with the palette open in both languages', 
   await expect(palette(page).getByRole('group', { name: 'Gå till' })).toBeVisible();
   await expect(option(page, 'Byt språk till English')).toBeVisible();
   await expect(option(page, 'Ladda ner – report.pdf')).toBeVisible();
+  expect((await axe(page)).violations).toEqual([]);
+
+  await field(page).fill('português');
+  await expect(option(page, 'Byt språk till Português (Brasil)').locator('[lang="pt-BR"]')).toHaveText('Português (Brasil)');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR');
+  await expect(button(page)).toHaveAccessibleName(/^Comandos /);
+
+  await button(page).click();
+  await expect(palette(page).getByRole('group', { name: 'Ir para' })).toBeVisible();
+  await expect(option(page, 'Mudar idioma para English')).toBeVisible();
+  await expect(option(page, 'Baixar – report.pdf')).toBeVisible();
   expect((await axe(page)).violations).toEqual([]);
 });
 

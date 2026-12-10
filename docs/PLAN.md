@@ -9,7 +9,7 @@ Status: draft, 2026-12-02. Requirements: `CLAUDE.md`. UI spec: `design/README.md
 | Stack | React (current stable), Vite, TypeScript, `@alfresco/js-api`, TanStack Query, react-router | Small, widely used, no framework lock-in |
 | UI primitives | React Aria Components, styled with our own CSS variables | WCAG 2.1 keyboard/focus/ARIA behaviour for dialogs, menus, tabs, tree, combobox comes from the library |
 | Styling | Plain CSS + the tokens in `design/README.md` | No CSS framework; accent and all colours overridable per customer |
-| i18n | Typed TS dictionaries (`en.ts`, `sv.ts`) + `Intl` for dates/numbers | Two languages need no i18n library; adding a language = adding one file |
+| i18n | Typed TS dictionaries (`en.ts`, `sv.ts`, `pt-BR.ts`) + `Intl` for dates/numbers | Few languages need no i18n library; adding a language = adding one file |
 | Forms | Property definitions from the public REST API (types/aspects), layout from JSON config | Works against a stock repository, no AMP required |
 | Config | One runtime `app.config.json` (+ `forms/*.json`) fetched at start, validated | Change per installation without rebuilding; mounted into the container |
 | Auth | Ticket login via js-api behind one `AuthContext` | OpenID Connect later replaces the provider, not the callers |
