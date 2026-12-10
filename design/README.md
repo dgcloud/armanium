@@ -50,13 +50,18 @@ invented sample data.
   *Alla samarbetsytor* never includes the two folders. On the results page the line next to the count says *i Delade filer* /
   *i Mina filer*, the Site facet is hidden as for a site, a hit shows the root's name and the folders below it, and *Plats* in a
   folder's details reads e.g. *Delade filer / Policies*.
+- **Search Refine panel**: quick filters, then *Kategorier* (open when the search has a category, the path to it expanded and
+  it marked current; picking another lists its items like moving between folders) with *Inkludera underkategorier* (checked by
+  default) under the tree, then the facets. The active category is a chip *Kategori: <namn>* with the full path as tooltip;
+  the heading reads e.g. *5 träffar i kategorin General / Regions*. Same in the mobile Filter sheet. Not in the mockups.
 - **Left panel** (nav + filter): first two rows **Delade filer** and **Mina filer** (the repository's Shared folder and the
   user's home folder; no heading and no pin, styled and marked current like a site row; each is left out when switched off in
   the config or not readable; inside one of them no site is current, Mappar shows its tree and Filter searches it, titled
   *Sök i Delade filer* / *Sök i Mina filer*), then the
   sections Samarbetsytor, Mappar (tree), Favoriter
   (collapsible), Filter (free text, quick filters *Mina dokument / Ändrade senaste veckan /
-  Utcheckade*, modified range, file type, tags), and last **Papperskorg** (Trashcan): one sentence
+  Utcheckade*, a *Tagg* field with suggestions and *Hitta taggade*, and *Kategorier*, a disclosure closed by default with
+  the category tree whose categories open the search for them), and last **Papperskorg** (Trashcan): one sentence
   that deleted documents and folders are kept and can be restored, and the link *Visa papperskorgen*
   to the trashcan page. Also in the mobile drawer. No count.
   The *Samarbetsytor* heading has a small plus icon, **Skapa samarbetsyta** (tooltip and name), for those who may create sites
@@ -96,8 +101,12 @@ invented sample data.
     Kopiera till…, Flytta till…, Hantera aspekter…, Ta bort; no Mer when nothing is left), tabs **Egenskaper / Behörigheter / Versioner / Kommentarer** (Properties / Permissions / Versions / Comments; Egenskaper replaces Detaljer).
     Behörigheter: the read tab of `Dokumentvy.dc.html`; with the right to change, a role select and a remove button per
     row, the inheritance checkbox (off asks first) and *Lägg till person eller grupp* (dialog: role, search, suggestions).
-    Properties tab starts with a read-only summary, then the groups from the forms config; view mode and edit mode
-    (form, Spara/Avbryt).
+    Properties tab starts with a read-only summary, then **Taggar** and **Kategorier** (chips; a tag chip links to the
+    search for that tag, a category chip shows the name and the muted parent path; with the right to change, an ×
+    per chip, a *Lägg till tagg* field with suggestions and *Lägg till kategori*, a dialog with the category tree where
+    several can be chosen), then the groups from the forms config; view mode and edit mode (form, Spara/Avbryt). Each
+    group heading is a disclosure button with a chevron (open by default, closed ones remembered); in edit mode all
+    property groups are open. Not in the mockups.
   - Several checked: bulk panel (shared tag/status update, zip download, start workflow).
 - **Command palette** (⌘K / Ctrl+K, or the header button): a modal near the top with a text field *Skriv ett kommando eller
   sök* over a list grouped as *Gå till*, *Samarbetsytor* (server matches from 2 characters), *Åtgärder* (the current folder's

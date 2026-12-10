@@ -49,18 +49,35 @@ export interface SearchParams {
   mine: boolean;
   /** Only locked or checked-out documents. */
   locked: boolean;
+  /** Only what has exactly this tag (a tag link in the Properties tab), whatever facets are configured. */
+  tag: string | null;
+  /** Only what is linked to this category (a node id, checked by `categoryId`), or to one below it unless `categoryOnly`. */
+  category: string | null;
+  categoryOnly: boolean;
 }
 
 export const DEFAULT_SEARCH: SearchParams = {
-  text: '', siteId: null, root: null, type: 'all', sort: 'relevance', filters: {}, modified: null, from: null, to: null, mine: false, locked: false,
+  text: '', siteId: null, root: null, type: 'all', sort: 'relevance', filters: {}, modified: null, from: null, to: null, mine: false, locked: false, tag: null,
+  category: null, categoryOnly: false,
 };
 
 /** Any selection besides the text, type and sort; with one, a search needs no text. */
 export const hasFilters = (p: SearchParams): boolean =>
-  Object.keys(p.filters).length > 0 || p.modified !== null || p.mine || p.locked;
+  Object.keys(p.filters).length > 0 || p.modified !== null || p.mine || p.locked || p.tag !== null || p.category !== null;
 
 /** An AFTS phrase: only `"` and `\` mean something inside the quotes. */
 export const quote = (value: string): string => `"${value.replace(/[\\"]/g, '\\$&')}"`;
+
+/** A phrase that matches only itself: `*` and `?` escaped too, which inside quotes would otherwise be wildcards. */
+export const quoteExact = (value: string): string => `"${value.replace(/[\\"*?]/g, '\\$&')}"`;
+
+/**
+ * Linked to the category, or (`only` false) to it or any category below it. The repository finds the links by the
+ * category's node reference; ANCESTOR also matches the category nodes themselves, which the scope (site libraries or a
+ * root) and the documents-and-folders filter leave out.
+ */
+export const categoryQuery = (id: string, only: boolean): string =>
+  `${only ? 'cm:categories' : 'ANCESTOR'}:${quote(`workspace://SpacesStore/${id}`)}`;
 
 const TEXT_FIELDS = ['cm:name', 'cm:title', 'cm:description', 'cm:content', 'TAG'];
 
@@ -164,6 +181,8 @@ export function filterQueries(p: SearchParams, facets: SearchFacetConfig[], user
   if (p.type !== 'all') fq.push({ query: TYPE_FILTER[p.type], tags: ['type'] });
   if (p.mine && userId) fq.push({ query: mineQuery(userId) });
   if (p.locked) fq.push({ query: LOCKED_QUERY });
+  if (p.tag !== null) fq.push({ query: `TAG:${quoteExact(p.tag)}` });
+  if (p.category !== null) fq.push({ query: categoryQuery(p.category, p.categoryOnly) });
   facets.forEach((facet, i) => {
     const values = facet.kind === 'modified' ? [] : (p.filters[facet.id] ?? []);
     if (values.length) fq.push({ query: values.map((v) => `${facet.field}:${quote(v)}`).join(' OR '), tags: [facetTag(i)] });

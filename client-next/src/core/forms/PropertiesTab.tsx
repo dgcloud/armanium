@@ -15,6 +15,8 @@ import { useLanguage, useT, type Translate } from '../i18n';
 import type { Language } from '../i18n/languages';
 import { Markdown } from '../markdown/Markdown';
 import { useNotify } from '../notifications';
+import { Classification } from '../classification/Classification';
+import { CollapsibleGroup, useClosedGroups, type GroupsState } from '../classification/CollapsibleGroup';
 import { adoptable, clearEditRequest, dropDraft, editRequested, leaveDraft, writeDraft, type Draft } from './draft';
 import { getFormsConfig } from './formsConfig';
 import { clearLeaveGuard, setLeaveGuard } from './leaveGuard';
@@ -76,11 +78,15 @@ export function useOpenForDraft(active: boolean, ids: (string | null | undefined
   }, [active]);
 }
 
-/** The Properties tab: the node's facts, then its property groups; Edit turns the groups into a form. */
+/**
+ * The Properties tab: the node's facts, its tags and categories, then its property groups; Edit turns the groups into a
+ * form (all open then; tags and categories stay as they are).
+ */
 export function PropertiesTab({ node, facts }: { node: AppNode; facts: ReactNode }) {
   const t = useT();
   const { language } = useLanguage();
   const { model, groups, mayEdit } = usePropertyGroups(node);
+  const groupState = useClosedGroups();
   const userId = useAuth().user?.id ?? null;
   const [carried, setCarried] = useState(() => adoptable(node.id, userId));
   const [editing, setEditing] = useState(editRequested(node.id) || carried !== null);
@@ -123,6 +129,7 @@ export function PropertiesTab({ node, facts }: { node: AppNode; facts: ReactNode
         <h4 id={factsId}>{t('propertiesFacts')}</h4>
         {facts}
       </section>
+      <Classification node={node} groups={groupState} />
       {/* A model (re)loading for a refetched node keeps the one shown: an open form keeps its values. */}
       {!model.data ? (
         model.isError ? <p className="state-error" role="alert">{t('propertiesLoadError')}</p> : <p className="muted" role="status">{t('loading')}</p>
@@ -135,19 +142,17 @@ export function PropertiesTab({ node, facts }: { node: AppNode; facts: ReactNode
           onDone={leave}
         />
       ) : (
-        groups.map((g) => <ViewGroup key={g.id} node={node} group={g} />)
+        groups.map((g) => <ViewGroup key={g.id} node={node} group={g} groupState={groupState} />)
       )}
     </>
   );
 }
 
-function ViewGroup({ node, group }: { node: AppNode; group: FormGroup }) {
+function ViewGroup({ node, group, groupState }: { node: AppNode; group: FormGroup; groupState: GroupsState }) {
   const t = useT();
   const { language } = useLanguage();
-  const id = useId();
   return (
-    <section className="prop-group" aria-labelledby={id}>
-      <h4 id={id}>{group.label}</h4>
+    <CollapsibleGroup id={group.id} label={group.label} className="prop-group" groups={groupState}>
       <dl className="detail-list">
         {group.fields.map((f) => (
           <Fragment key={f.name}>
@@ -156,7 +161,7 @@ function ViewGroup({ node, group }: { node: AppNode; group: FormGroup }) {
           </Fragment>
         ))}
       </dl>
-    </section>
+    </CollapsibleGroup>
   );
 }
 

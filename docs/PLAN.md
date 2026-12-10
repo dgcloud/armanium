@@ -107,6 +107,14 @@ Hardening is better done once these are in, so they come before M7.
    `docs/CONFIG.md`, Listings). Not included: the search page, Favourites, the trashcan, sorting by or hiding columns,
    subtype matching (names are exact), labels from the content model, custom icons.
 
+9. ~~**Tags and categories.**~~ Done: a section in the Properties tab shows a node's tags and categories as chips; with
+   update permission they are added and removed at once (tags by typing, with suggestions; categories from a tree dialog).
+   A tag or category chip opens the search filtered on it; the left panel's Filter section has a Tag field and a category
+   tree, and the search page a category tree with "Include subcategories". Property groups are collapsible. Switched by
+   `classification` in `app.config.json`; the category parts need ACS 7.4 or later (see `client-next/README.md`, Tags and
+   categories). Not included: renaming or deleting tags, creating or managing categories, tags in listings, category
+   counts, choosing several categories at once in a search.
+
 ## Ideas (nice to have, to be decided later)
 
 - Folder rules: a management UI for the repository's folder rules. Does it fit in the right panel?

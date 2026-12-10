@@ -46,7 +46,7 @@ test('a PDF opens with breadcrumb, heading, title, preview and details', async (
 
 test('opening a document from the list moves focus to its heading', async ({ page }) => {
   await login(page, undefined, '/browse/lib?sel=report');
-  await details(page).getByRole('link', { name: 'View' }).click();
+  await details(page).getByRole('link', { name: 'View', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'report.pdf' })).toBeFocused();
 });
 

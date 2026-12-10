@@ -9,7 +9,7 @@ import {
   type InfiniteData,
   type QueryClient,
 } from '@tanstack/react-query';
-import { isNotFoundOrForbidden } from '../api/client';
+import { httpStatus, isNotFoundOrForbidden } from '../api/client';
 import { getRenditionStatus, requestRendition } from '../api/content';
 import { addFavourite, FAVOURITES_PAGE_SIZE, listFavourites, listPinnedSites, pinSite, removeFavourite, unpinSite, type FavouriteItem } from '../api/favorites';
 import { search, SEARCH_PAGE_SIZE, searchQuery, searchTypeCounts, type SearchParams } from '../api/search';
@@ -33,6 +33,8 @@ import { waitForRendition } from '../preview/previewPlan';
 import { getClassDefinition, type ClassDefinition } from '../api/model';
 import { AUTHORITY_PAGE_SIZE, findGroups, findPeople, getGroupName, getPersonName, type Authority } from '../api/permissions';
 import type { FormModel } from '../forms/resolve';
+import { findTags, listNodeTags, TAGS_PAGE_SIZE, type AppTag } from '../api/tags';
+import { CATEGORIES_PAGE_SIZE, getCategory, listNodeCategories, listSubcategories, ROOT_CATEGORY, type AppCategory } from '../api/categories';
 
 /** Query keys, exported so other code can invalidate. A shorter key matches all longer ones. */
 export const queryKeys = {
@@ -76,6 +78,14 @@ export const queryKeys = {
   authority: (id: string) => ['authority', id] as const,
   /** People or groups matching a term (the Add user or group dialog). */
   authoritySearch: (kind: 'people' | 'groups', term: string) => ['authoritySearch', kind, term] as const,
+  /** The tags of a node; tags matching a typed text (suggestions). */
+  nodeTags: (nodeId: string) => ['tags', 'node', nodeId] as const,
+  tagSuggestions: (term: string) => ['tags', 'find', term] as const,
+  /** The categories a node is linked to; the subcategories of a category (`-root-` for the top). */
+  nodeCategories: (nodeId: string) => ['categories', 'node', nodeId] as const,
+  subcategories: (parentId: string) => ['categories', 'children', parentId] as const,
+  category: (id: string) => ['categories', 'one', id] as const,
+  categoryPath: (id: string) => ['categories', 'path', id] as const,
   /** Everything about searches. */
   search: () => ['search'] as const,
   allSearchResults: () => ['search', 'results'] as const,
@@ -424,6 +434,91 @@ export function useAuthoritySearch(kind: 'people' | 'groups', term: string, enab
     initialPageParam: 0,
     getNextPageParam: (last: Page<Authority>) => (last.hasMoreItems ? last.skipCount + AUTHORITY_PAGE_SIZE : undefined),
     enabled,
+  });
+}
+
+/** All the tags of a node (every page is read: the section shows them all); not asked for while `enabled` is false. */
+export function useNodeTags(nodeId: string, enabled: boolean) {
+  const query = useInfiniteQuery({
+    queryKey: queryKeys.nodeTags(nodeId),
+    queryFn: ({ pageParam }) => listNodeTags(nodeId, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last: Page<AppTag>) => (last.hasMoreItems ? last.skipCount + TAGS_PAGE_SIZE : undefined),
+    enabled,
+    retry: retryUnlessClientError,
+  });
+  useFetchUntil(query, false);
+  return query;
+}
+
+/** Existing tags starting with `term`, a few; asked for only while `enabled`. */
+export function useTagSuggestions(term: string, enabled: boolean) {
+  return useQuery({ queryKey: queryKeys.tagSuggestions(term), queryFn: () => findTags(term), enabled, staleTime: 60_000 });
+}
+
+/** The last answer was 404: the endpoint is missing (a repository older than ACS 7.4), not asked again on mount; other errors are. */
+const missing = (qc: QueryClient, key: readonly unknown[]) => httpStatus(qc.getQueryState(key)?.error) === 404;
+
+/**
+ * All the categories a node is linked to, with their paths; not asked for while `enabled` is false. A repository older than
+ * ACS 7.4 answers 404 (no category endpoints), which is not asked again.
+ */
+export function useNodeCategories(nodeId: string, enabled: boolean) {
+  const qc = useQueryClient();
+  const query = useInfiniteQuery({
+    queryKey: queryKeys.nodeCategories(nodeId),
+    queryFn: ({ pageParam }) => listNodeCategories(nodeId, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last: Page<AppCategory>) => (last.hasMoreItems ? last.skipCount + CATEGORIES_PAGE_SIZE : undefined),
+    enabled,
+    retry: retryUnlessClientError,
+    retryOnMount: !missing(qc, queryKeys.nodeCategories(nodeId)),
+  });
+  useFetchUntil(query, false);
+  return query;
+}
+
+/** The subcategories of a category, a page at a time; while `enabled` is false only what is cached (a 404 there: no category endpoints). */
+export function useSubcategories(parentId: string, enabled = true) {
+  const qc = useQueryClient();
+  return useInfiniteQuery({
+    queryKey: queryKeys.subcategories(parentId),
+    queryFn: ({ pageParam }) => listSubcategories(parentId, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last: Page<AppCategory>) => (last.hasMoreItems ? last.skipCount + CATEGORIES_PAGE_SIZE : undefined),
+    retry: retryUnlessClientError,
+    retryOnMount: !missing(qc, queryKeys.subcategories(parentId)),
+    enabled,
+  });
+}
+
+const categoryOptions = (id: string) => ({
+  queryKey: queryKeys.category(id),
+  queryFn: () => getCategory(id),
+  retry: retryUnlessClientError,
+  staleTime: 5 * 60_000,
+});
+
+/** One category with its path (a search's category filter); null asks for nothing. */
+export function useCategory(id: string | null) {
+  const qc = useQueryClient();
+  return useQuery({ ...categoryOptions(id ?? ''), enabled: id !== null, retryOnMount: !missing(qc, queryKeys.category(id ?? '')) });
+}
+
+/** The category and those above it, top first (with their parents): one request per level, each cached as `useCategory`'s. */
+export function useCategoryPath(id: string | null) {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: queryKeys.categoryPath(id ?? ''),
+    queryFn: async () => {
+      const chain = [await qc.fetchQuery(categoryOptions(id!))];
+      // A bound, not a depth anyone uses: a broken parent chain must not loop.
+      while (chain[0].parentId !== ROOT_CATEGORY && chain.length < 50) chain.unshift(await qc.fetchQuery(categoryOptions(chain[0].parentId)));
+      return chain;
+    },
+    enabled: id !== null,
+    retry: retryUnlessClientError,
+    staleTime: 5 * 60_000,
   });
 }
 

@@ -9,6 +9,9 @@ import { useBrowseRoots, useDocumentLibrary, useFavourites } from '../hooks/quer
 import { useBrowseLocation } from '../hooks/useBrowseLocation';
 import { useLandingSite } from '../hooks/useLandingSite';
 import { useT } from '../i18n';
+import { getConfig } from '../config/config';
+import { CategoryFilter } from '../classification/CategoryTree';
+import { TagField } from '../classification/Classification';
 import { FolderIcon } from '../browse/icons';
 import { ShowMore } from '../browse/ShowMore';
 import { FolderTree } from './FolderTree';
@@ -136,6 +139,10 @@ function FilterSection({ scope }: { scope: { siteId: string } | { root: BrowseRo
           <li><Link to={href({ modified: 'week' })} state={origin}>{t('quickWeek')}</Link></li>
           <li><Link to={href({ locked: true })} state={origin}>{t('quickLocked')}</Link></li>
         </ul>
+        {getConfig().classification.tags && (
+          <TagField label={t('searchTag')} action={t('tagSearch')} onTag={(tag) => (navigate(href({ tag }), { state: origin }), true)} />
+        )}
+        <CategoryFilter to={(c) => href({ category: c.id })} state={origin} />
       </div>
     </NavSection>
   );

@@ -30,6 +30,7 @@ and are reported with `console.warn`.
 | `formsConfig` | The forms config file, relative to the app base (default `forms.config.json`), see "Properties and forms configuration" |
 | `sites` | `{ "createGroup": "GROUP_ALFRESCO_ADMINISTRATORS" }`: the group whose members are offered **Create site**, see "Site administration". `""` or `null`: nobody (an administrator included); a name without the `GROUP_` prefix gets it |
 | `roots` | `{ "sharedFiles": true, "myFiles": true }`: the **Shared Files** and **My Files** rows above the Sites, see "Shared Files and My Files". A value that is not `true` or `false` is the default (on) |
+| `classification` | `{ "tags": true, "categories": true }`: the **Tags** and **Categories** parts of the Properties tab, see "Tags and categories". A value that is not `true` or `false` is the default (on) |
 | `onlineEdit` | `{ "enabled": false }`: edit documents in the browser with the repository's OnlyOffice plugin, see "Online editing" (off in the shipped file; on in the local stack's `docker/client/app.config.json`) |
 | `auth` | `{ "type": "basic" }` (default): the username and password form. `{ "type": "oidc", "oidc": { ... } }`: single sign-on, see "Login with OpenID Connect". An unusable `oidc` block is reported and password login is used |
 
@@ -101,6 +102,10 @@ The details panel's **Properties** tab (document and folder, also on the documen
 **Summary** (modified, created, type, size, location), then the node's properties in groups. **Edit properties**
 is offered when the user may change the node (`update` in `allowableOperations`, same lock rules as the other changes) and
 some shown property is editable; it turns the groups into one form, saved with one `PUT /nodes/{id}`.
+
+In view mode each group's heading (and those of Tags and Categories) is a disclosure button: groups are open by
+default, and the ones the user closes stay closed for every item and after a reload (one stored value,
+`armanium.propertyGroups.closed`). In edit mode every property group is open, without the toggle.
 
 Where things come from:
 
@@ -292,10 +297,56 @@ Numbers: `d:int` takes whole numbers from -2147483648 to 2147483647 (the reposit
 stored value may show). A config `pattern` is a JavaScript expression with the `u` flag (so `\\p{Lu}` works), both
 when the file is read and when a value is checked; a model REGEX is read without flags.
 
+## Tags and categories
+
+The Properties tab shows **Tags** and **Categories** between the Summary and the property groups, also in edit mode
+(they are not part of the form). Each part can be switched off with `classification.tags` / `classification.categories`;
+a part that is off is never requested, and its search parameter (`tag`, `category`) is ignored in a URL. The category
+endpoints need **ACS 7.4 or later**.
+
+- **Tags** (`src/core/api/tags.ts`): chips from `GET /nodes/{id}/tags` (paged). Each chip links to the search for exactly
+  that tag (`/search?tag=<name>`, the filter `TAG:"<name>"`) in the site or root the node is in, or in the scope searched now
+  when opened from the search page; the search page shows it as a removable filter chip *Tag: <name>*.
+- **Categories** (`src/core/api/categories.ts`): chips from `GET /nodes/{id}/category-links?include=path`, the name as
+  the link to the search for that category (same scope rule as a tag), then the parent path without `/categories` in
+  smaller muted text, cut with an ellipsis when long (the whole path as its tooltip), read as the link's description
+  ("in General / Regions"). A repository without the category endpoints (older than ACS 7.4, answers 404) shows no
+  Categories part, without a message.
+- **Changing** (with `update` in `allowableOperations`, same lock rules as other changes): a remove button per chip, an
+  *Add tag* field (Enter adds what was typed, trimmed; a tag the node has, compared without letter case, is not sent) with
+  up to five existing tags as suggestions (`GET /tags?where=(tag MATCHES ('<prefix>*'))`, from the search index, so a tag
+  just made may be missing), and *Add category*, a dialog with the category tree (`GET /categories/{id}/subcategories`,
+  25 at a time, *Show more*), where several can be chosen and the linked ones are shown chosen and cannot be chosen again.
+  Each change is one request at once (`POST /nodes/{id}/tags` with `[{ "tag" }]`, `DELETE /nodes/{id}/tags/{tagId}`,
+  `POST /nodes/{id}/category-links?include=path` with `[{ "categoryId" }, …]`, `DELETE /nodes/{id}/category-links/{categoryId}`),
+  announced as a notice; the repository's refusal is shown with its reason. The repository lower-cases tags, and refuses
+  (422) a tag with a character a node name may not have (`* ? : / \ " < > |`): that is said in a short sentence, and the
+  typed text stays in the field.
+- **Focus**: after a removal the next chip's remove button, else the Add control; after adding a tag, the Add tag field.
+- **Left panel, Filter section** (in a site or root, also in the mobile drawer): a *Tag* field with the same suggestions,
+  which opens the search for that tag, and a *Categories* disclosure, closed by default (nothing is requested until it is
+  opened; its state is not kept; a repository without the category endpoints gets the line "Categories are not available
+  in this repository" there), with the category tree (`src/core/classification/CategoryTree.tsx`, also used by the
+  Add category dialog): one level or page per action, each category a link to its search in the section's scope, with
+  the text typed in the section's field.
+- **Search by category**: `category=<id>` lists what is linked to that category or to any category below it
+  (`ANCESTOR:"workspace://SpacesStore/<id>"`); with `subcats=0` only what is linked to it directly
+  (`cm:categories:"workspace://SpacesStore/<id>"`). ANCESTOR also matches the category nodes themselves; the scope filter
+  (site libraries or a root) and the documents-and-folders filter every search has leave them out. An id with other
+  characters than a node id has (letters, digits, `-`, `_`) is ignored. The chip *Category: <name>* has the full path as
+  its tooltip and description (`GET /categories/{id}?include=path`; *unknown category* when it does not exist), and the
+  heading says e.g. "5 results in the category General / Regions". The Refine panel (and the mobile Filter sheet) has the
+  same tree, opened along the path to the current category (walking `parentId` up, one request per level) with it marked
+  current, also when it is beyond the first page of its branch (shown after the loaded ones until *Show more* brings it). It
+  opens again whenever the category changes (for example from a chip in the details panel); closed by hand, it stays closed.
+  Picking another category changes the results like moving between folders, and *Include subcategories* switches `subcats`.
+  On a repository without the category endpoints a `category` in the URL still filters (the search needs no category
+  endpoint); its chip reads *unknown category* and can be removed.
+
 ## Search
 
 `/search` runs the Search API (AFTS) through `src/core/api/search.ts`; the whole state is in the URL
-(`q`, `site` or `root`, `type`, `sort`, `f.<facet id>`, `modified`, `from`, `to`, `mine`, `locked`, `sel`). It searches the
+(`q`, `site` or `root`, `type`, `sort`, `f.<facet id>`, `modified`, `from`, `to`, `mine`, `locked`, `tag`, `category`, `subcats`, `sel`). It searches the
 document libraries of all sites, or of one site, or Shared Files or My Files. **"All sites" means the sites only**: the two
 folders are never part of it (the scope is the sites' document libraries), so a document in My Files is found only by
 searching My Files. `root=shared` or `root=my` is the scope of Shared Files or My Files; it is never combined with `site` (the
@@ -304,7 +355,8 @@ search is over all sites, without an error. A search opened with a root waits fo
 repository. A root whose request *failed* (server error, network) is unknown, not absent: the search page shows its error state, with
 no request sent (another scope would answer a question nobody asked), the header's scope list and the mobile scope chips keep that root
 as the scope (so searching again does not widen it), and the root is asked for again on the next load. Words are optional when a filter is set (e.g. only
-`mine=1`: what the signed-in user created or last modified; `locked=1`: locked or checked-out documents).
+`mine=1`: what the signed-in user created or last modified; `locked=1`: locked or checked-out documents; `tag` and
+`category`, see "Tags and categories"). A tag filter matches the tag exactly: `*` and `?` in its name are escaped.
 
 In the search text `*` and `?` are wildcards (`Lor*`, `pr?ject`), also inside a "quoted phrase". The operators `AND`, `OR` and `NOT`
 must be in upper case: words are joined with AND by default, `a OR b` finds either, `NOT b` leaves out what has `b`, and AND is

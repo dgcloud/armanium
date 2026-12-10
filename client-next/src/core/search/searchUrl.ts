@@ -1,9 +1,10 @@
 import { DEFAULT_SEARCH, hasFilters, MAX_TEXT, type DateRange, type SearchParams, type SearchSort, type SearchType } from '../api/search';
+import { categoryId } from '../api/categories';
 import type { RootKind } from '../api/roots';
-import type { SearchFacetConfig } from '../config/config';
+import { getConfig, type AppConfig, type SearchFacetConfig } from '../config/config';
 
 // The search state lives in the URL: q, site or root (shared | my, never both), type, sort, f.<facet id> (repeated), modified, from, to,
-// mine=1, locked=1.
+// mine=1, locked=1, tag, category (an id) with subcats=0 when its subcategories are left out.
 // Defaults are left out, so a plain search is just `?q=…`. `sel` (the selected hit) is kept by the page.
 
 const TYPES: SearchType[] = ['all', 'documents', 'folders'];
@@ -23,8 +24,8 @@ export function isoDay(raw: string | null): string | null {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(raw) ? raw : null;
 }
 
-/** Untrusted URL → valid search state; unknown facets and values are dropped. */
-export function parseSearchUrl(url: URLSearchParams, facets: SearchFacetConfig[]): SearchParams {
+/** Untrusted URL → valid search state; unknown facets and values are dropped, and so are tag and category when switched off. */
+export function parseSearchUrl(url: URLSearchParams, facets: SearchFacetConfig[], classification: AppConfig['classification'] = getConfig().classification): SearchParams {
   const filters: Record<string, string[]> = {};
   for (const facet of facets) {
     if (facet.kind === 'modified') continue;
@@ -33,6 +34,7 @@ export function parseSearchUrl(url: URLSearchParams, facets: SearchFacetConfig[]
   }
   const modified = facets.some((f) => f.kind === 'modified') ? pick<DateRange | ''>([...RANGES, ''], url.get('modified'), '') || null : null;
   const siteId = url.get('site') || null;
+  const category = classification.categories ? categoryId(url.get('category')) : null;
   return {
     text: (url.get('q') ?? '').slice(0, MAX_TEXT),
     siteId,
@@ -46,6 +48,9 @@ export function parseSearchUrl(url: URLSearchParams, facets: SearchFacetConfig[]
     to: modified === 'custom' ? isoDay(url.get('to')) : null,
     mine: url.get('mine') === '1',
     locked: url.get('locked') === '1',
+    tag: (classification.tags && url.get('tag')?.trim().slice(0, MAX_TEXT)) || null,
+    category,
+    categoryOnly: !!category && url.get('subcats') === '0',
   };
 }
 
@@ -62,14 +67,17 @@ export function searchUrl(p: SearchParams): URLSearchParams {
   if (p.modified === 'custom' && p.to) url.set('to', p.to);
   if (p.mine) url.set('mine', '1');
   if (p.locked) url.set('locked', '1');
+  if (p.tag) url.set('tag', p.tag);
+  if (p.category) url.set('category', p.category);
+  if (p.category && p.categoryOnly) url.set('subcats', '0');
   return url;
 }
 
 export { hasFilters };
 
-/** The same search without facet, date and quick-filter selections. */
+/** The same search without facet, date, quick-filter, tag and category selections. */
 export const withoutFilters = (p: SearchParams): SearchParams =>
-  ({ ...p, filters: {}, modified: null, from: null, to: null, mine: false, locked: false });
+  ({ ...p, filters: {}, modified: null, from: null, to: null, mine: false, locked: false, tag: null, category: null, categoryOnly: false });
 
 /**
  * Where "Close search" goes: where the search started (router state `{ from }`), else the searched

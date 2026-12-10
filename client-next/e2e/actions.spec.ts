@@ -27,7 +27,7 @@ async function openMenu(page: Page, name: string) {
 }
 
 /** Presses Tab until `target` has focus (keyboard-only paths). */
-async function tabTo(page: Page, target: Locator, max = 45) {
+async function tabTo(page: Page, target: Locator, max = 70) {
   for (let i = 0; i < max; i++) {
     if (await target.evaluate((el) => el === document.activeElement)) return;
     await page.keyboard.press('Tab');

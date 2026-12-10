@@ -16,7 +16,7 @@ describe('parseSearchUrl', () => {
     expect(parse('q=x&site=swsdp&type=folders&sort=name&f.site=a&f.site=b&f.fileType=application%2Fpdf&modified=custom&from=2024-01-01&to=2024-02-29')).toEqual({
       text: 'x', siteId: 'swsdp', root: null, type: 'folders', sort: 'name',
       filters: { site: ['a', 'b'], fileType: ['application/pdf'] },
-      modified: 'custom', from: '2024-01-01', to: '2024-02-29', mine: false, locked: false,
+      modified: 'custom', from: '2024-01-01', to: '2024-02-29', mine: false, locked: false, tag: null, category: null, categoryOnly: false,
     });
   });
 
@@ -54,12 +54,40 @@ describe('searchUrl', () => {
     const p = {
       text: 'x "y z"', siteId: 's', root: null, type: 'documents' as const, sort: 'modified' as const,
       filters: { site: ['a', 'b'], creator: ['c'] }, modified: 'custom' as const, from: '2024-01-01', to: null,
-      mine: true, locked: true,
+      mine: true, locked: true, tag: 'q2 "plan" \\ & é', category: 'cat-1', categoryOnly: true,
     };
     expect(parseSearchUrl(searchUrl(p), facets)).toEqual(p);
     expect(searchUrl({ ...DEFAULT_SEARCH, mine: true, locked: true }).toString()).toBe('q=&mine=1&locked=1');
     expect(parseSearchUrl(new URLSearchParams('mine=yes&locked=0'), facets)).toMatchObject({ mine: false, locked: false });
     expect(searchUrl({ ...p, modified: 'year' }).has('from')).toBe(false);
+  });
+
+  it('round-trips a tag, independent of the configured facets, trimmed and empty as none', () => {
+    const p = { ...DEFAULT_SEARCH, siteId: 'demo', tag: 'project plan' };
+    expect(searchUrl(p).toString()).toBe('q=&site=demo&tag=project+plan');
+    expect(parseSearchUrl(searchUrl(p), [])).toEqual(p);
+    expect(parse('tag=%20finance%20').tag).toBe('finance');
+    expect(parse('tag=%20%20').tag).toBeNull();
+    expect(parse(`tag=${'x'.repeat(MAX_TEXT + 5)}`).tag).toHaveLength(MAX_TEXT);
+  });
+
+  it('round-trips a category, subcategories included unless subcats=0, and drops an id that is no node id', () => {
+    const p = { ...DEFAULT_SEARCH, siteId: 'demo', category: '31f3a5c2-0b1e-4c8e-9d7a-2f0c1b2a3d4e' };
+    expect(searchUrl(p).toString()).toBe('q=&site=demo&category=31f3a5c2-0b1e-4c8e-9d7a-2f0c1b2a3d4e');
+    expect(parseSearchUrl(searchUrl(p), [])).toEqual(p);
+    const only = { ...p, categoryOnly: true };
+    expect(searchUrl(only).toString()).toBe('q=&site=demo&category=31f3a5c2-0b1e-4c8e-9d7a-2f0c1b2a3d4e&subcats=0');
+    expect(parseSearchUrl(searchUrl(only), [])).toEqual(only);
+    expect(parse('category=a&subcats=1').categoryOnly).toBe(false);
+    for (const bad of ['-root-', 'a"b', 'a b', 'a:b', 'a/b', '', 'x'.repeat(101), 'workspace://SpacesStore/a']) {
+      expect(parse(`category=${encodeURIComponent(bad)}&subcats=0`)).toMatchObject({ category: null, categoryOnly: false });
+    }
+  });
+
+  it('ignores tag and category when the config switches them off', () => {
+    const url = new URLSearchParams('q=&tag=finance&category=c1&subcats=0');
+    expect(parseSearchUrl(url, [], { tags: false, categories: true })).toMatchObject({ tag: null, category: 'c1', categoryOnly: true });
+    expect(parseSearchUrl(url, [], { tags: true, categories: false })).toMatchObject({ tag: 'finance', category: null, categoryOnly: false });
   });
 
   it('round-trips a root scope, as root and not site', () => {
@@ -86,7 +114,7 @@ describe('filter helpers', () => {
     expect(hasFilters(p)).toBe(true);
     expect(withoutFilters(p)).toEqual({ ...DEFAULT_SEARCH, text: 'x', type: 'folders' });
     expect(hasFilters(withoutFilters(p))).toBe(false);
-    for (const quick of [{ mine: true }, { locked: true }]) {
+    for (const quick of [{ mine: true }, { locked: true }, { tag: 'finance' }, { category: 'c1' }, { category: 'c1', categoryOnly: true }]) {
       expect(hasFilters({ ...DEFAULT_SEARCH, ...quick })).toBe(true);
       expect(withoutFilters({ ...DEFAULT_SEARCH, ...quick })).toEqual(DEFAULT_SEARCH);
     }

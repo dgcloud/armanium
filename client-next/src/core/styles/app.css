@@ -326,7 +326,7 @@ main, .panel-body { position: relative; }
   border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 13px; text-decoration: none;
   text-align: left;
 }
-.tree-item[aria-current='page'] { background: var(--primary-soft); color: var(--primary-text); font-weight: 500; }
+.tree-item[aria-current='page'], .tree-item[aria-current='true'] { background: var(--primary-soft); color: var(--primary-text); font-weight: 500; }
 .tree-chevron { width: 16px; height: 16px; flex: none; display: flex; align-items: center; justify-content: center; color: var(--muted); }
 .tree-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tree-status { color: var(--muted); padding-left: 28px; }
@@ -905,9 +905,45 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
 .tree-problem { flex: none; font-size: 11px; color: var(--muted); }
 
 /* ---- Properties tab: groups and the edit form ---- */
-.prop-group { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
-.prop-group > h4, .prop-group > legend {
+.prop-group, .class-group { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.prop-group > h4, .prop-group > legend, .class-group > h4 {
   margin: 0 0 2px; padding: 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
+}
+/* A group's heading is a disclosure button (view mode); the chevron and the name together are the control. */
+.group-toggle {
+  width: 100%; display: flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; border-radius: 4px;
+  background: transparent; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: left;
+}
+.group-toggle svg { flex: none; }
+.group-body { display: flex; flex-direction: column; gap: 10px; }
+.group-body[hidden] { display: none; }
+
+/* Tags and categories: chips; a tag's name is a link (underlined, not only coloured). */
+.class-chips, .tag-suggestions { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.class-chip {
+  display: inline-flex; align-items: center; gap: 2px; max-width: 100%; min-height: 26px; padding: 0 10px; border-radius: 13px;
+  background: var(--chip-bg); color: var(--chip-text); font-size: 12px; overflow-wrap: anywhere;
+}
+a.class-chip-text { color: var(--primary-text); text-decoration: underline; text-underline-offset: 2px; }
+.class-chip { min-width: 0; }
+/* A long name is cut (the whole of it in the title), so the remove button stays inside the chip. */
+a.class-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Secondary to the name: smaller, muted, never underlined; a long path is cut first, the whole of it in the title. */
+.class-chip-path { flex-shrink: 1000; min-width: 0; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+.class-chip-remove {
+  width: 22px; height: 22px; margin-right: -7px; flex: none; display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 50%; background: transparent; color: inherit;
+}
+.class-chip-remove:hover { background: rgba(24, 34, 47, 0.1); }
+.tag-add { display: flex; flex-direction: column; gap: 6px; }
+.tag-add-row { display: flex; gap: 6px; }
+.tag-add-row input { flex: 1; min-width: 0; }
+.category-filter { gap: 6px; }
+.category-filter .facet-option { align-self: flex-start; }
+.category-tree { max-height: 320px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); padding: 4px; }
+.tree-check {
+  width: 14px; height: 14px; flex: none; display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border-strong); border-radius: 3px; background: var(--surface); color: var(--primary);
 }
 .prop-form { display: flex; flex-direction: column; gap: 16px; }
 .prop-form .field select {
@@ -1147,7 +1183,9 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
     min-height: 44px;
   }
   .btn, .link-btn, .lang-switch button { min-width: 44px; }
-  .icon-btn, .pin-btn, .check, .view-switch button, .nav-filter-clear, .filter-chip-remove { width: 44px; height: 44px; }
+  .icon-btn, .pin-btn, .check, .view-switch button, .nav-filter-clear, .filter-chip-remove, .class-chip-remove { width: 44px; height: 44px; }
+  .group-toggle { min-height: 44px; }
+  a.class-chip-text { min-width: 44px; line-height: 44px; text-align: center; }
   input:not([type='checkbox'], [type='radio'], [type='file']), select, .nav-filter input, .nav-filter-search input, .sort-field select, .header-scope {
     min-height: 44px;
   }

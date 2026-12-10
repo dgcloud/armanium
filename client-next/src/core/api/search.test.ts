@@ -4,6 +4,7 @@ import { DEFAULT_CONFIG, type SearchFacetConfig } from '../config/config';
 import {
   BASE_FILTERS,
   buildSearchRequest,
+  categoryQuery,
   buildTypeCountsRequest,
   DEFAULT_SEARCH,
   effectiveSort,
@@ -314,6 +315,26 @@ describe('buildSearchRequest', () => {
     expect(hostile).toBe('cm:creator:"x\\" OR TYPE:\\"cm:content\\\\" OR cm:modifier:"x\\" OR TYPE:\\"cm:content\\\\"');
     // Without a user there is nothing to match against.
     expect(extra(null)).toEqual([]);
+  });
+
+  it('keeps to exactly one tag, quoted and escaped, whatever facets are configured', () => {
+    const extra = (tag: string) => buildSearchRequest(params({ text: '', tag }), [])!.filterQueries!.slice(1 + BASE_FILTERS.length);
+    expect(extra('project plan')).toEqual([{ query: 'TAG:"project plan"' }]);
+    const hostile = extra('x" OR TYPE:"cm:content\\')[0].query!;
+    expect(hostile).toBe('TAG:"x\\" OR TYPE:\\"cm:content\\\\"');
+    // No wildcards in a tag's name: the filter is for exactly that tag.
+    expect(extra('fin*?')).toEqual([{ query: 'TAG:"fin\\*\\?"' }]);
+    expect(buildSearchRequest(params({ text: '', tag: 'finance' }), [])!.query).toEqual({ query: 'TYPE:"cm:content" OR TYPE:"cm:folder"', language: 'afts' });
+  });
+
+  it('keeps to one category, with or without the categories below it, among documents and folders in scope', () => {
+    const extra = (only: boolean) => buildSearchRequest(params({ text: '', category: 'c-1', categoryOnly: only }), [])!.filterQueries!;
+    expect(extra(false).slice(1 + BASE_FILTERS.length)).toEqual([{ query: 'ANCESTOR:"workspace://SpacesStore/c-1"' }]);
+    expect(extra(true).slice(1 + BASE_FILTERS.length)).toEqual([{ query: 'cm:categories:"workspace://SpacesStore/c-1"' }]);
+    expect(categoryQuery('c-1', false)).toBe('ANCESTOR:"workspace://SpacesStore/c-1"');
+    // ANCESTOR matches the cm:category nodes too: the scope and the type filter, always there, leave them out.
+    expect(extra(false).slice(0, 2).map((f) => f.query)).toEqual([scopeQuery(null), 'TYPE:"cm:content" OR TYPE:"cm:folder"']);
+    expect(buildSearchRequest(params({ text: '', category: 'c-1' }), [])!.query).toEqual({ query: 'TYPE:"cm:content" OR TYPE:"cm:folder"', language: 'afts' });
   });
 
   it('keeps to locked and checked-out nodes', () => {

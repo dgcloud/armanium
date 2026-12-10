@@ -1,12 +1,15 @@
 import { useId, useState } from 'react';
 import { Button } from 'react-aria-components';
+import { useLocation } from 'react-router-dom';
 import { searchQuery, type DateRange, type FacetBucket, type SearchParams } from '../api/search';
+import { CategoryFilter } from '../classification/CategoryTree';
+import { useCategoryPath } from '../hooks/queries';
 import type { SearchFacetConfig } from '../config/config';
 import { formatNumber } from '../format';
 import { useSearch } from '../hooks/queries';
 import { useLanguage, useT } from '../i18n';
 import { SiteTitle, useFacetLabel, useSearchState, type SearchEdit } from './common';
-import { isoDay, toggleValue } from './searchUrl';
+import { isoDay, searchUrl, toggleValue } from './searchUrl';
 
 function ValueFacet({ facet, buckets, params, update }: {
   facet: SearchFacetConfig;
@@ -125,6 +128,31 @@ function QuickFilters({ facets, params, update }: { facets: SearchFacetConfig[];
   );
 }
 
+/**
+ * The categories as a tree to move through, like folders: a category lists what is linked to it (and, unless switched off,
+ * to the categories below it). Opened, and the path to the category expanded, when the search has one.
+ */
+function CategoryFacet({ params, update }: { params: SearchParams; update: (edit: SearchEdit) => void }) {
+  const t = useT();
+  const { state } = useLocation();
+  const path = useCategoryPath(params.category);
+  return (
+    <CategoryFilter
+      to={(c) => `/search?${searchUrl({ ...params, category: c.id }).toString()}`}
+      state={state}
+      current={params.category}
+      path={path.data}
+    >
+      {params.category !== null && (
+        <label className="facet-option">
+          <input type="checkbox" checked={!params.categoryOnly} onChange={(e) => update((p) => ({ ...p, categoryOnly: !e.target.checked }))} />
+          <span className="facet-label">{t('categorySubcategories')}</span>
+        </label>
+      )}
+    </CategoryFilter>
+  );
+}
+
 /** Left panel on the search page ("Refine"): the configured facets of the current search. */
 export function SearchFacets() {
   const t = useT();
@@ -136,6 +164,7 @@ export function SearchFacets() {
   return (
     <div className="facets">
       <QuickFilters facets={facets} params={params} update={update} />
+      <CategoryFacet params={params} update={update} />
       {facets.map((facet) =>
         facet.kind === 'modified' ? (
           <ModifiedFacet key={facet.id} facet={facet} params={params} update={update} />

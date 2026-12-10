@@ -23,6 +23,8 @@ export interface AppConfig {
   auth: { type: 'basic' } | { type: 'oidc'; oidc: OidcConfig };
   /** Extra property columns and status indicators in the browse listings. */
   listings: { columns: ListingColumn[]; indicators: ListingIndicator[] };
+  /** Tags and categories in the Properties tab (off: that part is hidden and never requested). */
+  classification: { tags: boolean; categories: boolean };
 }
 
 /** The document views of the browse page: list, grid (thumbnails) and the large preview. */
@@ -120,6 +122,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   roots: { sharedFiles: true, myFiles: true },
   auth: { type: 'basic' },
   listings: { columns: [], indicators: [] },
+  classification: { tags: true, categories: true },
 };
 
 const isLanguage = (v: unknown): v is Language =>
@@ -235,10 +238,23 @@ export function parseConfig(json: unknown): AppConfig {
     }
   }
 
+  const classification = { ...DEFAULT_CONFIG.classification };
+  if (raw.classification !== undefined) {
+    const o = raw.classification as Record<string, unknown> | null;
+    if (typeof o === 'object' && o !== null && !Array.isArray(o)) {
+      for (const key of ['tags', 'categories'] as const) {
+        if (typeof o[key] === 'boolean') classification[key] = o[key];
+        else if (o[key] !== undefined) warn(`classification.${key}`, 'expected true or false');
+      }
+    } else {
+      warn('classification', 'expected { "tags": true or false, "categories": true or false }');
+    }
+  }
+
   return {
     appName: str('appName'), logoText: str('logoText'), logoUrl, languages, defaultLanguage, theme,
     searchFacets: parseSearchFacets(raw.searchFacets, warn), formsConfig, onlineEdit, sites, roots,
-    auth: parseAuth(raw.auth, warn), listings: parseListings(raw.listings, warn),
+    auth: parseAuth(raw.auth, warn), listings: parseListings(raw.listings, warn), classification,
   };
 }
 

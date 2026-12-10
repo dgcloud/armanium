@@ -2,7 +2,7 @@ import { useLocation, useSearchParams, type Location } from 'react-router-dom';
 import { parseHighlight, type SearchParams } from '../api/search';
 import type { RootKind } from '../api/roots';
 import { getConfig, type SearchFacetConfig } from '../config/config';
-import { useBrowseRoots, useSite } from '../hooks/queries';
+import { useBrowseRoots, useCategory, useSite } from '../hooks/queries';
 import { useLanguage, useT, type Language, type Translate } from '../i18n';
 import type { Messages } from '../i18n/en';
 import { useChangeSearch } from '../routerLocation';
@@ -21,6 +21,15 @@ export function useSiteTitle(siteId: string | null): string {
   const site = useSite(siteId);
   if (!siteId) return '';
   return site.data?.title ?? (site.isError ? t('siteUnknown') : '…');
+}
+
+/** A category's name and its path from the top ("General / Regions / AFRICA"); "…" while loading, never the id. */
+export function useCategoryTitle(id: string | null): { name: string; path: string } {
+  const t = useT();
+  const category = useCategory(id);
+  if (category.data) return { name: category.data.name, path: category.data.path.join(' / ') };
+  const text = !id ? '' : category.isError ? t('categoryUnknown') : '…';
+  return { name: text, path: text };
 }
 
 export function SiteTitle({ siteId }: { siteId: string }) {

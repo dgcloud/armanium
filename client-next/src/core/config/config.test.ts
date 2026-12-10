@@ -53,6 +53,18 @@ describe('parseConfig', () => {
     expect(warn).toHaveBeenCalledTimes(5);
   });
 
+  it('shows tags and categories unless switched off, and refuses anything but a boolean', () => {
+    expect(DEFAULT_CONFIG.classification).toEqual({ tags: true, categories: true });
+    expect(parseConfig({ classification: { categories: false } }).classification).toEqual({ tags: true, categories: false });
+    expect(parseConfig({ classification: { tags: false, categories: false } }).classification).toEqual({ tags: false, categories: false });
+    expect(parseConfig({ classification: {} }).classification).toEqual(DEFAULT_CONFIG.classification);
+    expect(warn).not.toHaveBeenCalled();
+    for (const bad of [false, 'no', null, []]) expect(parseConfig({ classification: bad }).classification).toEqual(DEFAULT_CONFIG.classification);
+    expect(warn).toHaveBeenCalledTimes(4);
+    expect(parseConfig({ classification: { tags: 0, categories: false } }).classification).toEqual({ tags: true, categories: false });
+    expect(warn).toHaveBeenCalledTimes(5);
+  });
+
   it('accepts a valid config unchanged', () => {
     const json = {
       appName: 'Archive',
@@ -62,10 +74,10 @@ describe('parseConfig', () => {
       defaultLanguage: 'sv',
       theme: { '--header-bg': '#003300', '--primary': '#005500' },
     };
-    // searchFacets, formsConfig, onlineEdit, sites, roots, auth and listings were added later; leaving them out keeps the defaults.
+    // searchFacets, formsConfig, onlineEdit, sites, roots, auth, listings and classification were added later; leaving them out keeps the defaults.
     expect(parseConfig(json)).toEqual({
       ...json, searchFacets: DEFAULT_CONFIG.searchFacets, formsConfig: 'forms.config.json', onlineEdit: { enabled: false }, sites: DEFAULT_CONFIG.sites,
-      roots: DEFAULT_CONFIG.roots, auth: { type: 'basic' }, listings: { columns: [], indicators: [] },
+      roots: DEFAULT_CONFIG.roots, auth: { type: 'basic' }, listings: { columns: [], indicators: [] }, classification: { tags: true, categories: true },
     });
     expect(warn).not.toHaveBeenCalled();
   });

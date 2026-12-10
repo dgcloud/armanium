@@ -72,6 +72,8 @@ export interface MockNode {
   ml?: Record<string, Record<string, string | null>>;
   /** Permissions set on the node itself; default: inherits, nothing set (a site's node: its groups, see `permissionsOf`). */
   perms?: { inherit?: boolean; local?: MockPermission[] };
+  /** Ids of the categories (see CATEGORIES) the node is linked to. */
+  categories?: string[];
 }
 
 export interface MockPermission {
@@ -413,7 +415,35 @@ export interface MockState {
   pluginRequests?: string[];
   /** Filled by the mock: the outputType that each temporary converted file (by its name in the address) was made for. */
   pluginOutputs?: Record<string, string>;
+  /** The category tree (default CATEGORIES). */
+  categories?: MockCategory[];
+  /** A repository older than ACS 7.4: every category endpoint answers 404. */
+  noCategories?: boolean;
 }
+
+export interface MockCategory {
+  id: string;
+  name: string;
+  /** `-root-` for the top level. */
+  parentId: string;
+}
+
+/** Regions has 30 subcategories (a second page), EUROPE has its own; Languages has two. */
+export const CATEGORIES: MockCategory[] = [
+  { id: 'cat-regions', name: 'Regions', parentId: '-root-' },
+  { id: 'cat-languages', name: 'Languages', parentId: '-root-' },
+  { id: 'cat-software', name: 'Software Document Classification', parentId: '-root-' },
+  { id: 'cat-africa', name: 'AFRICA', parentId: 'cat-regions' },
+  { id: 'cat-europe', name: 'EUROPE', parentId: 'cat-regions' },
+  ...Array.from({ length: 28 }, (_, i) => ({ id: `cat-zone-${i + 1}`, name: `Zone ${String(i + 1).padStart(2, '0')}`, parentId: 'cat-regions' })),
+  { id: 'cat-sweden', name: 'Sweden', parentId: 'cat-europe' },
+  { id: 'cat-norway', name: 'Norway', parentId: 'cat-europe' },
+  { id: 'cat-english', name: 'English', parentId: 'cat-languages' },
+  { id: 'cat-swedish', name: 'Swedish', parentId: 'cat-languages' },
+];
+
+/** A tag's id: the repository's are node ids; here one per (lower-case) name. */
+export const tagIdOf = (tag: string) => `tag-${[...tag].map((c) => c.codePointAt(0)!.toString(16)).join('-')}`;
 
 export interface MockTrashed {
   /** The deleted node first, then everything that was below it. */
@@ -849,6 +879,8 @@ export async function mockBackend(page: Pick<Page, 'route'>, state: MockState = 
       if (zip) return zip;
       const comment = commentResponse(route, state, user, opsOf);
       if (comment) return comment;
+      const classified = classificationResponse(route, state, opsOf);
+      if (classified) return classified;
       const write = writeResponse(route, state, user, opsOf, opsIfAsked);
       if (write) return write;
       if (pathname.endsWith('/tickets/-me-')) {
@@ -1155,7 +1187,7 @@ export async function mockBackend(page: Pick<Page, 'route'>, state: MockState = 
       if (pathname === `${API.replace('/public', '/public/search')}/versions/1/search` && method === 'POST') {
         const groupSearch = authoritySearchResponse(route.request().postDataJSON(), groupsOf(state));
         if (groupSearch) return route.fulfill(json(groupSearch.body, groupSearch.status));
-        const { status, body } = searchResponse(route.request().postDataJSON(), allNodes, user, opsOf);
+        const { status, body } = searchResponse(route.request().postDataJSON(), allNodes, user, opsOf, state.categories);
         return route.fulfill(json(body, status));
       }
       return route.fulfill(json({ error: { statusCode: 404 } }, 404));
@@ -1423,6 +1455,122 @@ function commentResponse(route: Route, state: MockState, user: string, opsOf: (n
   if (method === 'DELETE') {
     if (!mayDelete(c)) return route.fulfill(apiError(403, '11020341 Permission was denied'));
     all.splice(all.indexOf(c), 1);
+    return route.fulfill({ status: 204 });
+  }
+  return route.fulfill(apiError(405, 'mock: method not allowed'));
+}
+
+// ---- Tags and categories, as ACS 26.1 answers (probed with non-admin users; see client-next/src/core/api/tags.ts). ----
+
+/** The answer to a tags or categories request, or null. */
+function classificationResponse(route: Route, state: MockState, opsOf: (n: MockNode) => string[]) {
+  const request = route.request();
+  const method = request.method();
+  const url = new URL(request.url());
+  const tags = url.pathname.match(/\/nodes\/([^/]+)\/tags(?:\/([^/]+))?$/);
+  const links = url.pathname.match(/\/nodes\/([^/]+)\/category-links(?:\/([^/]+))?$/);
+  const subcategories = url.pathname.match(/\/categories\/([^/]+)\/subcategories$/);
+  const one = url.pathname.match(/\/alfresco\/versions\/1\/categories\/([^/]+)$/);
+  const allTags = url.pathname.endsWith('/alfresco/versions/1/tags');
+  if (!tags && !links && !subcategories && !one && !allTags) return null;
+  if (method !== 'GET') state.writes!.push({ method, path: url.pathname + url.search, body: request.postData() });
+  if (state.noCategories && (links || subcategories || one)) return route.fulfill(json({ error: { statusCode: 404, briefSummary: 'Unable to locate resource' } }, 404));
+  const asked = (field: string) => (url.searchParams.get('include') ?? '').split(',').includes(field);
+  const skip = Number(url.searchParams.get('skipCount') ?? 0);
+  const max = Number(url.searchParams.get('maxItems') ?? 100);
+  const paged = (all: unknown[]) => {
+    const page = all.slice(skip, skip + max);
+    return json({ list: {
+      pagination: { count: page.length, hasMoreItems: skip + page.length < all.length, totalItems: all.length, skipCount: skip, maxItems: max },
+      entries: page.map((entry) => ({ entry })),
+    } });
+  };
+  const categories = (state.categories ??= CATEGORIES);
+  const pathOf = (c: MockCategory) => {
+    const names: string[] = [];
+    for (let p = categories.find((x) => x.id === c.parentId); p; p = categories.find((x) => x.id === p!.parentId)) names.unshift(p.name);
+    return ['/categories/General', ...names].join('/');
+  };
+  const toCategory = (c: MockCategory) => ({
+    ...(asked('path') && { path: pathOf(c) }), hasChildren: categories.some((x) => x.parentId === c.id), name: c.name,
+    ...(asked('count') && { count: 0 }), id: c.id, parentId: c.parentId,
+  });
+  if (allTags) {
+    const prefix = (url.searchParams.get('where') ?? '').match(/^\(tag MATCHES \('([^'*]*)\*'\)\)$/)?.[1];
+    if (prefix === undefined) return route.fulfill(apiError(400, 'mock: expected where=(tag MATCHES (\'<prefix>*\'))'));
+    const counts = new Map<string, number>();
+    for (const n of state.nodes!) for (const t of n.tags ?? []) counts.set(t, (counts.get(t) ?? 0) + 1);
+    const found = [...counts].filter(([t]) => t.startsWith(prefix)).sort(([a], [b]) => a.localeCompare(b));
+    return route.fulfill(paged(found.map(([tag, count]) => ({ tag, id: tagIdOf(tag), ...(asked('count') && { count }) }))));
+  }
+  if (one) {
+    const found = categories.find((c) => c.id === decodeURIComponent(one[1]));
+    return route.fulfill(found ? json({ entry: toCategory(found) }) : apiError(404, `11020340 The entity with id: ${one[1]} was not found`));
+  }
+  if (subcategories) {
+    const id = decodeURIComponent(subcategories[1]);
+    if (id !== '-root-' && !categories.some((c) => c.id === id)) return route.fulfill(apiError(404, `11020340 The entity with id: ${id} was not found`));
+    return route.fulfill(paged(categories.filter((c) => c.parentId === id).map(toCategory)));
+  }
+  const nodeId = (tags ?? links)![1];
+  const node = state.nodes!.find((n) => n.id === nodeId);
+  if (!node) return route.fulfill(apiError(404, `11020340 The entity with id: ${nodeId} was not found`));
+  const mayChange = opsOf(node).includes('update');
+  if (tags) {
+    const toTag = (tag: string) => ({ tag, id: tagIdOf(tag) });
+    const written = () => {
+      node.aspects = [...new Set([...(node.aspects ?? []), 'cm:taggable'])];
+      node.props = { ...node.props, 'cm:taggable': (node.tags ?? []).map(tagIdOf) };
+    };
+    if (method === 'GET' && !tags[2]) return route.fulfill(paged((node.tags ?? []).map(toTag)));
+    if (method === 'POST' && !tags[2]) {
+      if (!mayChange) return route.fulfill(json({ error: { errorKey: 'framework.exception.PermissionDenied', statusCode: 403, briefSummary: '11020341 Permission was denied' } }, 403));
+      const body = request.postDataJSON() as { tag?: unknown } | { tag?: unknown }[];
+      const asList = Array.isArray(body);
+      const names = (asList ? body : [body]).map((b) => (typeof b.tag === 'string' ? b.tag.trim().toLowerCase() : ''));
+      if (names.some((t) => !t)) return route.fulfill(apiError(400, '11020000 Tag name is required'));
+      // As ACS 26.1: a tag is a node name, and a character a name may not have is refused as an integrity violation.
+      const bad = names.find((t) => /[*?:/\\"<>|]/.test(t));
+      if (bad) {
+        return route.fulfill(apiError(422, `11020058 Found 2 integrity violations:\nInvalid property value: \n   Node: workspace://SpacesStore/${tagIdOf(bad)}\n   Name: ${bad}\n   Type: {http://www.alfresco.org/model/content/1.0}category\n   Property: {http://www.alfresco.org/model/content/1.0}name\n   Constraint: 11020057 Value '${bad}' is not valid as a file name. This property must be a valid file name.`));
+      }
+      node.tags = [...new Set([...(node.tags ?? []), ...names])];
+      written();
+      return route.fulfill(asList ? json({ list: { pagination: { count: names.length, hasMoreItems: false, totalItems: names.length, skipCount: 0, maxItems: 100 }, entries: names.map((t) => ({ entry: toTag(t) })) } }, 201) : json({ entry: toTag(names[0]) }, 201));
+    }
+    if (method === 'DELETE' && tags[2]) {
+      if (!mayChange) return route.fulfill(json({ error: { errorKey: 'framework.exception.PermissionDenied', statusCode: 403, briefSummary: '11020341 Permission was denied' } }, 403));
+      const tag = (node.tags ?? []).find((t) => tagIdOf(t) === tags[2]);
+      if (!tag) return route.fulfill(apiError(404, `11020340 The entity with id: ${tags[2]} was not found`));
+      node.tags = node.tags!.filter((t) => t !== tag);
+      written();
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill(apiError(405, 'mock: method not allowed'));
+  }
+  const linked = () => categories.filter((c) => (node.categories ?? []).includes(c.id));
+  const written = () => {
+    node.aspects = [...new Set([...(node.aspects ?? []), 'cm:generalclassifiable'])];
+    node.props = { ...node.props, 'cm:categories': node.categories ?? [] };
+  };
+  const refused = () => apiError(403, 'Current user does not have change permission to content');
+  if (method === 'GET' && !links![2]) return route.fulfill(paged(linked().map(toCategory)));
+  if (method === 'POST' && !links![2]) {
+    if (!mayChange) return route.fulfill(refused());
+    const body = request.postDataJSON() as { categoryId?: string }[];
+    if (!Array.isArray(body) || body.length === 0) return route.fulfill(apiError(400, 'mock: expected an array of { categoryId }'));
+    const found = body.map((b) => categories.find((c) => c.id === b.categoryId));
+    if (found.some((c) => !c)) return route.fulfill(apiError(404, '11020340 The entity was not found'));
+    node.categories = [...new Set([...(node.categories ?? []), ...found.map((c) => c!.id)])];
+    written();
+    const entries = found.map((c) => toCategory(c!));
+    return route.fulfill(entries.length === 1 ? json({ entry: entries[0] }, 201) : json({ list: { pagination: { count: entries.length, hasMoreItems: false, totalItems: entries.length, skipCount: 0, maxItems: 100 }, entries: entries.map((entry) => ({ entry })) } }, 201));
+  }
+  if (method === 'DELETE' && links![2]) {
+    if (!mayChange) return route.fulfill(refused());
+    if (!(node.categories ?? []).includes(links![2])) return route.fulfill(apiError(404, `11020340 The entity with id: ${links![2]} was not found`));
+    node.categories = node.categories!.filter((id) => id !== links![2]);
+    written();
     return route.fulfill({ status: 204 });
   }
   return route.fulfill(apiError(405, 'mock: method not allowed'));
@@ -2342,11 +2490,11 @@ function fieldValues(node: MockNode, field: string, nodes: MockNode[]): string[]
   }
 }
 
-function matches(q: Afts, node: MockNode, nodes: MockNode[]): boolean {
+function matches(q: Afts, node: MockNode, nodes: MockNode[], categories: MockCategory[] = CATEGORIES): boolean {
   switch (q.op) {
-    case 'and': return q.items.every((i) => matches(i, node, nodes));
-    case 'or': return q.items.some((i) => matches(i, node, nodes));
-    case 'not': return !matches(q.item, node, nodes);
+    case 'and': return q.items.every((i) => matches(i, node, nodes, categories));
+    case 'or': return q.items.some((i) => matches(i, node, nodes, categories));
+    case 'not': return !matches(q.item, node, nodes, categories);
     case 'range': {
       if (q.field !== 'cm:modified') throw new AftsError(`mock: no range on ${q.field}`);
       const at = Date.parse((node.modifiedAt ?? '2024-01-02T00:00:00.000+0000').replace('+0000', 'Z'));
@@ -2364,9 +2512,20 @@ function matches(q: Afts, node: MockNode, nodes: MockNode[]): boolean {
         return ASPECTS[value](node);
       }
       if (field === 'TYPE') return value === 'cm:folder' ? node.isFolder : value === 'cm:content' ? !node.isFolder : false;
+      if (field === 'cm:categories') {
+        const id = value.match(/^workspace:\/\/SpacesStore\/(.+)$/)?.[1];
+        if (!id) throw new AftsError(`mock: cm:categories needs a node reference, got ${value}`);
+        return (node.categories ?? []).includes(id);
+      }
       if (field === 'ANCESTOR') {
         const id = value.match(/^workspace:\/\/SpacesStore\/(.+)$/)?.[1];
         if (!id) throw new AftsError(`mock: unsupported ANCESTOR ${value}`);
+        // A category: what is linked to it or to any category below it, at any depth (ACS 26.1 also lists the category
+        // nodes themselves, which the client's scope and type filters leave out; the mock has none to list).
+        if (categories.some((c) => c.id === id)) {
+          const below = (c: MockCategory | undefined): boolean => !!c && (c.id === id || below(categories.find((x) => x.id === c.parentId)));
+          return (node.categories ?? []).some((linked) => below(categories.find((c) => c.id === linked)));
+        }
         // At any depth below the folder, never the folder itself.
         for (let p = nodes.find((n) => n.id === node.parentId); p; p = nodes.find((n) => n.id === p!.parentId)) if (p.id === id) return true;
         return false;
@@ -2418,6 +2577,7 @@ export function searchResponse(
   nodes: MockNode[],
   user?: string,
   opsOf: (n: MockNode) => string[] = () => [],
+  categories: MockCategory[] = CATEGORIES,
 ): { status: number; body: unknown } {
   const error = (status: number, briefSummary: string) => ({ status, body: { error: { statusCode: status, briefSummary } } });
   if (body?.query?.language !== 'afts' || typeof body.query.query !== 'string') return error(400, 'mock: expected an afts query');
@@ -2447,7 +2607,7 @@ export function searchResponse(
     // Like the repository, a search lists only what the user may read (another user's home folder, with all in it, is not).
     const readable = (n: MockNode) => !unreadableHome(nodes, n, user ?? 'admin');
     const select = (exclude: string[] = []) =>
-      nodes.filter((n) => readable(n) && matches(query, n, nodes) && filters.every((f) => f.tags.some((t) => exclude.includes(t)) || matches(f.q, n, nodes)));
+      nodes.filter((n) => readable(n) && matches(query, n, nodes, categories) && filters.every((f) => f.tags.some((t) => exclude.includes(t)) || matches(f.q, n, nodes, categories)));
     const found = select();
     const score = (n: MockNode) => Object.keys(HIGHLIGHTABLE).filter((f) => phrasesIn(query, f).some((p) => containsPhrase(n[HIGHLIGHTABLE[f]] as string, p))).length;
     if (sort.type === 'SCORE') found.sort((a, b) => score(b) - score(a));
@@ -2480,7 +2640,7 @@ export function searchResponse(
     });
     const facetQueries = body.facetQueries?.map((f) => {
       const q = parseAfts(f.query);
-      return { label: f.label, filterQuery: f.query, count: found.filter((n) => matches(q, n, nodes)).length };
+      return { label: f.label, filterQuery: f.query, count: found.filter((n) => matches(q, n, nodes, categories)).length };
     });
     return {
       status: 200,

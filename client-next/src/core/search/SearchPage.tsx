@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button, GridList, GridListItem, ToggleButton, ToggleButtonGroup } from 'react-aria-components';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { effectiveSort, searchQuery, stripMarks, textQuery, type HighlightField, type SearchHit, type SearchParams, type SearchSort, type SearchType } from '../api/search';
@@ -22,7 +22,7 @@ import { plainText } from '../markdown/plainText';
 import { PageHeading, useDocumentTitle } from '../pages/PageHeading';
 import { useChangeSearch } from '../routerLocation';
 import { StateMessage } from '../pages/StateMessage';
-import { closeSearchTarget, Highlight, ROOT_LABEL, SiteTitle, useFacetLabel, useSearchState, useSiteTitle, type SearchEdit } from './common';
+import { closeSearchTarget, Highlight, ROOT_LABEL, SiteTitle, useCategoryTitle, useFacetLabel, useSearchState, useSiteTitle, type SearchEdit } from './common';
 import { hasFilters, searchUrl, toggleValue, withoutFilters } from './searchUrl';
 
 const SORT_LABEL: Record<SearchSort, keyof Messages> = { relevance: 'sortRelevance', modified: 'sortModified', name: 'sortName' };
@@ -37,12 +37,15 @@ export const openPath = (hit: { id: string; isFolder: boolean }) => `${hit.isFol
 /** Where focus goes once the URL shows the search a chip removal asked for. */
 type FocusAfter = { url: string; chip: number | null };
 
-function RemovableChip({ text, onRemove }: { text: string; onRemove: () => void }) {
+/** `description`: more about the filter (a category's path), as a tooltip and read with the remove button. */
+function RemovableChip({ text, description, onRemove }: { text: string; description?: string; onRemove: () => void }) {
   const t = useT();
+  const id = useId();
   return (
     <li className="filter-chip">
-      {text}
-      <Button className="filter-chip-remove" aria-label={t('removeFilter', { filter: text })} onPress={onRemove}>
+      {description ? <span title={description}>{text}</span> : text}
+      {description && <span id={id} hidden>{description}</span>}
+      <Button className="filter-chip-remove" aria-label={t('removeFilter', { filter: text })} aria-describedby={description ? id : undefined} onPress={onRemove}>
         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
           <path d="M6 6l12 12M18 6L6 18" />
         </svg>
@@ -55,6 +58,12 @@ function ValueChip({ facet, value, label, onRemove }: { facet: SearchFacetConfig
   const siteTitle = useSiteTitle(facet.kind === 'site' ? value : null);
   const name = useFacetLabel()(facet);
   return <RemovableChip text={`${name}: ${facet.kind === 'site' ? siteTitle : (label ?? value)}`} onRemove={onRemove} />;
+}
+
+function CategoryChip({ id, onRemove }: { id: string; onRemove: () => void }) {
+  const t = useT();
+  const { name, path } = useCategoryTitle(id);
+  return <RemovableChip text={`${t('searchCategory')}: ${name}`} description={path} onRemove={onRemove} />;
 }
 
 function ActiveFilters({ params, facets, buckets, update, focusAfter }: {
@@ -78,9 +87,13 @@ function ActiveFilters({ params, facets, buckets, update, focusAfter }: {
     range = t(DATE_LABEL[params.modified]);
   }
   // Chips in order; the quick filters read as one word each, "Modified last week" stays a Modified chip.
-  const chips: { key: string; next: SearchEdit; text?: string; facet?: SearchFacetConfig; value?: string }[] = [
+  const chips: { key: string; next: SearchEdit; text?: string; facet?: SearchFacetConfig; value?: string; category?: string }[] = [
     ...(params.mine ? [{ key: 'mine', text: t('quickMine'), next: (p: SearchParams) => ({ ...p, mine: false }) }] : []),
     ...(params.locked ? [{ key: 'locked', text: t('quickLocked'), next: (p: SearchParams) => ({ ...p, locked: false }) }] : []),
+    ...(params.tag !== null ? [{ key: 'tag', text: `${t('searchTag')}: ${params.tag}`, next: (p: SearchParams) => ({ ...p, tag: null }) }] : []),
+    ...(params.category !== null
+      ? [{ key: 'category', category: params.category, next: (p: SearchParams) => ({ ...p, category: null, categoryOnly: false }) }]
+      : []),
     ...facets.flatMap((facet) =>
       (params.filters[facet.id] ?? []).map((value) => ({ key: `${facet.id}\n${value}`, facet, value, next: (p: SearchParams) => toggleValue(p, facet.id, value, false) })),
     ),
@@ -99,7 +112,9 @@ function ActiveFilters({ params, facets, buckets, update, focusAfter }: {
     <div className="active-filters">
       <ul aria-label={t('activeFilters')}>
         {chips.map((c, i) =>
-          c.facet ? (
+          c.category ? (
+            <CategoryChip key={c.key} id={c.category} onRemove={() => remove(c.next, chips.length > 1 ? Math.min(i, chips.length - 2) : null)} />
+          ) : c.facet ? (
             <ValueChip
               key={c.key}
               facet={c.facet}
@@ -168,7 +183,7 @@ function FilterSheet({ params, total, update }: { params: SearchParams; total: n
   const t = useT();
   const { language } = useLanguage();
   const [open, setOpen] = useState(false);
-  const count = Number(params.mine) + Number(params.locked) + Number(params.modified !== null) + Object.values(params.filters).flat().length;
+  const count = Number(params.mine) + Number(params.locked) + Number(params.tag !== null) + Number(params.category !== null) + Number(params.modified !== null) + Object.values(params.filters).flat().length;
   return (
     <>
       <Button className="btn filter-btn" onPress={() => setOpen(true)}>
@@ -244,6 +259,7 @@ export function SearchPage() {
   const results = useSearch(params);
   const typeCounts = useSearchTypeCounts(params);
   const siteTitle = useSiteTitle(params.siteId);
+  const category = useCategoryTitle(params.category).path;
   const text = params.text.trim();
   const noSearch = searchQuery(params) === null;
   const hasWords = textQuery(params.text) !== null;
@@ -261,7 +277,9 @@ export function SearchPage() {
     const chip = target.chip !== null ? buttons[target.chip] : undefined;
     (chip ?? document.querySelector<HTMLElement>('main h1'))?.focus();
   });
-  useDocumentTitle(text ? `${t('searchTitle')}: ${text}` : noSearch ? t('searchTitle') : t('filteredTitle'));
+  useDocumentTitle(
+    text ? `${t('searchTitle')}: ${text}` : noSearch ? t('searchTitle') : params.category ? `${t('searchCategory')}: ${category}` : t('filteredTitle'),
+  );
   useRevealSelected(selectedId, !!results.data?.pages.some((p) => p.items.some((h) => h.id === selectedId)));
 
   if (!text && noSearch) {
@@ -304,7 +322,9 @@ export function SearchPage() {
     ? t('searching')
     : text
       ? t(total === 1 ? 'searchResultsOne' : 'searchResultsMany', { count: formatNumber(total, language), q: text })
-      : t(total === 1 ? 'filterResultsOne' : 'filterResultsMany', { count: formatNumber(total, language) });
+      : params.category
+        ? t(total === 1 ? 'categoryResultsOne' : 'categoryResultsMany', { count: formatNumber(total, language), category })
+        : t(total === 1 ? 'filterResultsOne' : 'filterResultsMany', { count: formatNumber(total, language) });
 
   return (
     <div className="search-page" aria-busy={loading}>

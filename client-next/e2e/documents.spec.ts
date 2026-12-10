@@ -294,7 +294,7 @@ test('the row action (double-click) and View open the document view', async ({ p
   await expect(page).toHaveURL(/\/document\/report$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/browse\/lib\?sel=report$/);
-  await details(page).getByRole('link', { name: 'View' }).click();
+  await details(page).getByRole('link', { name: 'View', exact: true }).click();
   await expect(page).toHaveURL(/\/document\/report$/);
 });
 
@@ -302,7 +302,7 @@ test('Download links to the content as an attachment; folders get no document ac
   await login(page, undefined, '/browse/lib?sel=report');
   const actions = details(page).getByRole('list', { name: 'Document actions' });
   await expect(actions.getByRole('link')).toHaveText(['View', 'Download']);
-  await expect(actions.getByRole('link', { name: 'View' })).toHaveAttribute('href', /\/document\/report$/);
+  await expect(actions.getByRole('link', { name: 'View', exact: true })).toHaveAttribute('href', /\/document\/report$/);
   await expect(actions.getByRole('link', { name: 'Download' })).toHaveAttribute(
     'href',
     /\/alfresco\/api\/-default-\/public\/alfresco\/versions\/1\/nodes\/report\/content\?attachment=true&alf_ticket=TICKET_test$/,

@@ -66,6 +66,9 @@ A field facet in full:
 
 | Key | Type | Default | Allowed values | What it does | Example |
 |-----|------|---------|----------------|--------------|---------|
+| `classification` | object | `{ "tags": true, "categories": true }` | An object. Anything else is refused with a warning. | The **Tags** and **Categories** parts of the Properties tab | `"classification": { "categories": false }` |
+| `classification.tags` | boolean | `true` | `true`, `false`. Another type: the default, with a warning. | Show, add and remove the node's tags; each tag links to a search for it; the Filter section's *Tag* field. Off: tags are never requested, and `tag` in a search URL is ignored. | `"tags": false` |
+| `classification.categories` | boolean | `true` | `true`, `false`. Another type: the default, with a warning. | Show, add (category tree) and remove the node's categories; the category tree in the Filter section and in the search's Refine panel. Off: categories are never requested, and `category` in a search URL is ignored. A repository older than ACS 7.4 shows none either way. | `"categories": false` |
 | `onlineEdit` | object | `{ "enabled": false }` | An object with a boolean `enabled`. Anything else (also `{}`) is refused with a warning. | Online editing with the repository's OnlyOffice plugin. | `"onlineEdit": { "enabled": true }` |
 | `onlineEdit.enabled` | boolean | `false` | `true`, `false` | On: Edit online, Convert format, Download as and Create > Document, Spreadsheet, Presentation, PDF form are offered when the plugin knows the format. Off: the plugin is never called. The plugin itself is installed in the repository, not by the client. | `"enabled": true` |
 | `sites` | object | `{ "createGroup": "GROUP_ALFRESCO_ADMINISTRATORS" }` | An object. `{}` keeps the default. Anything else is refused with a warning. | Site administration settings | `"sites": { "createGroup": "GROUP_SITE_CREATORS" }` |
@@ -166,7 +169,7 @@ OpenID Connect in full:
 
 ## Complete example
 
-This is the shipped `client-next/public/app.config.json` with `listings` added at its default (the shipped file leaves it out).
+This is the shipped `client-next/public/app.config.json` with `listings` and `classification` added at their defaults (the shipped file leaves them out).
 It lists the defaults, except for `auth`, which is left out (password login). A `listings` block in use is shown under "Listings".
 
 ```json
@@ -187,6 +190,7 @@ It lists the defaults, except for `auth`, which is left out (password login). A 
   "formsConfig": "forms.config.json",
   "sites": { "createGroup": "GROUP_ALFRESCO_ADMINISTRATORS" },
   "roots": { "sharedFiles": true, "myFiles": true },
+  "classification": { "tags": true, "categories": true },
   "onlineEdit": { "enabled": false },
   "listings": { "columns": [], "indicators": [] }
 }
