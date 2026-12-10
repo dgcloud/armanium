@@ -117,6 +117,8 @@ test.describe('tooltips in the lists', () => {
 
   test('keyboard focus shows it at once; Escape closes it and leaves focus where it was', async ({ page }) => {
     await login(page, state(), '/browse/lib');
+    // Out of the way: a folder card under a resting pointer would show its own tooltip once this one closes.
+    await page.mouse.move(0, 0);
     await folderCard(page, 'Long').focus();
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');

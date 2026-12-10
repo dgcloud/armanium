@@ -13,7 +13,8 @@ import { useMayFile } from '../hooks/queries';
 export const focusList = (): HTMLElement | null =>
   document.querySelector<HTMLElement>('#main [role=row][data-current]') ??
   document.querySelector<HTMLElement>('#main :is(.doc-row, .doc-card)') ??
-  document.querySelector<HTMLElement>('#main .folder-card') ??
+  // A folder card, or the link in a folder table row (the row itself cannot take focus).
+  document.querySelector<HTMLElement>('#main :is(.folder-card, .folder-link)') ??
   document.querySelector<HTMLElement>('#main h1');
 
 /**

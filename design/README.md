@@ -67,7 +67,7 @@ invented sample data.
   e-mail) and Grupper, each row a role select (saves at once) and a remove button, Visa fler and a filter over what is loaded, an
   explanation that people who are members only through a group are not listed, and *Lägg till person eller grupp* (a second
   dialog: search, role). Changing or removing oneself asks first.
-- **Main**: breadcrumb, toolbar (*Skapa* menu, *Ladda upp*, sort, list/grid/large preview), folder cards,
+- **Main**: breadcrumb, toolbar (*Skapa* menu, *Ladda upp*, sort, folder list/compact, document list/grid/large preview), folder cards,
   document table (checkbox, type chip, name + title, modified/by, version, size, ⋯), drop zone.
   When ≥1 row is checked the toolbar becomes a dark selection bar (download, copy, move, delete, clear).
   The third view (*Stor förhandsvisning*, expand-frame icon) shows one document at a time: the `imgpreview` image,
@@ -77,6 +77,18 @@ invented sample data.
   muted monospace and the ⋯ menu on the right. Previous and Next follow `?sel=` like the other views; Next on the last loaded document loads
   the next page. After the shown document is deleted or moved away, the one in its place is shown and selected. No
   checkboxes on documents in this view; the Folders section above is unchanged.
+  The Folders section has its own two-button switch left of the document one (*Mappvy*: list icon, and a compact icon of
+  three stacked bars), saved per browser. *Kompakta mappar* (default) are the cards above. *Mapplista* is a table in the
+  document table's style: checkbox, folder icon, name (title under it), modified (by under it), ⋯; the current and
+  checked rows are shaded as in the document table, a very long name is cut with an ellipsis. On mobile there is no
+  switch: folders are always the one-column cards.
+  **Configured columns and status indicators** (`listings` in the app config, per view): in the document table the property
+  columns come after Storlek (in the folder list after Ändrad), headed by their label, and the indicators get a column with
+  no visible heading right of the type chip (folder icon); a column shows only when a loaded item matches it. On the grid
+  cards, the compact folder cards, the large preview's caption and the phone list each column is a muted line
+  "Etikett: värde" and the indicators sit beside the badges or the name. An indicator is a 15px icon in its tone's colour
+  (label as tooltip and text alternative) or a small chip in the badge style with its label; the icon shape or text
+  carries the meaning, not the colour.
 - **Right panel** (document functions):
   - One document: header (type, name, size, version, favourite), quick actions
     (Visa, Ladda ner, Ladda ner som zip for a folder, then one **Mer** menu with every other action the user may do, in
@@ -142,6 +154,9 @@ Font: IBM Plex Sans (UI), IBM Plex Mono (ids, versions, mimetypes)
 File-type chips (text / background): PDF `#b71c1c/#fdecea`, Word `#0d47a1/#e3eefb`,
 Excel `#1b5e20/#e6f4e7`, PowerPoint `#9a3d00/#fdeee2`, Image `#5b2fa0/#efe8fa`.
 Status "Godkänd" `#1b5e20/#e6f4e7`, locked `#8a4b00/#fff1dc`, search highlight `#fff1b8`.
+Status indicator tones (`--indicator-<tone>-text` / `-bg`, text on background, and the text colour alone on every row,
+card and page background, 5.7:1 or more): neutral `#3a4756/#eef2f7`, info `#0d47a1/#e3eefb`, success `#1b5e20/#e6f4e7`,
+warning `#8a4b00/#fff1dc`, danger `#b71c1c/#fdecea`.
 
 ## Accessibility notes (WCAG 2.1)
 

@@ -1,4 +1,4 @@
-import { loadFormsConfig } from '../forms/formsConfig';
+import { loadFormsConfig, type LocalText } from '../forms/formsConfig';
 import { SUPPORTED_LANGUAGES, type Language } from '../i18n/languages';
 
 export interface AppConfig {
@@ -21,6 +21,43 @@ export interface AppConfig {
   roots: { sharedFiles: boolean; myFiles: boolean };
   /** How users sign in: the password form (`basic`) or an OpenID Connect provider (`oidc`). */
   auth: { type: 'basic' } | { type: 'oidc'; oidc: OidcConfig };
+  /** Extra property columns and status indicators in the browse listings. */
+  listings: { columns: ListingColumn[]; indicators: ListingIndicator[] };
+}
+
+/** The document views of the browse page: list, grid (thumbnails) and the large preview. */
+export const LISTING_VIEWS = ['list', 'grid', 'preview'] as const;
+export type ListingView = (typeof LISTING_VIEWS)[number];
+export const INDICATOR_ICONS = ['check', 'cross', 'clock', 'warning', 'info', 'star', 'flag', 'lock', 'dot'] as const;
+export type IndicatorIcon = (typeof INDICATOR_ICONS)[number];
+export const INDICATOR_TONES = ['neutral', 'info', 'success', 'warning', 'danger'] as const;
+export type IndicatorTone = (typeof INDICATOR_TONES)[number];
+
+interface ListingEntry {
+  /** Prefixed property name, e.g. `cm:author`. */
+  property: string;
+  /** Types and aspects by exact name (no subtypes); absent: every node. */
+  appliesTo?: string[];
+  views: ListingView[];
+}
+
+export interface ListingColumn extends ListingEntry {
+  /** The heading; absent: the property name. */
+  label?: LocalText;
+  /** `date`: a date-time value as the day only. */
+  format?: 'date';
+}
+
+export interface IndicatorValue {
+  /** The visible text, or the icon's text alternative. */
+  label: LocalText;
+  icon?: IndicatorIcon;
+  tone: IndicatorTone;
+}
+
+export interface ListingIndicator extends ListingEntry {
+  /** By the property value as a string (`String(value)`); own keys only. */
+  values: Record<string, IndicatorValue>;
 }
 
 export interface OidcConfig {
@@ -60,6 +97,8 @@ const BUILT_IN_FIELDS: Record<Exclude<FacetKind, 'field'>, string> = {
 const DEFAULT_FACET_SIZE = 5;
 /** The most values the search asks for per facet (see FACET_LIMIT in api/search.ts). */
 export const MAX_FACET_SIZE = 25;
+// A prefixed name as the content model writes it (cm:author, my:status).
+const PREFIXED = /^[A-Za-z][\w-]*:[A-Za-z_][\w.-]*$/;
 // A property name as AFTS writes it (cm:author, content.mimetype); nothing that could extend a query.
 const FIELD_NAME = /^[A-Za-z][\w.-]*(:[A-Za-z][\w.-]*)?$/;
 
@@ -80,6 +119,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   sites: { createGroup: DEFAULT_CREATE_GROUP },
   roots: { sharedFiles: true, myFiles: true },
   auth: { type: 'basic' },
+  listings: { columns: [], indicators: [] },
 };
 
 const isLanguage = (v: unknown): v is Language =>
@@ -198,7 +238,7 @@ export function parseConfig(json: unknown): AppConfig {
   return {
     appName: str('appName'), logoText: str('logoText'), logoUrl, languages, defaultLanguage, theme,
     searchFacets: parseSearchFacets(raw.searchFacets, warn), formsConfig, onlineEdit, sites, roots,
-    auth: parseAuth(raw.auth, warn),
+    auth: parseAuth(raw.auth, warn), listings: parseListings(raw.listings, warn),
   };
 }
 
@@ -260,6 +300,97 @@ function parseSearchFacets(raw: unknown, warn: (field: string, why: string) => v
     facets.push(facet);
   });
   return facets;
+}
+
+type Warn = (field: string, why: string) => void;
+const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => (list as readonly unknown[]).includes(v);
+
+function localText(raw: unknown, at: string, warn: Warn): LocalText | undefined {
+  if (!isObject(raw)) {
+    if (raw !== undefined) warn(at, 'expected an object with a text per language');
+    return undefined;
+  }
+  const text: LocalText = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (isLanguage(k) && isNonEmptyString(v)) text[k] = v.trim();
+    else warn(`${at}.${k}`, `expected a non-empty text for one of ${SUPPORTED_LANGUAGES.join(', ')}`);
+  }
+  return Object.keys(text).length ? text : undefined;
+}
+
+/** `property`, `appliesTo` and `views` of a column or indicator; null when the entry is unusable. */
+function listingEntry(e: Record<string, unknown>, at: string, warn: Warn): ListingEntry | null {
+  if (typeof e.property !== 'string' || !PREFIXED.test(e.property)) return warn(at, 'needs "property" as a prefixed name (prefix:name)'), null;
+  const entry: ListingEntry = { property: e.property, views: ['list'] };
+  if (e.appliesTo !== undefined) {
+    const names = Array.isArray(e.appliesTo) ? e.appliesTo.filter((v): v is string => typeof v === 'string' && PREFIXED.test(v)) : [];
+    // Dropping a bad name must never widen the entry to every node.
+    if (names.length === 0) return warn(`${at}.appliesTo`, 'expected an array of prefixed type or aspect names'), null;
+    if (!Array.isArray(e.appliesTo) || names.length !== e.appliesTo.length) warn(`${at}.appliesTo`, 'entries that are not prefixed names dropped');
+    entry.appliesTo = [...new Set(names)];
+  }
+  if (e.views !== undefined) {
+    const views = Array.isArray(e.views) ? [...new Set(e.views.filter((v) => oneOf(LISTING_VIEWS, v)))] : [];
+    if (!Array.isArray(e.views) || e.views.some((v) => !oneOf(LISTING_VIEWS, v))) warn(`${at}.views`, `unknown views dropped, known: ${LISTING_VIEWS.join(', ')}`);
+    if (views.length > 0) entry.views = views;
+  }
+  return entry;
+}
+
+function parseColumn(e: Record<string, unknown>, at: string, warn: Warn): ListingColumn | null {
+  const entry = listingEntry(e, at, warn);
+  if (!entry) return null;
+  const column: ListingColumn = entry;
+  const label = localText(e.label, `${at}.label`, warn);
+  if (label) column.label = label;
+  if (e.format === 'date') column.format = 'date';
+  else if (e.format !== undefined) warn(`${at}.format`, 'expected "date"');
+  return column;
+}
+
+function parseIndicator(e: Record<string, unknown>, at: string, warn: Warn): ListingIndicator | null {
+  const entry = listingEntry(e, at, warn);
+  if (!entry) return null;
+  if (!isObject(e.values)) return warn(at, 'needs "values": an object of property values'), null;
+  const values: [string, IndicatorValue][] = [];
+  for (const [key, raw] of Object.entries(e.values)) {
+    const where = `${at}.values.${key}`;
+    const label = isObject(raw) ? localText(raw.label, `${where}.label`, warn) : undefined;
+    if (!isObject(raw) || !label) {
+      warn(where, 'needs "label" with a text per language');
+      continue;
+    }
+    const value: IndicatorValue = { label, tone: 'neutral' };
+    if (oneOf(INDICATOR_ICONS, raw.icon)) value.icon = raw.icon;
+    else if (raw.icon !== undefined) warn(`${where}.icon`, `expected one of ${INDICATOR_ICONS.join(', ')}`);
+    if (oneOf(INDICATOR_TONES, raw.tone)) value.tone = raw.tone;
+    else if (raw.tone !== undefined) warn(`${where}.tone`, `expected one of ${INDICATOR_TONES.join(', ')}`);
+    values.push([key, value]);
+  }
+  if (values.length === 0) return warn(at, 'no usable entry in "values"'), null;
+  // fromEntries defines own properties: a key such as "__proto__" stays data.
+  return { ...entry, values: Object.fromEntries(values) };
+}
+
+function parseListings(raw: unknown, warn: Warn): AppConfig['listings'] {
+  const listings: AppConfig['listings'] = { columns: [], indicators: [] };
+  if (raw === undefined) return listings;
+  if (!isObject(raw)) return warn('listings', 'expected { "columns": [...], "indicators": [...] }'), listings;
+  const parse = <T extends ListingEntry>(key: 'columns' | 'indicators', one: (e: Record<string, unknown>, at: string, warn: Warn) => T | null): T[] => {
+    const list = raw[key];
+    const out: T[] = [];
+    if (list === undefined) return out;
+    if (!Array.isArray(list)) return warn(`listings.${key}`, 'expected an array'), out;
+    list.forEach((e: unknown, i) => {
+      const at = `listings.${key}[${i}]`;
+      const parsed = one(isObject(e) ? e : {}, at, warn);
+      if (!parsed) return;
+      if (out.some((p) => p.property === parsed.property)) return warn(at, `duplicate property "${parsed.property}"`);
+      out.push(parsed);
+    });
+    return out;
+  };
+  return { columns: parse('columns', parseColumn), indicators: parse('indicators', parseIndicator) };
 }
 
 let loaded: AppConfig = DEFAULT_CONFIG;

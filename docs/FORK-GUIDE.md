@@ -187,6 +187,7 @@ The tokens:
 | Chips and folders | `--chip-bg`, `--chip-text`, `--folder-bg`, `--folder-text` |
 | Preview | `--preview-bg`, `--stage-bg`, `--stage-text` |
 | Marks | `--highlight-bg`, `--working-copy-text`, `--working-copy-bg` |
+| Status indicators | `--indicator-<tone>-text`, `--indicator-<tone>-bg` for `neutral`, `info`, `success`, `warning`, `danger` |
 | Fonts | `--font-sans`, `--font-mono` |
 
 Default values are in `src/core/styles/app.css`. The design notes are in `design/README.md`.

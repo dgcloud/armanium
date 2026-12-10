@@ -37,7 +37,7 @@ interface Open {
 
 /** The control in the next (else previous) list row or card, found while the acted-on one still exists. */
 function neighbourOf(el: HTMLElement | null): HTMLElement | null {
-  const row = el?.closest<HTMLElement>('[role=row], .folder-grid > li');
+  const row = el?.closest<HTMLElement>('[role=row], .folder-grid > li, .folder-row');
   const sibling = (row?.nextElementSibling ?? row?.previousElementSibling) as HTMLElement | null;
   if (!sibling) return null;
   return sibling.matches('[role=row]') ? sibling : sibling.querySelector<HTMLElement>('a, button');

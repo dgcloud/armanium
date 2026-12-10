@@ -62,10 +62,10 @@ describe('parseConfig', () => {
       defaultLanguage: 'sv',
       theme: { '--header-bg': '#003300', '--primary': '#005500' },
     };
-    // searchFacets, formsConfig, onlineEdit, sites, roots and auth were added later; leaving them out keeps the defaults.
+    // searchFacets, formsConfig, onlineEdit, sites, roots, auth and listings were added later; leaving them out keeps the defaults.
     expect(parseConfig(json)).toEqual({
       ...json, searchFacets: DEFAULT_CONFIG.searchFacets, formsConfig: 'forms.config.json', onlineEdit: { enabled: false }, sites: DEFAULT_CONFIG.sites,
-      roots: DEFAULT_CONFIG.roots, auth: { type: 'basic' },
+      roots: DEFAULT_CONFIG.roots, auth: { type: 'basic' }, listings: { columns: [], indicators: [] },
     });
     expect(warn).not.toHaveBeenCalled();
   });
@@ -236,6 +236,102 @@ describe('parseConfig', () => {
       const { auth } = parseConfig({ auth: { type: 'oidc', oidc: { issuer, clientId: 'app', scope: 7, logout: 'everywhere' } } });
       expect(auth).toEqual({ type: 'oidc', oidc: { issuer, clientId: 'app', scope: 'openid profile email', logout: 'local' } });
       expect(warn).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('listings', () => {
+    const listings = (raw: unknown) => parseConfig({ listings: raw }).listings;
+
+    it('has no columns and no indicators by default', () => {
+      expect(DEFAULT_CONFIG.listings).toEqual({ columns: [], indicators: [] });
+      expect(listings({})).toEqual({ columns: [], indicators: [] });
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('takes valid columns and indicators', () => {
+      const raw = {
+        columns: [
+          { property: 'cm:author', label: { en: 'Author', sv: ' Författare ' }, appliesTo: ['cm:content'], views: ['list', 'grid'], format: 'date' },
+          { property: 'my:ref' },
+        ],
+        indicators: [{
+          property: 'my:status', appliesTo: ['my:reviewable', 'my:reviewable'], views: ['preview'],
+          values: {
+            approved: { label: { en: 'Approved', sv: 'Godkänd' }, icon: 'check', tone: 'success' },
+            draft: { label: { en: 'Draft' } },
+          },
+        }],
+      };
+      expect(listings(raw)).toEqual({
+        columns: [
+          { property: 'cm:author', label: { en: 'Author', sv: 'Författare' }, appliesTo: ['cm:content'], views: ['list', 'grid'], format: 'date' },
+          { property: 'my:ref', views: ['list'] },
+        ],
+        indicators: [{
+          property: 'my:status', appliesTo: ['my:reviewable'], views: ['preview'],
+          values: {
+            approved: { label: { en: 'Approved', sv: 'Godkänd' }, icon: 'check', tone: 'success' },
+            draft: { label: { en: 'Draft' }, tone: 'neutral' },
+          },
+        }],
+      });
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('refuses a listings value that is not an object, and lists that are not arrays', () => {
+      for (const bad of [[], 'x', null]) expect(listings(bad)).toEqual({ columns: [], indicators: [] });
+      expect(listings({ columns: {}, indicators: 'x' })).toEqual({ columns: [], indicators: [] });
+      expect(warn).toHaveBeenCalledTimes(5);
+    });
+
+    it('drops entries without a prefixed property, and repeated properties', () => {
+      const { columns } = listings({ columns: [7, {}, { property: 'author' }, { property: 'cm:a b' }, { property: 'cm:author' }, { property: 'cm:author', views: ['grid'] }] });
+      expect(columns).toEqual([{ property: 'cm:author', views: ['list'] }]);
+      expect(warn).toHaveBeenCalledTimes(5);
+    });
+
+    it('drops unknown views, defaulting to the list when none is left', () => {
+      const { columns } = listings({ columns: [
+        { property: 'my:a', views: ['grid', 'full', 'grid'] }, { property: 'my:b', views: ['thumbnail'] }, { property: 'my:c', views: 'grid' }, { property: 'my:d', views: [] },
+      ] });
+      expect(columns.map((c) => c.views)).toEqual([['grid'], ['list'], ['list'], ['list']]);
+      expect(warn).toHaveBeenCalledTimes(3);
+    });
+
+    it('drops bad appliesTo names, and the entry when none is left (never widened to every node)', () => {
+      const { columns } = listings({ columns: [
+        { property: 'my:a', appliesTo: ['my:doc', 'nope', 3] }, { property: 'my:b', appliesTo: ['nope'] }, { property: 'my:c', appliesTo: 'my:doc' }, { property: 'my:d', appliesTo: [] },
+      ] });
+      expect(columns).toEqual([{ property: 'my:a', appliesTo: ['my:doc'], views: ['list'] }]);
+      expect(warn).toHaveBeenCalledTimes(4);
+    });
+
+    it('ignores a bad column label or format and keeps the column', () => {
+      const { columns } = listings({ columns: [{ property: 'my:a', label: 'Author', format: 'time' }, { property: 'my:b', label: { de: 'Autor', en: ' ' } }] });
+      expect(columns).toEqual([{ property: 'my:a', views: ['list'] }, { property: 'my:b', views: ['list'] }]);
+      expect(warn).toHaveBeenCalledTimes(4);
+    });
+
+    it('drops indicator values without a label, a bad icon or tone, and indicators with no usable value', () => {
+      const { indicators } = listings({ indicators: [
+        { property: 'my:a', values: {
+          ok: { label: { en: 'OK' }, icon: 'https://evil.example/x.svg', tone: 'red' },
+          nolabel: { icon: 'check' },
+          text: 'Draft',
+        } },
+        { property: 'my:b', values: { x: {} } },
+        { property: 'my:c', values: ['a'] },
+        { property: 'my:d' },
+      ] });
+      expect(indicators).toEqual([{ property: 'my:a', views: ['list'], values: { ok: { label: { en: 'OK' }, tone: 'neutral' } } }]);
+      // icon, tone, nolabel, text; x and its indicator; my:c; my:d.
+      expect(warn).toHaveBeenCalledTimes(8);
+    });
+
+    it('keeps value keys as data, never as the prototype', () => {
+      const { indicators } = listings(JSON.parse('{"indicators":[{"property":"my:a","values":{"__proto__":{"label":{"en":"P"}}}}]}'));
+      expect(Object.hasOwn(indicators[0].values, '__proto__')).toBe(true);
+      expect(Object.getPrototypeOf(indicators[0].values)).toBe(Object.prototype);
     });
   });
 });

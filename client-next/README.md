@@ -333,6 +333,32 @@ Each entry may set `"size"` (1–25, default 5): the values shown before "Show m
 fetched. Without `searchFacets` the five built-in facets are used; `[]` shows none. Invalid entries are
 dropped with a warning.
 
+## Folder views
+
+The Folders section has two views, a switch of two icon buttons to the left of the document view switch ("Folder view":
+"Folder list" and "Compact folders"; `browse.folderView` = `list` or `compact`, default `compact`). Compact is the cards;
+list is a table (`src/core/browse/FolderTable.tsx`) styled as the document table, with checkbox, folder icon, name (with
+the title under it), modified (with who) and the ⋯ menu. Both keep the checkboxes, the current folder (`?sel=`),
+the description tooltip and "Show more". The columns between the icon and the menu are the `COLUMNS` list in `FolderTable.tsx`.
+On a phone there is no switch: folders are always the one-column cards.
+
+## Listing columns and status indicators
+
+`listings` in `app.config.json` (all keys: `docs/CONFIG.md`, Listings) adds property columns and status indicators to the
+browse page's folder and document listings. Each entry names a `property`, the `views` it shows in (`list`, `grid`,
+`preview`; default `list`) and optionally `appliesTo`: exact type or aspect names (no subtypes), matched against the
+`nodeType` and `aspectNames` the children listing already returns; a node it does not apply to gets nothing, even with the property.
+
+- Columns: in the desktop list, one per entry after Size (documents) or Modified (folders), only when a loaded node matches;
+  on cards, in the large preview's caption and in the phone list, a line "Label: value" per column that has a value.
+  Values are formatted by what they are (date-time, Yes/No, number, list), or as the day only with `format: "date"`.
+- Indicators: by the property's value (`String(value)`; the first matching value of a multi-valued property), an icon
+  with the label as its text alternative and tooltip, or a text chip. In the desktop list they get a column right of the
+  type icon with a visually hidden heading ("Status"), only when a loaded node has one; elsewhere they sit beside the
+  name or badges, and on a grid card they are part of what is read with the card.
+- Tones (`neutral`, `info`, `success`, `warning`, `danger`) are the theme tokens `--indicator-<tone>-text` and
+  `--indicator-<tone>-bg` (5.7:1 or more). The logic is `src/core/browse/listings.ts`, the rendering `Indicator.tsx`.
+
 ## Document preview
 
 `/document/:id` previews the document; `previewPlan` in `src/core/preview/previewPlan.ts` picks the viewer.

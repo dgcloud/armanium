@@ -8,6 +8,7 @@ import { CheckBox, checkedOf, InfoButton, useCurrentFollowsFocus, type DocumentL
 import { RowActions } from '../actions/ActionMenu';
 import { DescriptionTooltip } from './DescriptionTooltip';
 import { FileChip, NodeBadges } from './FileChip';
+import { NodeIndicators, PropertyLines } from './Indicator';
 
 /**
  * The file-type chip until the thumbnail has loaded. When it does not exist, it is asked for (`useThumbnail`)
@@ -77,7 +78,9 @@ export function DocumentGrid({ docs, currentId, onCurrent, checked, onCheck, onO
               {/* Read with the name, as in the list view, where the name cell carries them. */}
               <Text slot="description" className="card-sub">
                 {d.title && <span className="doc-sub">{d.title}</span>}
+                <PropertyLines node={d} view="grid" />
                 <NodeBadges node={d} />
+                <NodeIndicators node={d} view="grid" />
               </Text>
             </div>
             {onInfo ? <InfoButton node={d} onInfo={onInfo} /> : <RowActions node={d} />}

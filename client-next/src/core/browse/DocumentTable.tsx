@@ -1,12 +1,15 @@
 import { useRef, type ComponentProps, type FocusEvent, type MouseEvent } from 'react';
 import { Button, Cell, Checkbox, Column, Row, Table, TableBody, TableHeader, type Key, type Selection } from 'react-aria-components';
 import type { AppNode } from '../api/nodes';
+import { getConfig } from '../config/config';
 import { formatDateTime, formatSize } from '../format';
 import { useLanguage, useT } from '../i18n';
 import { RowActions } from '../actions/ActionMenu';
 import { DescriptionTooltip } from './DescriptionTooltip';
 import { FileChip, NodeBadges } from './FileChip';
 import { InfoIcon } from './icons';
+import { NodeIndicators, PropertyLines } from './Indicator';
+import { columnsFor, formatValue, hasIndicators, localText } from './listings';
 
 export interface DocumentListProps {
   docs: AppNode[];
@@ -75,6 +78,11 @@ export function DocumentTable({ docs, currentId, onCurrent, checked, onCheck, on
   const { language } = useLanguage();
   const { wrapperProps, onAction } = useCurrentFollowsFocus({ onCurrent, onOpen, onInfo });
   const wide = !onInfo;
+  const { listings } = getConfig();
+  // The compact (mobile) table has no room: its columns are lines under the name.
+  const columns = wide ? columnsFor(listings.columns, 'list', docs) : [];
+  const indicatorCol = wide && hasIndicators(listings.indicators, 'list', docs);
+  const words = { yes: t('formYes'), no: t('formNo') };
   return (
     <div className="table-wrap" {...wrapperProps}>
       <Table
@@ -89,14 +97,16 @@ export function DocumentTable({ docs, currentId, onCurrent, checked, onCheck, on
         <TableHeader>
           <Column className="check-col"><Checkbox slot="selection" className="check"><CheckBox /></Checkbox></Column>
           <Column>{t('colType')}</Column>
+          {indicatorCol && <Column className="indicator-col"><span className="visually-hidden">{t('colStatus')}</span></Column>}
           <Column isRowHeader>{t('colName')}</Column>
           {wide && <Column>{t('colModified')}</Column>}
           {wide && <Column>{t('colVersion')}</Column>}
           {wide && <Column className="num">{t('colSize')}</Column>}
+          {columns.map((c) => <Column key={c.property}>{localText(c.label, language, c.property)}</Column>)}
           <Column className="actions-col"><span className="visually-hidden">{t('colActions')}</span></Column>
         </TableHeader>
         {/* Rows are cached per item object; the language and the current item change them without changing the items. */}
-        <TableBody items={docs} dependencies={[language, currentId, wide]}>
+        <TableBody items={docs} dependencies={[language, currentId, wide, indicatorCol, columns.map((c) => c.property).join()]}>
           {(d) => (
             <Row
               id={d.id}
@@ -112,13 +122,16 @@ export function DocumentTable({ docs, currentId, onCurrent, checked, onCheck, on
             >
               <Cell><Checkbox slot="selection" className="check"><CheckBox /></Checkbox></Cell>
               <Cell><FileChip node={d} /></Cell>
+              {indicatorCol && <Cell><NodeIndicators node={d} view="list" /></Cell>}
               <Cell>
                 <span className="doc-name">
                   <span className="doc-name-text">{d.name}</span>
                   <NodeBadges node={d} />
+                  {!wide && <NodeIndicators node={d} view="list" />}
                 </span>
                 {d.title && <span className="doc-sub">{d.title}</span>}
                 {!wide && <span className="doc-sub">{formatDateTime(d.modifiedAt, language)} · {formatSize(d.sizeInBytes, language)}</span>}
+                {!wide && <PropertyLines node={d} view="list" />}
               </Cell>
               {wide && (
                 <Cell>
@@ -130,6 +143,7 @@ export function DocumentTable({ docs, currentId, onCurrent, checked, onCheck, on
               )}
               {wide && <Cell><span className="mono">{d.versionLabel}</span></Cell>}
               {wide && <Cell className="num">{formatSize(d.sizeInBytes, language)}</Cell>}
+              {columns.map((c) => <Cell key={c.property}>{formatValue(c, d, language, words)}</Cell>)}
               <Cell>{onInfo ? <InfoButton node={d} onInfo={onInfo} /> : <RowActions node={d} />}</Cell>
             </Row>
           )}

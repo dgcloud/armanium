@@ -101,12 +101,14 @@ Hardening is better done once these are in, so they come before M7.
    time as its `imgpreview` rendition with Previous and Next, a counter over the folder's total (Next fetches the next page),
    Left and Right keys, and the current document (`?sel=`) shared with the details panel (see `client-next/README.md`,
    Large preview). Not included: multi-selection in this view, zoom, swipe, preloading neighbours, the search page.
+8. ~~**Listing columns and status indicators.**~~ Done: `listings` in `app.config.json` adds property columns and status
+   indicators (an icon or a text chip chosen by a property value, in one of five tones) to the browse page's folder and
+   document listings, per view (list, grid, large preview), for the nodes whose type or aspect is in `appliesTo` (see
+   `docs/CONFIG.md`, Listings). Not included: the search page, Favourites, the trashcan, sorting by or hiding columns,
+   subtype matching (names are exact), labels from the content model, custom icons.
 
 ## Ideas (nice to have, to be decided later)
 
-- Listings: a status indicator (icon or text) from a property value, configurable.
-- Listings: configurable columns and properties, for the list and/or the thumbnail view, per node type or
-  aspect (applies when the node matches).
 - Folder rules: a management UI for the repository's folder rules. Does it fit in the right panel?
 - Drag and drop in the UI: move files and folders.
 - Image management: resize, crop, view EXIF metadata.

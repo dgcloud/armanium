@@ -74,6 +74,66 @@ A field facet in full:
 | `roots.sharedFiles` | boolean | `true` | `true`, `false`. Another type: the default, with a warning. | The repository's Shared folder: browse, search scope, destination of Copy, Move and Restore. Off: it is never requested. | `"sharedFiles": false` |
 | `roots.myFiles` | boolean | `true` | `true`, `false`. Another type: the default, with a warning. | The user's home folder, used like `sharedFiles` | `"myFiles": false` |
 
+## Listings
+
+Extra property columns and status indicators in the browse page's folder and document listings. Not on the search page,
+Favourites, the trashcan or the details panel. Left out, nothing changes.
+
+| Key | Type | Default | Allowed values | What it does | Example |
+|-----|------|---------|----------------|--------------|---------|
+| `listings` | object | `{ "columns": [], "indicators": [] }` | An object. Anything else is refused with a warning. | Property columns and status indicators | `"listings": { "columns": [ ... ] }` |
+| `listings.columns` | array of objects | `[]` | An array. Not an array: `[]`, with a warning. An invalid entry, or a second entry for the same `property`, is dropped with a warning. | Properties shown in the listings, in this order | see below |
+| `listings.columns[].property` | string | none (required) | A prefixed property name (`prefix:name`) | The property shown | `"property": "cm:author"` |
+| `listings.columns[].label` | object, language to string | none: the property name | At least one of `en`, `sv` with a non-empty text. Other languages and empty texts are dropped with a warning. | The column heading, or the label before the value on a card. A language without a text uses another language's. | `"label": { "en": "Author", "sv": "Författare" }` |
+| `listings.columns[].appliesTo` | array of strings | none: every node | Prefixed type or aspect names. Invalid names are dropped with a warning; if none is left, the whole entry is dropped. | The column applies to a node whose type is in the list or that has one of the aspects. Exact names: there is no model lookup, so a subtype does not match its parent type. A node it does not apply to gets an empty cell, even when it has the property. | `"appliesTo": ["cm:content", "my:reviewable"]` |
+| `listings.columns[].views` | array of strings | `["list"]` | `"list"`, `"grid"`, `"preview"`. Unknown names are dropped with a warning; nothing left: the default. | Where it shows (see below) | `"views": ["list", "grid"]` |
+| `listings.columns[].format` | string | none | `"date"`. Another value is ignored with a warning. | `date`: a date-time value shows as the day only, as the repository stores it (no time zone shift). Without it: a date-time shows as date and time in the viewer's time zone, `true`/`false` as Yes/No, a number in the language's format, a list as its values joined with ", ", anything else as text. An unset property is empty. | `"format": "date"` |
+| `listings.indicators` | array of objects | `[]` | As `columns` | Status indicators: an icon or a short text chosen by the value of a property | see below |
+| `listings.indicators[].property`, `.appliesTo`, `.views` | | | As for columns | | |
+| `listings.indicators[].values` | object | none (required) | Keys are property values as text (`true`/`false` for a boolean). An entry without `label` is dropped with a warning; with no entry left, the indicator is dropped. | What to show per value. A value without an entry, or an unset property, shows nothing. For a multi-valued property, the first value that has an entry. | `"values": { "approved": { ... } }` |
+| `listings.indicators[].values.<value>.label` | object, language to string | none (required) | As a column `label` | The text of the chip, or the text alternative and tooltip of the icon | `"label": { "en": "Approved", "sv": "Godkänd" }` |
+| `listings.indicators[].values.<value>.icon` | string | none: a text chip | `check`, `cross`, `clock`, `warning`, `info`, `star`, `flag`, `lock`, `dot`. Another value is ignored with a warning. | An icon instead of the text chip | `"icon": "check"` |
+| `listings.indicators[].values.<value>.tone` | string | `"neutral"` | `neutral`, `info`, `success`, `warning`, `danger`. Another value: `neutral`, with a warning. | The colour pair, from the theme tokens `--indicator-<tone>-text` and `--indicator-<tone>-bg` | `"tone": "success"` |
+
+Where they show, by view:
+
+| View | Columns | Indicators |
+|------|---------|------------|
+| `list` | Desktop: a column each after Size (documents) or Modified (folders), headed by the label. Phone: a line "Label: value" under the name. | Desktop: one column right of the type icon, without a visible heading. Phone: beside the name. |
+| `grid` | A line "Label: value" on the document card and the compact folder card | Beside the badges on the card |
+| `preview` | A line under the name in the large preview's caption | Beside the name in the caption |
+
+A column shows in a listing only when at least one loaded node in it matches its `appliesTo`; the indicator column only when
+at least one loaded node has an indicator. Values and labels are shown as plain text.
+
+`cm:name`, `cm:created`, `cm:creator`, `cm:modified` and `cm:modifier` are read from the node itself (the repository sends
+them outside `properties`); `cm:creator` and `cm:modifier` are the user's display name, else the user id. Any other
+`property` must be one the repository returns in the node's `properties` for a folder listing, or the cell stays empty.
+
+On a phone, folders are always the compact cards, so they show the `grid` entries, never the `list` ones.
+
+Give each value of an indicator its own icon, or use text. The same icon for several values with only the tone different
+makes colour the only difference a sighted user sees, which WCAG 2.1 does not allow (1.4.1 Use of Color).
+
+In full:
+
+```json
+"listings": {
+  "columns": [
+    { "property": "cm:author", "label": { "en": "Author", "sv": "Författare" },
+      "appliesTo": ["cm:content"], "views": ["list", "grid"] },
+    { "property": "my:dueDate", "label": { "en": "Due", "sv": "Förfaller" }, "format": "date" }
+  ],
+  "indicators": [
+    { "property": "my:status", "appliesTo": ["my:reviewable"], "views": ["list", "grid", "preview"],
+      "values": {
+        "approved": { "label": { "en": "Approved", "sv": "Godkänd" }, "icon": "check", "tone": "success" },
+        "draft": { "label": { "en": "Draft", "sv": "Utkast" } }
+      } }
+  ]
+}
+```
+
 ## Login
 
 | Key | Type | Default | Allowed values | What it does | Example |
@@ -106,7 +166,8 @@ OpenID Connect in full:
 
 ## Complete example
 
-This is the shipped `client-next/public/app.config.json`. It lists the defaults, except for `auth`, which is left out (password login).
+This is the shipped `client-next/public/app.config.json` with `listings` added at its default (the shipped file leaves it out).
+It lists the defaults, except for `auth`, which is left out (password login). A `listings` block in use is shown under "Listings".
 
 ```json
 {
@@ -126,7 +187,8 @@ This is the shipped `client-next/public/app.config.json`. It lists the defaults,
   "formsConfig": "forms.config.json",
   "sites": { "createGroup": "GROUP_ALFRESCO_ADMINISTRATORS" },
   "roots": { "sharedFiles": true, "myFiles": true },
-  "onlineEdit": { "enabled": false }
+  "onlineEdit": { "enabled": false },
+  "listings": { "columns": [], "indicators": [] }
 }
 ```
 

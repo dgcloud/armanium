@@ -8,6 +8,7 @@ import { useT } from '../i18n';
 import { latestSearchParams } from '../routerLocation';
 import { InfoButton, type DocumentListProps } from './DocumentTable';
 import { FileChip, NodeBadges } from './FileChip';
+import { NodeIndicators, PropertyLines } from './Indicator';
 import { ChevronLeftIcon, ChevronRightIcon } from './icons';
 
 /** What the folder's paging gives the large preview view, which has no "Show more" of its own. */
@@ -154,8 +155,10 @@ export function DocumentPreviewView({
           <span className="doc-name">
             <span className="doc-name-text">{doc.name}</span>
             <NodeBadges node={doc} />
+            <NodeIndicators node={doc} view="preview" />
           </span>
           {doc.title && <span className="doc-sub">{doc.title}</span>}
+          <PropertyLines node={doc} view="preview" />
         </div>
         {/* The visible counter is silent; this one is read once per change. */}
         <span className="mono preview-count" aria-hidden="true">{position} / {count}</span>

@@ -31,6 +31,18 @@ html:root { color-scheme: only light; }
   /* Working-copy badge: 5.7:1, a different hue than the amber lock badge. */
   --working-copy-text: #00695c;
   --working-copy-bg: #e0f2f1;
+  /* Status indicators from app.config.json "listings" (text on background, 5.7:1 or more; the text colour alone,
+     as an icon, 5.7:1 or more on every row, card and page background). */
+  --indicator-neutral-text: #3a4756;
+  --indicator-neutral-bg: #eef2f7;
+  --indicator-info-text: #0d47a1;
+  --indicator-info-bg: #e3eefb;
+  --indicator-success-text: #1b5e20;
+  --indicator-success-bg: #e6f4e7;
+  --indicator-warning-text: #8a4b00;
+  --indicator-warning-bg: #fff1dc;
+  --indicator-danger-text: #b71c1c;
+  --indicator-danger-bg: #fdecea;
   --radius: 8px;
   --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
@@ -370,6 +382,16 @@ main, .panel-body { position: relative; }
   border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); text-decoration: none;
 }
 .folder-card:hover { border-color: var(--border-strong); }
+/* The list view of the folders: a table as the document table; the link is a flex column so the name is cut with an ellipsis. */
+.doc-table.folder-table { min-width: 0; }
+.folder-table .doc-stack { white-space: nowrap; }
+/* The name column takes what the others leave and cuts the name there. */
+.folder-table td:has(> .folder-link) { width: 100%; max-width: 0; }
+.folder-link { display: flex; flex-direction: column; color: var(--text); text-decoration: none; }
+.folder-row:hover { background: var(--surface-2); }
+.folder-row[data-selected]:hover { background: #f3f7fc; }
+.folder-row[data-current]:hover { background: var(--primary-soft); }
+.folder-link:focus-visible { outline-offset: 2px; }
 .folder-icon {
   width: 34px; height: 34px; flex: none; display: flex; align-items: center; justify-content: center;
   border-radius: var(--radius); background: var(--folder-bg); color: var(--folder-text);
@@ -379,7 +401,7 @@ main, .panel-body { position: relative; }
 
 .doc-sub { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .doc-name { display: flex; align-items: center; gap: 7px; max-width: 100%; }
-.doc-name-text { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-name-text { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .doc-stack { display: flex; flex-direction: column; }
 
 /* File-type chips: colour pairs from design/README.md. The text on the chip is the information. */
@@ -400,6 +422,29 @@ main, .panel-body { position: relative; }
   font-size: 10px; font-weight: 600; color: #8a4b00; background: #fff1dc;
 }
 .working-copy-badge { color: var(--working-copy-text); background: var(--working-copy-bg); }
+/* Status indicators (app.config.json "listings"): an icon in the tone's colour, or a chip with the label. */
+/* They wrap, and a chip too long for its container is cut, so they never spill out of a card or cell. */
+.indicators { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+.indicator { display: inline-flex; flex: none; }
+/* Beside a name the name gives way: the indicators keep their size (up to the row's width) and wrap only beyond it. */
+.doc-name > .indicators { flex: none; }
+/* In a table cell they stay on one line and the column takes their width (the table scrolls in its wrapper). */
+td > .indicators { flex-wrap: nowrap; max-width: none; }
+.indicator svg { width: 15px; height: 15px; }
+.indicator-chip {
+  min-width: 0; max-width: 100%; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tone-neutral { color: var(--indicator-neutral-text); }
+.tone-info { color: var(--indicator-info-text); }
+.tone-success { color: var(--indicator-success-text); }
+.tone-warning { color: var(--indicator-warning-text); }
+.tone-danger { color: var(--indicator-danger-text); }
+.indicator-chip.tone-neutral { background: var(--indicator-neutral-bg); }
+.indicator-chip.tone-info { background: var(--indicator-info-bg); }
+.indicator-chip.tone-success { background: var(--indicator-success-bg); }
+.indicator-chip.tone-warning { background: var(--indicator-warning-bg); }
+.indicator-chip.tone-danger { background: var(--indicator-danger-bg); }
 .checkout-link { margin: 0; font-size: 13px; }
 
 /* Table (list view) */
@@ -414,9 +459,10 @@ main, .panel-body { position: relative; }
 .doc-table .num { text-align: right; white-space: nowrap; }
 .doc-row { cursor: default; outline: none; }
 .doc-row[data-hovered] { background: var(--surface-2); }
-.doc-row[data-selected] { background: #f3f7fc; }
-.doc-row[data-current] { background: var(--primary-soft); }
-.doc-row[data-current] > td:first-child { box-shadow: inset 3px 0 0 var(--primary); }
+/* Folder table rows (.folder-row) look the same; they are native rows, not focusable themselves. */
+:is(.doc-row, .folder-row)[data-selected] { background: #f3f7fc; }
+:is(.doc-row, .folder-row)[data-current] { background: var(--primary-soft); }
+:is(.doc-row, .folder-row)[data-current] > td:first-child { box-shadow: inset 3px 0 0 var(--primary); }
 .doc-row[data-focus-visible] { outline: 2px solid var(--primary); outline-offset: -2px; }
 .doc-table th:focus-visible { outline-offset: -2px; }
 
@@ -475,7 +521,7 @@ main, .panel-body { position: relative; }
 .preview-panel :is(:focus-visible, [data-focus-visible]) { outline-color: #fff; }
 .preview-open:focus-visible { outline-offset: -3px; }
 .preview-caption { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-.preview-caption .card-text { min-width: 200px; }
+.preview-caption .card-text { min-width: min(200px, 100%); }
 .preview-caption :is(.doc-name-text, .doc-sub) { white-space: normal; overflow-wrap: anywhere; }
 .preview-count { color: var(--muted); white-space: nowrap; }
 
@@ -1169,7 +1215,7 @@ mark { background: var(--highlight-bg); color: var(--text); font-weight: 600; te
 /* Forced colours drop backgrounds and box shadows: an outline in a system colour keeps focus and selection visible. */
 @media (forced-colors: active) {
   .resize-handle:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
-  .lang-switch button[data-selected], .view-switch button[data-selected], .nav-site[aria-current], .doc-row[data-current], .hit[data-selected],
+  .lang-switch button[data-selected], .view-switch button[data-selected], .nav-site[aria-current], .doc-row[data-current], .folder-row[data-current], .hit[data-selected],
   .palette-item[data-focused] {
     outline: 2px solid Highlight; outline-offset: -4px;
   }

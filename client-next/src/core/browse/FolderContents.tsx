@@ -20,7 +20,9 @@ import { DescriptionTooltip } from './DescriptionTooltip';
 import { DocumentGrid } from './DocumentGrid';
 import { DocumentPreviewView } from './DocumentPreviewView';
 import { CheckBox, DocumentTable, InfoButton } from './DocumentTable';
-import { ChevronDownIcon, ExpandIcon, FolderIcon, GridIcon, ListIcon, PlusIcon } from './icons';
+import { ChevronDownIcon, CompactIcon, ExpandIcon, FolderIcon, GridIcon, ListIcon, PlusIcon } from './icons';
+import { FolderTable } from './FolderTable';
+import { NodeIndicators, PropertyLines } from './Indicator';
 import { ShowMore } from './ShowMore';
 import { useRevealSelected } from '../hooks/useRevealSelected';
 import { parseSort, SORT_VALUES, sortToOrderBy, type SortValue } from './sort';
@@ -28,6 +30,9 @@ import { useChangeSearch } from '../routerLocation';
 
 type View = 'list' | 'grid' | 'preview';
 const parseView = (raw: string | null): View => (raw === 'grid' || raw === 'preview' ? raw : 'list');
+
+type FolderView = 'list' | 'compact';
+const parseFolderView = (raw: string | null): FolderView => (raw === 'list' ? 'list' : 'compact');
 
 const SORT_LABEL: Record<SortValue, keyof Messages> = {
   'name:asc': 'sortNameAsc',
@@ -53,6 +58,7 @@ export function FolderContents({ folderId }: { folderId: string }) {
   const selectedId = params.get('sel');
   const [sort, setSort] = usePersistedState('browse.sort', parseSort);
   const [view, setView] = usePersistedState('browse.view', parseView);
+  const [folderViewPref, setFolderView] = usePersistedState('browse.folderView', parseFolderView);
   const folders = useChildren(folderId, { kind: 'folders', orderBy: sortToOrderBy(sort, 'folders') });
   const files = useChildren(folderId, { kind: 'files', orderBy: sortToOrderBy(sort, 'files') });
   const folder = useNode(folderId).data;
@@ -61,6 +67,8 @@ export function FolderContents({ folderId }: { folderId: string }) {
   const target: UploadTarget | null = folder ? { id: folder.id, name: folderName, allowed: can(folder, 'create', userId) } : null;
   // On a phone the details of an item (`?sel=`, else this folder) open in a sheet instead of the side panel.
   const mobile = useIsMobile();
+  // The mobile cards are already a one-column list.
+  const folderView = mobile ? 'compact' : folderViewPref;
   // Open for one folder, as the checked items are.
   const [infoIn, setInfoIn] = useState<string | null>(null);
   const infoOpen = infoIn === folderId;
@@ -147,6 +155,16 @@ export function FolderContents({ folderId }: { folderId: string }) {
               ))}
             </select>
           </label>
+          {!mobile && (
+            <div role="group" aria-label={t('folderViewMode')} className="view-switch">
+              <ToggleButton aria-label={t('folderViewList')} isSelected={folderView === 'list'} onChange={() => setFolderView('list')}>
+                <ListIcon />
+              </ToggleButton>
+              <ToggleButton aria-label={t('folderViewCompact')} isSelected={folderView === 'compact'} onChange={() => setFolderView('compact')}>
+                <CompactIcon />
+              </ToggleButton>
+            </div>
+          )}
           <div role="group" aria-label={t('viewMode')} className="view-switch">
             <ToggleButton aria-label={t('viewList')} isSelected={view === 'list'} onChange={() => setView('list')}>
               <ListIcon />
@@ -175,35 +193,41 @@ export function FolderContents({ folderId }: { folderId: string }) {
                 <h2 id="folders-heading" className="section-heading">
                   {t('foldersHeading')} <span className="section-count">{total(folders)}</span>
                 </h2>
-                <ul className="folder-grid">
-                  {folderItems.map((f) => (
-                    <li key={f.id} className={checkedIds.has(f.id) ? 'checked' : undefined}>
-                      <Checkbox
-                        className="check folder-check"
-                        aria-label={t('selectItem', { name: f.name })}
-                        isSelected={checkedIds.has(f.id)}
-                        onChange={(on) => toggleFolder(f.id, on)}
-                      >
-                        <CheckBox />
-                      </Checkbox>
-                      <DescriptionTooltip description={f.description}>
-                        <Link
-                          className={f.id === selectedId ? 'folder-card selected' : 'folder-card'}
-                          to={`/browse/${f.id}`}
-                          data-node-id={f.id}
-                          aria-current={f.id === selectedId || undefined}
+                {folderView === 'list' ? (
+                  <FolderTable folders={folderItems} selectedId={selectedId} checked={checkedIds} onCheck={toggleFolder} />
+                ) : (
+                  <ul className="folder-grid">
+                    {folderItems.map((f) => (
+                      <li key={f.id} className={checkedIds.has(f.id) ? 'checked' : undefined}>
+                        <Checkbox
+                          className="check folder-check"
+                          aria-label={t('selectItem', { name: f.name })}
+                          isSelected={checkedIds.has(f.id)}
+                          onChange={(on) => toggleFolder(f.id, on)}
                         >
-                          <span className="folder-icon"><FolderIcon /></span>
-                          <span className="card-text">
-                            <span className="doc-name-text">{f.name}</span>
-                            {f.title && <span className="doc-sub">{f.title}</span>}
-                          </span>
-                        </Link>
-                      </DescriptionTooltip>
-                      {mobile ? <InfoButton node={f} onInfo={openInfo} /> : <RowActions node={f} />}
-                    </li>
-                  ))}
-                </ul>
+                          <CheckBox />
+                        </Checkbox>
+                        <DescriptionTooltip description={f.description}>
+                          <Link
+                            className={f.id === selectedId ? 'folder-card selected' : 'folder-card'}
+                            to={`/browse/${f.id}`}
+                            data-node-id={f.id}
+                            aria-current={f.id === selectedId || undefined}
+                          >
+                            <span className="folder-icon"><FolderIcon /></span>
+                            <span className="card-text">
+                              <span className="doc-name-text">{f.name}</span>
+                              {f.title && <span className="doc-sub">{f.title}</span>}
+                              <PropertyLines node={f} view="grid" />
+                              <NodeIndicators node={f} view="grid" />
+                            </span>
+                          </Link>
+                        </DescriptionTooltip>
+                        {mobile ? <InfoButton node={f} onInfo={openInfo} /> : <RowActions node={f} />}
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {more(folders)}
               </section>
             )}

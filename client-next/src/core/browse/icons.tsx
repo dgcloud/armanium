@@ -12,6 +12,9 @@ export const ListIcon = () => <Icon><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 1
 export const GridIcon = () => (
   <Icon><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /></Icon>
 );
+export const CompactIcon = () => (
+  <Icon><rect x="3" y="3" width="18" height="5" rx="1" /><rect x="3" y="9.5" width="18" height="5" rx="1" /><rect x="3" y="16" width="18" height="5" rx="1" /></Icon>
+);
 export const ExpandIcon = () => <Icon><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></Icon>;
 export const ChevronLeftIcon = () => <Icon size={22}><path d="M15 6l-6 6 6 6" /></Icon>;
 export const ChevronRightIcon = () => <Icon size={22}><path d="M9 6l6 6-6 6" /></Icon>;
@@ -43,3 +46,9 @@ export const FileIcon = () => <Icon size={20}><path d="M14 3H6v18h12V7z" /><path
 export const DownloadIcon = () => <Icon size={20}><path d="M12 4v12M7 11l5 5 5-5M4 20h16" /></Icon>;
 export const BackIcon = () => <Icon size={22}><path d="M15 6l-6 6 6 6" /></Icon>;
 export const FilterIcon = () => <Icon size={16}><path d="M4 6h16M7 12h10M10 18h4" /></Icon>;
+export const CheckIcon = () => <Icon><path d="M5 12.5l4.5 4.5L19 7.5" /></Icon>;
+export const CrossIcon = () => <Icon><path d="M6 6l12 12M18 6L6 18" /></Icon>;
+export const ClockIcon = () => <Icon><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></Icon>;
+export const WarningIcon = () => <Icon><path d="M12 3l10 18H2z" /><path d="M12 10v4M12 17.5h.01" /></Icon>;
+export const FlagIcon = () => <Icon><path d="M5 21V4M5 4h12l-2 4 2 4H5" /></Icon>;
+export const DotIcon = () => <Icon fill="currentColor"><circle cx="12" cy="12" r="6" /></Icon>;
