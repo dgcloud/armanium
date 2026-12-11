@@ -28,6 +28,11 @@ Customers fork this repository and merge upstream updates. To keep merges confli
   routes, document actions, right-panel tabs, form field widgets, form validators,
   i18n overrides, theme tokens.
 - An extension point is added when a core feature first needs it, not in advance.
+- No third-party integrations in the core. The core talks to a stock repository through its public REST API; the one
+  exception is document editing (online editing through the OnlyOffice repository plugin). Integrations with other
+  products (AI and search platforms, workflow extensions, anything that needs its own server or something installed in
+  the repository) live in forks, in `src/custom/`. Each one would mean following a third party's API and releases and
+  testing against a stack the core does not run. A fork that lacks a hook can ask for an extension point.
 
 ## Configuration
 
