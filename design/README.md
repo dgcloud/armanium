@@ -23,6 +23,8 @@ invented sample data.
 | Behörigheter    | Permissions       | node `permissions` (`locallySet`, `inherited`, `isInheritanceEnabled`) |
 | Satta på det här objektet / Ärvda | Set on this item / Inherited | `locallySet` / `inherited` |
 | Alla            | Everyone          | `GROUP_EVERYONE`                 |
+| Regler          | Rules             | folder rules (rule web scripts; aspects `rule:rules`, `rule:ignoreInheritedRules`) |
+| Ärv regler från överordnade mappar | Inherit rules from parent folders | absence of `rule:ignoreInheritedRules` |
 | Utcheckad       | Checked out/locked| lock / working copy              |
 | Huvud-/delversion | Major/minor     | `majorVersion` on upload         |
 
@@ -101,6 +103,17 @@ invented sample data.
     Kopiera till…, Flytta till…, Hantera aspekter…, Ta bort; no Mer when nothing is left), tabs **Egenskaper / Behörigheter / Versioner / Kommentarer** (Properties / Permissions / Versions / Comments; Egenskaper replaces Detaljer).
     Behörigheter: the read tab of `Dokumentvy.dc.html`; with the right to change, a role select and a remove button per
     row, the inheritance checkbox (off asks first) and *Lägg till person eller grupp* (dialog: role, search, suggestions).
+    A folder has **Regler** after Behörigheter: the switch *Ärv regler från överordnade mappar* (a sentence without
+    the right to change), the folder's own rules (or "Mappen använder reglerna i <mapp>" for a linked folder) and
+    *Ärvda* with the folder each comes from as a link; per rule its title, *Inaktiverad*, *Körs när*, *Villkor*,
+    *Åtgärder*, subfolders and background. With the right to change permissions: *Ny regel*, and per own rule
+    *Redigera*, *Inaktivera*/*Aktivera* and *Ta bort* (asks first). *Ny regel*/*Redigera* open the rule dialog (wide):
+    *Titel*, *Beskrivning*, *Körs när* (three checkboxes), *Villkor* (rows with type, *Inte* and parameter fields;
+    none means all items), *Åtgärder* (at least one row), *Alternativ*; each row has *Ta bort*, each group *Lägg till*.
+    Value lists are combo boxes that filter as you type; folders and categories open their pickers. A site's document
+    library, Shared Files and My Files get two tabs, Egenskaper and Regler. Folders in the browse listing get a rules icon (a bolt,
+    filled for own rules, with an arrow from above for inherited ones; *Har regler*, *Ärver regler*, *Har egna och
+    ärvda regler* as tooltip and text alternative) beside the status indicators. Not in the mockups.
     Properties tab starts with a read-only summary, then **Taggar** and **Kategorier** (chips; a tag chip links to the
     search for that tag, a category chip shows the name and the muted parent path; with the right to change, an ×
     per chip, a *Lägg till tagg* field with suggestions and *Lägg till kategori*, a dialog with the category tree where

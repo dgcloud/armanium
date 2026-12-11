@@ -25,6 +25,8 @@ export interface AppConfig {
   listings: { columns: ListingColumn[]; indicators: ListingIndicator[] };
   /** Tags and categories in the Properties tab (off: that part is hidden and never requested). */
   classification: { tags: boolean; categories: boolean };
+  /** Folder rules: the Rules tab and the listing indicator (off: neither, and no rule requests). */
+  rules: { enabled: boolean };
 }
 
 /** The document views of the browse page: list, grid (thumbnails) and the large preview. */
@@ -123,6 +125,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   auth: { type: 'basic' },
   listings: { columns: [], indicators: [] },
   classification: { tags: true, categories: true },
+  rules: { enabled: true },
 };
 
 const isLanguage = (v: unknown): v is Language =>
@@ -251,10 +254,17 @@ export function parseConfig(json: unknown): AppConfig {
     }
   }
 
+  let rules = { ...DEFAULT_CONFIG.rules };
+  if (raw.rules !== undefined) {
+    const o = raw.rules as { enabled?: unknown } | null;
+    if (isObject(o) && typeof o.enabled === 'boolean') rules = { enabled: o.enabled };
+    else warn('rules', 'expected { "enabled": true or false }');
+  }
+
   return {
     appName: str('appName'), logoText: str('logoText'), logoUrl, languages, defaultLanguage, theme,
     searchFacets: parseSearchFacets(raw.searchFacets, warn), formsConfig, onlineEdit, sites, roots,
-    auth: parseAuth(raw.auth, warn), listings: parseListings(raw.listings, warn), classification,
+    auth: parseAuth(raw.auth, warn), listings: parseListings(raw.listings, warn), classification, rules,
   };
 }
 

@@ -34,6 +34,8 @@ import { getClassDefinition, type ClassDefinition } from '../api/model';
 import { AUTHORITY_PAGE_SIZE, findGroups, findPeople, getGroupName, getPersonName, type Authority } from '../api/permissions';
 import type { FormModel } from '../forms/resolve';
 import { findTags, listNodeTags, TAGS_PAGE_SIZE, type AppTag } from '../api/tags';
+import { getInheritedRules, getRuleConstraints, getRuleDefinitions, getRuleDetail, getRuleSet } from '../api/rules';
+import { inheritProbe } from '../rules/rules';
 import { CATEGORIES_PAGE_SIZE, getCategory, listNodeCategories, listSubcategories, ROOT_CATEGORY, type AppCategory } from '../api/categories';
 
 /** Query keys, exported so other code can invalidate. A shorter key matches all longer ones. */
@@ -86,6 +88,14 @@ export const queryKeys = {
   subcategories: (parentId: string) => ['categories', 'children', parentId] as const,
   category: (id: string) => ['categories', 'one', id] as const,
   categoryPath: (id: string) => ['categories', 'path', id] as const,
+  /** Everything about folder rules; a shorter key matches the longer ones below. */
+  rules: () => ['rules'] as const,
+  ruleSet: (folderId: string) => ['rules', 'set', folderId] as const,
+  inheritedRules: (folderId: string) => ['rules', 'inherited', folderId] as const,
+  rule: (folderId: string, ruleId: string) => ['rules', 'rule', folderId, ruleId] as const,
+  /** The action and condition definitions (not under `rules`: rule changes leave them). */
+  ruleDefinitions: () => ['ruleDefinitions'] as const,
+  ruleConstraints: () => ['ruleDefinitions', 'constraints'] as const,
   /** Everything about searches. */
   search: () => ['search'] as const,
   allSearchResults: () => ['search', 'results'] as const,
@@ -520,6 +530,69 @@ export function useCategoryPath(id: string | null) {
     retry: retryUnlessClientError,
     staleTime: 5 * 60_000,
   });
+}
+
+/** A folder's own (or linked) rules and what it inherits; nothing is asked with rules off in the config. */
+export function useRuleSet(folderId: string) {
+  return useQuery({
+    queryKey: queryKeys.ruleSet(folderId),
+    queryFn: () => getRuleSet(folderId),
+    enabled: getConfig().rules.enabled,
+    retry: retryUnlessClientError,
+  });
+}
+
+/** One rule with its conditions and actions, from the folder it is set on. */
+export function useRuleDetail(folderId: string, ruleId: string) {
+  return useQuery({ queryKey: queryKeys.rule(folderId, ruleId), queryFn: () => getRuleDetail(folderId, ruleId), retry: retryUnlessClientError });
+}
+
+/** The action and condition definitions, read once per UI language (a switch resets every query). */
+export function useRuleDefinitions() {
+  return useQuery({ queryKey: queryKeys.ruleDefinitions(), queryFn: getRuleDefinitions, staleTime: Infinity });
+}
+
+/**
+ * Names of folders and categories by node id (rule parameters). One that cannot be read is left out; one that answered
+ * 404 is not asked again on mount, and a 404 or 403 never shows a name cached before.
+ */
+export function useNodeNames(refs: { id: string; category: boolean }[]): Map<string, string> {
+  const qc = useQueryClient();
+  const found = useQueries({
+    queries: refs.map(({ id, category }) => {
+      const key = category ? queryKeys.category(id) : queryKeys.node(id);
+      const options = category
+        ? (categoryOptions(id) as { queryKey: readonly unknown[]; queryFn: () => Promise<{ name: string }> })
+        : { queryKey: key, queryFn: () => getNode(id), retry: retryUnlessClientError };
+      return { ...options, retryOnMount: !missing(qc, key) };
+    }),
+  });
+  return new Map(refs.flatMap(({ id }, i) => {
+    const { data, error } = found[i];
+    return data && !isNotFoundOrForbidden(error) ? [[id, data.name] as [string, string]] : [];
+  }));
+}
+
+/** The value lists of rule parameters (hundreds of aspects, properties, types), read once per UI language when the rule dialog opens. */
+export function useRuleConstraints() {
+  return useQuery({ queryKey: queryKeys.ruleConstraints(), queryFn: getRuleConstraints, staleTime: Infinity });
+}
+
+/**
+ * Whether the listed folders (siblings) inherit an enabled rule, false until known: one request for the whole
+ * listing, the inherited rules of the first folder that does not ignore them (see `inheritProbe`); none with rules
+ * off in the config or when every folder ignores inherited rules.
+ */
+export function useSiblingsInheritRules(folders: AppNode[]): boolean {
+  const probe = getConfig().rules.enabled ? inheritProbe(folders) : undefined;
+  const { data } = useQuery({
+    queryKey: queryKeys.inheritedRules(probe?.id ?? ''),
+    queryFn: () => getInheritedRules(probe!.id),
+    select: (rules) => rules.some((r) => !r.disabled),
+    enabled: !!probe,
+    retry: retryUnlessClientError,
+  });
+  return data ?? false;
 }
 
 export function flatItems(data: InfiniteData<Page<AppNode>> | undefined): AppNode[] {

@@ -2,7 +2,9 @@ import type { ReactNode } from 'react';
 import type { AppNode } from '../api/nodes';
 import { getConfig, type IndicatorIcon, type IndicatorValue, type ListingView } from '../config/config';
 import { useLanguage, useT } from '../i18n';
-import { CheckIcon, ClockIcon, CrossIcon, DotIcon, FlagIcon, InfoIcon, LockIcon, StarIcon, WarningIcon } from './icons';
+import type { Messages } from '../i18n/en';
+import type { RuleState } from '../rules/rules';
+import { CheckIcon, ClockIcon, CrossIcon, DotIcon, FlagIcon, InfoIcon, LockIcon, RuleIcon, StarIcon, WarningIcon } from './icons';
 import { indicatorsFor, localText, propertyLines } from './listings';
 
 const ICONS: Record<IndicatorIcon, () => ReactNode> = {
@@ -24,11 +26,30 @@ export function Indicator({ value }: { value: IndicatorValue }) {
   );
 }
 
-/** The configured status indicators of a node in a view, side by side; nothing when it has none. */
-export function NodeIndicators({ node, view }: { node: AppNode; view: ListingView }) {
+const RULE_LABEL: Record<RuleState, keyof Messages> = { own: 'ruleIndicatorOwn', inherited: 'ruleIndicatorInherited', both: 'ruleIndicatorBoth' };
+
+/** A folder's rules: an icon with the state as its text and tooltip. */
+function RuleIndicator({ state }: { state: RuleState }) {
+  const t = useT();
+  const label = t(RULE_LABEL[state]);
+  return (
+    <span className="indicator tone-neutral" title={label}>
+      <RuleIcon own={state !== 'inherited'} inherited={state !== 'own'} />
+      <span className="visually-hidden">{label}</span>
+    </span>
+  );
+}
+
+/** The configured status indicators of a node in a view, and a folder's `rules`, side by side; nothing when it has none. */
+export function NodeIndicators({ node, view, rules = null }: { node: AppNode; view: ListingView; rules?: RuleState | null }) {
   const found = indicatorsFor(getConfig().listings.indicators, view, node);
-  if (found.length === 0) return null;
-  return <span className="indicators">{found.map((f) => <Indicator key={f.property} value={f.value} />)}</span>;
+  if (found.length === 0 && !rules) return null;
+  return (
+    <span className="indicators">
+      {rules && <RuleIndicator state={rules} />}
+      {found.map((f) => <Indicator key={f.property} value={f.value} />)}
+    </span>
+  );
 }
 
 /** The configured property columns of a view as "Label: value" lines, for the cards and the compact list. */

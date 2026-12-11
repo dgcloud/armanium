@@ -600,6 +600,46 @@ row's role select does not offer a role the authority already holds in another r
 says the change may or may not have been made. Items below a changed folder load their permissions and actions again
 when shown.
 
+## Folder rules
+
+`src/core/rules/`, `src/core/api/rules.ts`. ACS Community has no v1 `rule-sets` endpoint (404), so the repository's web
+scripts are used, with the ticket in the header like the OnlyOffice calls: `GET /alfresco/s/api/node/
+workspace/SpacesStore/{id}/ruleset` (own or linked rules and the inherited ones, in `data`, keys left out when empty),
+`…/ruleset/inheritedrules`, `…/ruleset/rules/{ruleId}` (one rule, not wrapped), `/alfresco/s/api/actiondefinitions`
+and `actionconditiondefinitions` for the labels (in the UI language) and `/alfresco/s/api/actionConstraints` for the
+value lists. Writes: `POST …/ruleset/rules` (answers `{ data: { id, … } }`), `PUT …/ruleset/rules/{ruleId}` with the
+whole rule (answers it unwrapped) and `DELETE` (`{ success: true }`). Checked on ACS Community 26.1.
+
+- **Rules tab** of a folder, and of a site's document library, Shared Files and My Files (which then get two tabs,
+  Properties with what they showed before, and Rules): its own
+  rules, or the rules of the folder it is linked to (with a link to it), and the inherited ones with a link to the
+  folder each is set on. Each rule shows its title, description, when it runs, Disabled, and from the rule itself its
+  conditions ("Not:" for an inverted one) and actions with their parameter values as stored, whether it applies to
+  subfolders and runs in the background. A definition or parameter the repository does not describe shows its name.
+- **Inherit rules from parent folders**: a switch, with `update` on the folder, that adds or removes the aspect
+  `rule:ignoreInheritedRules`; without `update` a sentence says which.
+- **Listing indicator** (browse page, folder list and tiles): "Has rules" (aspect `rule:rules`), "Inherits rules" or
+  both. Inherited is one request per folder listing: the inherited rules of the first listed folder that does not
+  ignore them; if one is enabled, every listed sibling that does not ignore them inherits. Search, Favourites and the
+  trashcan show none.
+- **New rule, Edit, Disable/Enable, Delete** for the folder's own rules, offered with `updatePermissions` on the folder
+  (the repository refuses others with a 500 "Insufficient permissions to save a rule.", shown as "You do not have
+  permission…"). Linked and inherited rules stay read only. Delete asks first. Disable/Enable sends the whole rule as
+  read with `disabled` flipped.
+- **Rule dialog** (New and Edit): title, description, when it runs (at least one), conditions (none: "all items",
+  sent as `no-condition`; each with "Not"), actions (at least one), and the options disabled, applies to subfolders and
+  runs in the background. Parameter fields come from the definitions: a parameter with a `constraint` (or named
+  `property`: `ac-properties`) is a combo box that filters as you type and lists at most 50 at a time; `d:boolean` a
+  checkbox; `destination-folder`, `destination`, `approve-folder`, `reject-folder` the Copy/Move folder picker;
+  `category-value` the category tree; anything else text. Multi-valued parameters, `to_many` and `template_model` are not
+  shown. An edit starts from the rule as read and sends it back with only the changes (`rules/ruleForm.ts`): ids,
+  hidden parameter values, steps of unknown definitions and extra keys (a compensating action) go back untouched.
+- `rules.enabled: false` in `app.config.json` removes the tab and the indicator and makes no rule request; roots then
+  have no tabs, as before.
+
+Not included: linking a folder to another folder's rules, "run rules now", reordering rules, and editing a
+compensating (on-error) action (one that is there is kept).
+
 ## Shared Files and My Files
 
 The repository's Shared folder (everyone may add to it) and the signed-in user's home folder, browsed like a site's folders.

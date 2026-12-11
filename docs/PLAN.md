@@ -120,9 +120,16 @@ Hardening is better done once these are in, so they come before M7.
    categories). Not included: renaming or deleting tags, creating or managing categories, tags in listings, category
    counts, choosing several categories at once in a search.
 
+10. **Folder rules** (issue 2). Done: a Rules tab on folders and on the browse roots (own or linked rules, inherited
+    ones with their folder, conditions and actions in words), the "Inherit rules from parent folders" switch, a listing
+    indicator for own and inherited rules (one request per folder listing), and with `updatePermissions` New rule, Edit,
+    Disable/Enable and Delete, in a rule dialog with parameter fields from the definitions; an edit sends back what it
+    does not show. Through the repository's web scripts (Community has no v1 rule-sets); `rules.enabled` in
+    `app.config.json` (see `client-next/README.md`, Folder rules). Not done: linking to another folder's rules, "run
+    rules now", reordering, editing a compensating action.
+
 ## Ideas (nice to have, to be decided later)
 
-- Folder rules: a management UI for the repository's folder rules. Does it fit in the right panel?
 - Drag and drop in the UI: move files and folders.
 - Image management: resize, crop, view EXIF metadata.
 - Dashboard: a front page for the user with widgets.

@@ -8,6 +8,8 @@ test.use({ locale: 'en-US', timezoneId: 'UTC' });
 
 const API = '/alfresco/api/-default-/public/alfresco/versions/1';
 const state = (extra: Partial<MockState> = {}): MockState => ({ expired: false, ...extra });
+// A root's panel: the folder information, plus Rules (on by default); no properties form, permissions or comments.
+const ROOT_TABS = ['Properties', 'Rules'];
 const main = (page: Page) => page.getByRole('main');
 const heading = (page: Page) => main(page).getByRole('heading', { level: 1 });
 const nav = (page: Page) => page.getByRole('navigation', { name: /^(Browse|Bläddra)$/ });
@@ -178,7 +180,7 @@ test.describe('browsing', () => {
   test('the details panel of a root shows the folder information, not the properties form, and the location of an item', async ({ page }) => {
     await login(page, state(), '/browse/home-admin');
     await expect(details(page).getByRole('heading', { level: 3 })).toHaveText('My Files');
-    await expect(details(page).getByRole('tab')).toHaveCount(0);
+    await expect(details(page).getByRole('tab')).toHaveText(ROOT_TABS);
     await expect(details(page).getByText('Created')).toBeVisible();
     // Nothing of a site: no edit and members buttons, no visibility.
     await expect(main(page).getByRole('button', { name: /site|members|Edit/i })).toHaveCount(0);
@@ -199,14 +201,14 @@ test.describe('what is offered', () => {
       await login(page, state({ ops: { [id]: EVERYTHING } }), `/browse/${id}`);
       await expect(heading(page)).toHaveText(label);
       await expect(createButton(page)).toBeVisible();
-      await expect(details(page).getByRole('tab')).toHaveCount(0);
+      await expect(details(page).getByRole('tab')).toHaveText(ROOT_TABS);
       await expect(details(page).getByRole('button', { name: 'Favourite', exact: true })).toHaveCount(0);
       await expect(details(page).getByRole('button', { name: /Edit properties|Delete|Rename|Move to…|Copy to…|zip/ })).toHaveCount(0);
       expect(await panelMore(page).count()).toBe(0);
       // The same node chosen as the details' item (the repository's alias is the only way to it, but a URL says so too).
       await page.goto(`/browse/lib?sel=${id}`);
       await expect(details(page).getByRole('heading', { level: 3 })).toHaveText(label);
-      await expect(details(page).getByRole('tab')).toHaveCount(0);
+      await expect(details(page).getByRole('tab')).toHaveText(ROOT_TABS);
       expect(await panelMore(page).count()).toBe(0);
     });
   }
@@ -215,7 +217,7 @@ test.describe('what is offered', () => {
     await login(page, state(), '/browse/home-admin');
     expect(await offered(page, 'Projects')).toEqual(['Download as zip', 'Copy to…', 'Move to…', 'Delete']);
     await page.goto('/browse/home-admin?sel=home-admin-projects');
-    await expect(details(page).getByRole('tab')).toHaveText(['Properties', 'Permissions', /^Comments/]);
+    await expect(details(page).getByRole('tab')).toHaveText(['Properties', 'Permissions', 'Rules', /^Comments/]);
     await expect(details(page).getByRole('button', { name: 'Favourite', exact: true })).toBeVisible();
     expect(await panelHasItem(page, 'Delete')).toBe(true);
     await page.keyboard.press('Escape');
@@ -456,7 +458,7 @@ test.describe('the search details wait for the roots like the browse details', (
     expect(await panelHasItem(page, actions)).toBe(false);
     my.release();
     await expect(details(page).getByRole('heading', { level: 3 })).toHaveText('My Files');
-    await expect(details(page).getByRole('tab')).toHaveCount(0);
+    await expect(details(page).getByRole('tab')).toHaveText(ROOT_TABS);
     expect(await panelHasItem(page, actions)).toBe(false);
   });
 
@@ -479,7 +481,7 @@ test.describe('a root that failed to answer: nothing outside the sites and the o
     await expect(heading(page)).toHaveText('admin');
     await expect(createButton(page)).toBeVisible();
     await expect(details(page).getByRole('heading', { level: 3 })).toHaveText('admin');
-    await expect(details(page).getByRole('tab')).toHaveCount(0);
+    await expect(details(page).getByRole('tab')).toHaveText(ROOT_TABS);
     await expect(details(page).getByRole('button', { name: changing })).toHaveCount(0);
     expect(await panelMore(page).count()).toBe(0);
     await page.goto('/browse/user-homes');
@@ -490,7 +492,7 @@ test.describe('a root that failed to answer: nothing outside the sites and the o
     expect(items.filter((i) => changing.test(i) || /Copy|zip/.test(i))).toEqual([]);
     await page.goto('/browse/user-homes?sel=home-admin');
     await expect(details(page).getByRole('heading', { level: 3 })).toHaveText('admin');
-    await expect(details(page).getByRole('tab')).toHaveCount(0);
+    await expect(details(page).getByRole('tab')).toHaveText(ROOT_TABS);
     await expect(details(page).getByRole('button', { name: changing })).toHaveCount(0);
     expect(await panelHasItem(page, changing)).toBe(false);
   });
@@ -498,7 +500,7 @@ test.describe('a root that failed to answer: nothing outside the sites and the o
   test('a folder inside the failed home is not known to be outside a root: nothing that changes it either', async ({ page }) => {
     await openWithMy(page, 500, '/browse/home-admin?sel=home-admin-projects', { ops: { 'home-admin-projects': EVERYTHING } });
     await expect(details(page).getByRole('heading', { level: 3 })).toHaveText('Projects');
-    await expect(details(page).getByRole('tab')).toHaveCount(0);
+    await expect(details(page).getByRole('tab')).toHaveText(ROOT_TABS);
     await expect(details(page).getByRole('button', { name: changing })).toHaveCount(0);
     expect(await panelHasItem(page, changing)).toBe(false);
   });
@@ -516,7 +518,7 @@ test.describe('a root that failed to answer: nothing outside the sites and the o
     await expect(details(page).getByRole('tab', { name: 'Permissions' })).toBeVisible();
     await page.goto('/browse/home-admin-projects');
     await expect(details(page).getByRole('heading', { level: 3 })).toHaveText('Projects');
-    await expect(details(page).getByRole('tab')).toHaveCount(0);
+    await expect(details(page).getByRole('tab')).toHaveText(ROOT_TABS);
     expect(await panelHasItem(page, changing)).toBe(false);
   });
 
@@ -543,7 +545,7 @@ test.describe('a root that failed to answer: nothing outside the sites and the o
     await expect(heading(page)).toHaveText('Shared');
     await expect(crumbs(page)).toHaveText(['Company Home', 'Shared']);
     await expect(details(page).getByRole('heading', { level: 3 })).toHaveText('Shared');
-    await expect(details(page).getByRole('tab')).toHaveCount(0);
+    await expect(details(page).getByRole('tab')).toHaveText(ROOT_TABS);
     await expect(details(page).getByRole('button', { name: changing })).toHaveCount(0);
     expect(await panelMore(page).count()).toBe(0);
     await page.goto('/browse/home-admin');

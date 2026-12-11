@@ -52,7 +52,7 @@ const rows = (list: ReturnType<typeof local>) => list.getByRole('listitem');
 
 test('the tab follows Properties on the folder panel, the document panel and the document page', async ({ page }) => {
   await open(page, '/browse/case');
-  await expect(details(page).getByRole('tab')).toHaveText(['Properties', 'Permissions', 'Comments (0)']);
+  await expect(details(page).getByRole('tab')).toHaveText(['Properties', 'Permissions', 'Rules', 'Comments (0)']);
   await page.goto('/browse/case?sel=case-doc');
   await expect(details(page).getByRole('tab')).toHaveText(['Properties', 'Permissions', 'Versions', 'Comments (0)']);
   await page.goto('/document/case-doc');
