@@ -998,10 +998,10 @@ a.class-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; whi
 .aspect-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
 
 /* ---- Permissions tab and the Add user or group dialog ---- */
-.perm-tab { display: flex; flex-direction: column; gap: 14px; }
+.perm-tab, .rules-tab { display: flex; flex-direction: column; gap: 14px; }
 .perm-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .perm-head p { margin: 0; }
-.perm-tab [aria-disabled='true'], .perm-picks [aria-disabled='true'] { cursor: default; opacity: 0.6; }
+.perm-tab [aria-disabled='true'], .perm-picks [aria-disabled='true'], .rules-tab [aria-disabled='true'] { cursor: default; opacity: 0.6; }
 .perm-list, .perm-picks { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
 .perm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .perm-icon {
@@ -1024,6 +1024,30 @@ a.class-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; whi
 .perm-pick:not([aria-disabled='true']):hover { background: var(--surface-2); }
 .perm-detail { font-size: 12px; }
 .perm-name .perm-detail { display: block; font-weight: 400; }
+/* ---- Rules tab ---- */
+.rules-tab > p { margin: 0; }
+.rule-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.rule { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--border); min-width: 0; }
+.rule-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.rule-title { font-weight: 600; overflow-wrap: anywhere; }
+.rule-disabled { padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 600; color: var(--chip-text); background: var(--chip-bg); }
+.rule-description { margin: 0; overflow-wrap: anywhere; }
+.rule-steps { margin: 0; padding: 0; list-style: none; }
+.rule-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Rule dialog: one bordered box per condition or action row. */
+.rule-steps-set { display: flex; flex-direction: column; gap: 8px; }
+.rule-row { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); }
+.rule-row-remove, .rule-pick { align-self: flex-start; }
+.rule-form select {
+  padding: 7px 9px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit;
+}
+.rule-form [aria-invalid='true'], .rule-form input[data-invalid] { border-color: #b71c1c; }
+.rule-chosen { overflow-wrap: anywhere; }
+.combo-row { display: flex; gap: 6px; }
+.combo-row input { flex: 1; min-width: 0; }
+.combo-popover { width: var(--trigger-width); max-height: 300px; overflow: auto; }
+.combo-value { font-size: 12px; }
+.combo-empty { margin: 0; padding: 8px 12px; }
 /* Site members dialog: filter and Add on one row. */
 .member-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .member-tools .nav-filter { flex: 1 1 200px; margin: 0; }

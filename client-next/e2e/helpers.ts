@@ -16,6 +16,11 @@ const PNG_FIXTURE = readFileSync(new URL('./fixtures/pixel.png', import.meta.url
 type ModelProperty = { id: string; title?: string; dataType: string; isMultiValued?: boolean; defaultValue?: string; constraints?: { type: string; description?: string; parameters: Record<string, unknown> }[] };
 type ModelClass = { id: string; parentId?: string; mandatoryAspects?: string[]; properties: ModelProperty[] };
 export const MODEL: Record<string, { kind: 'type' | 'aspect'; en: ModelClass; sv: ModelClass }> = JSON.parse(readFileSync(new URL('./fixtures/model.json', import.meta.url), 'utf8'));
+// The rule model's aspects (no properties), so their folders' aspects can be written back.
+for (const [id, title] of [['rule:rules', 'Rules'], ['rule:ignoreInheritedRules', 'Ignore Inherited Rules']]) {
+  const def = { id, title, properties: [], mandatoryAspects: [] } as ModelClass;
+  MODEL[id] = { kind: 'aspect', en: def, sv: def };
+}
 /** 60 pages of about 23 kB: big enough (over 2 x 256 kB) that pdf.js loads it with range requests. */
 export const BIG_PDF = pdf(60, 500);
 /** The language a request asks for (Accept-Language), as the repository picks its texts: sv or the default en. */
@@ -419,6 +424,29 @@ export interface MockState {
   categories?: MockCategory[];
   /** A repository older than ACS 7.4: every category endpoint answers 404. */
   noCategories?: boolean;
+  /** Folder rules by folder id (see `ruleResponse`); such a folder gets the aspect rule:rules. */
+  rules?: Record<string, MockRule[]>;
+  /** Folders that use another folder's rules (folder id -> that folder's id); they get rule:rules too. */
+  ruleLinks?: Record<string, string>;
+  /** Filled by the mock: the path of each request to the rule web scripts. */
+  ruleRequests?: string[];
+  /** The repository refuses rule writes (500 "Insufficient permissions"), as for a user without updatePermissions. */
+  refuseRuleWrites?: boolean;
+}
+
+/** A rule as the web scripts describe it; conditions default to "All Items". */
+export interface MockRule {
+  id: string;
+  title: string;
+  description?: string;
+  ruleType: ('inbound' | 'update' | 'outbound')[];
+  disabled?: boolean;
+  applyToChildren?: boolean;
+  executeAsynchronously?: boolean;
+  conditions?: { name: string; invert?: boolean; params?: Record<string, unknown> }[];
+  actions?: { name: string; params?: Record<string, unknown> }[];
+  /** Set by the mock on a create or update: the rule as the client sent it; the detail answers it (with ids) as stored. */
+  raw?: Record<string, unknown>;
 }
 
 export interface MockCategory {
@@ -855,6 +883,10 @@ export async function mockBackend(page: Pick<Page, 'route'>, state: MockState = 
   for (const { node, by = 'admin', at } of state.deleted ?? []) trash.set(node.id, { nodes: [{ ...node }], by, at });
   const writes = (state.writes = []);
   state.pluginRequests = [];
+  state.ruleRequests = [];
+  for (const n of allNodes) {
+    if (state.rules?.[n.id]?.length || state.ruleLinks?.[n.id]) n.aspects = [...new Set([...(n.aspects ?? []), 'rule:rules'])];
+  }
   await page.route(
     (url) => url.pathname.startsWith('/alfresco/'),
     (route) => {
@@ -875,6 +907,8 @@ export async function mockBackend(page: Pick<Page, 'route'>, state: MockState = 
       const opsIfAsked = (n: MockNode) => (asked('allowableOperations') ? opsOf(n) : undefined);
       const plugin = onlyOfficeResponse(route, state, user, allNodes, opsOf);
       if (plugin) return plugin;
+      const rules = ruleResponse(route, state, allNodes, opsOf);
+      if (rules) return rules;
       const zip = downloadResponse(route, state, user);
       if (zip) return zip;
       const comment = commentResponse(route, state, user, opsOf);
@@ -1392,6 +1426,188 @@ export async function mockDocumentServer(page: Pick<Page, 'route'>, { broken = f
           } };`,
         }),
   );
+}
+
+// ---- Folder rules: the repository's web scripts as ACS Community 26.1 answers them (it has no v1 rule-sets). ----
+
+const RULE_SCRIPTS = '/alfresco/s/api/';
+const STORE = '/api/node/workspace/SpacesStore';
+/** Parameters: name, label, type, then optionally mandatory (default true) and the constraint naming its values. */
+type ParamSpec = [string, string, string, boolean?, string?];
+const defn = (name: string, displayLabel: string, params: ParamSpec[] = []) => ({
+  name, displayLabel, description: '', adHocPropertiesAllowed: false,
+  parameterDefinitions: params.map(([n, label, type, mandatory = true, constraint]) => ({
+    name: n, displayLabel: label, type, isMultiValued: false, isMandatory: mandatory, ...(constraint && { constraint }),
+  })),
+});
+/** A few of the stock definitions, with their English labels. */
+const ACTION_DEFINITIONS = [
+  { ...defn('extract-metadata', 'Extract common metadata fields'), applicableTypes: ['cm:content'] },
+  { ...defn('add-features', 'Add aspect', [['aspect-name', 'Aspect', 'd:qname', true, 'ac-aspects']]), adHocPropertiesAllowed: true, applicableTypes: [] },
+  // Shares `aspect-name` with add-features, as the stock definitions do.
+  { ...defn('remove-features', 'Remove aspect', [['aspect-name', 'Aspect', 'd:qname', true, 'ac-aspects']]), applicableTypes: [] },
+  { ...defn('copy', 'Copy', [['destination-folder', 'Destination folder', 'd:noderef'], ['deep-copy', 'Deep copy', 'd:boolean', false]]), applicableTypes: [] },
+  { ...defn('move', 'Move', [['destination-folder', 'Destination folder', 'd:noderef']]), applicableTypes: [] },
+];
+const CONDITION_DEFINITIONS = [
+  defn('no-condition', 'All Items'),
+  defn('composite-condition', 'Composite condition'),
+  defn('compare-mime-type', 'Content of mimetype', [['property', 'Property', 'd:qname', false], ['value', 'Value', 'd:any', true, 'ac-mimetypes']]),
+  defn('has-aspect', 'Has aspect', [['aspect', 'Aspect', 'd:qname', true, 'ac-aspects']]),
+  // Shares `property` and `value` with compare-mime-type, as the stock definitions do.
+  defn('compare-property-value', 'Property value', [
+    ['property', 'Property', 'd:qname', false], ['value', 'Value', 'd:any'], ['operation', 'Operation', 'd:text', false, 'ac-compare-operations'],
+  ]),
+];
+/** A few values of the constraint lists (the real ones have up to 500), with their English labels. */
+const ACTION_CONSTRAINTS = [
+  { name: 'ac-aspects', values: [
+    { value: 'cm:versionable', displayLabel: 'Versionable' }, { value: 'cm:titled', displayLabel: 'Titled' },
+    { value: 'cm:dublincore', displayLabel: 'Dublin Core' }, { value: 'cm:taggable', displayLabel: 'Taggable' },
+  ] },
+  { name: 'ac-mimetypes', values: [{ value: 'application/pdf', displayLabel: 'Adobe PDF Document' }, { value: 'text/plain', displayLabel: 'Plain Text' }] },
+  // More than the 50 a combo box lists at once.
+  { name: 'ac-properties', values: [
+    { value: 'cm:name', displayLabel: 'Name' }, { value: 'cm:title', displayLabel: 'Title' },
+    ...Array.from({ length: 58 }, (_, i) => ({ value: `my:prop${i + 1}`, displayLabel: `Property ${i + 1}` })),
+  ] },
+  { name: 'ac-compare-operations', values: [{ value: 'EQUALS', displayLabel: 'Equals' }, { value: 'CONTAINS', displayLabel: 'Contains' }] },
+];
+
+/**
+ * The rule web scripts: a folder's rule set, what it inherits and one rule, as ACS Community 26.1 answers: wrapped in
+ * `data` except a single rule, keys with nothing in them left out of the rule set. A folder inherits the rules its
+ * parents apply to subfolders, up to and including the first that ignores inherited rules (rule:ignoreInheritedRules);
+ * one with that aspect inherits nothing. Disabled rules are listed too. Writes (recorded in `writes`) as the repository
+ * answers them: create `{ data: { id, … } }`, update the rule unwrapped, delete `{ success: true }`; the first rule adds
+ * rule:rules to the folder, deleting the last takes it away; without updatePermissions a write is 500.
+ */
+function ruleResponse(route: Route, state: MockState, nodes: MockNode[], opsOf: (n: MockNode) => string[]) {
+  const request = route.request();
+  const method = request.method();
+  const { pathname } = new URL(request.url());
+  if (!pathname.startsWith(RULE_SCRIPTS)) return null;
+  state.ruleRequests!.push(pathname);
+  const failure = (code: number, message: string) => json({ status: { code, name: '', description: '' }, message }, code);
+  if (pathname === `${RULE_SCRIPTS}actiondefinitions`) return route.fulfill(json({ data: ACTION_DEFINITIONS }));
+  if (pathname === `${RULE_SCRIPTS}actionconditiondefinitions`) return route.fulfill(json({ data: CONDITION_DEFINITIONS }));
+  if (pathname === `${RULE_SCRIPTS}actionConstraints`) return route.fulfill(json({ data: ACTION_CONSTRAINTS }));
+  const match = pathname.match(/^\/alfresco\/s\/api\/node\/workspace\/SpacesStore\/([^/]+)\/ruleset(?:\/(inheritedrules)|\/rules(?:\/([^/]+))?)?$/);
+  const folder = match && nodes.find((n) => n.id === match[1] && n.isFolder);
+  if (!folder) return route.fulfill(failure(404, `Unable to find folder ${match?.[1]}`));
+  if (method !== 'GET') return ruleWrite(route, state, folder, match![3], opsOf, failure);
+  const owner = (id: string) => state.ruleLinks?.[id] ?? id;
+  const ruleSet = (id: string) => (state.rules?.[owner(id)] ?? []).map((rule) => ({ rule, at: owner(id) }));
+  const ignores = (n: MockNode) => !!n.aspects?.includes('rule:ignoreInheritedRules');
+  const inherited: ReturnType<typeof ruleSet> = [];
+  for (let p = nodes.find((n) => n.id === folder.parentId); p && !ignores(folder); p = nodes.find((n) => n.id === p!.parentId)) {
+    inherited.unshift(...ruleSet(p.id).filter((r) => r.rule.applyToChildren));
+    if (ignores(p)) break;
+  }
+  const ruleUrl = (at: string, id: string) => `${STORE}/${at}/ruleset/rules/${id}`;
+  const summary = ({ rule, at }: { rule: MockRule; at: string }) => ({
+    id: rule.id, title: rule.title, description: rule.description ?? '', ruleType: rule.ruleType, disabled: !!rule.disabled,
+    owningNode: { nodeRef: `workspace://SpacesStore/${at}`, name: nodes.find((n) => n.id === at)?.name ?? '' },
+    url: ruleUrl(at, rule.id),
+  });
+  if (match![2]) return route.fulfill(json({ data: inherited.map(summary) }));
+  if (match![3]) {
+    const found = ruleSet(folder.id).find((r) => r.rule.id === match![3]);
+    if (!found) return route.fulfill(failure(404, `Unable to find rule ${match![3]}`));
+    const { rule, at } = found;
+    const url = ruleUrl(at, rule.id);
+    if (rule.raw) {
+      // As stored, with the actionContext the repository adds to every rule action on read.
+      const action = rule.raw.action as { actions?: MockStep[] } | undefined;
+      const actions = action?.actions?.map((a) => ({ ...a, parameterValues: { ...a.parameterValues, actionContext: 'rule' } }));
+      return route.fulfill(json({ ...rule.raw, ...(action && { action: { ...action, actions } }), ...summary(found) }));
+    }
+    return route.fulfill(json({
+      ...summary(found), applyToChildren: !!rule.applyToChildren, executeAsynchronously: !!rule.executeAsynchronously,
+      action: {
+        id: `${rule.id}-action`, actionDefinitionName: 'composite-action', executeAsync: false,
+        actions: (rule.actions ?? []).map((a, i) => ({
+          id: `${rule.id}-a${i}`, actionDefinitionName: a.name, parameterValues: { ...a.params, actionContext: 'rule' }, executeAsync: false, url: `${url}/action/actions/${i}`,
+        })),
+        conditions: (rule.conditions ?? [{ name: 'no-condition' }]).map((c, i) => ({
+          id: `${rule.id}-c${i}`, conditionDefinitionName: c.name, invertCondition: !!c.invert, ...(c.params && { parameterValues: c.params }), url: `${url}/action/conditions/${i}`,
+        })),
+        url: `${url}/action/actions/${rule.id}-action`,
+      },
+    }));
+  }
+  const own = ruleSet(folder.id);
+  const linkedFrom = Object.entries(state.ruleLinks ?? {}).filter(([, to]) => to === folder.id).map(([from]) => `${STORE}/${from}/ruleset`);
+  return route.fulfill(json({ data: {
+    ...(own.length > 0 && { rules: own.map(summary) }),
+    ...(inherited.length > 0 && { inheritedRules: inherited.map(summary) }),
+    ...(state.ruleLinks?.[folder.id] && { linkedToRuleSet: `${STORE}/${state.ruleLinks[folder.id]}/ruleset` }),
+    ...(linkedFrom.length > 0 && { linkedFromRuleSets: linkedFrom }),
+    url: `${STORE}/${folder.id}/ruleset`,
+  } }));
+}
+
+type MockStep = { actionDefinitionName?: string; conditionDefinitionName?: string; parameterValues?: Record<string, unknown> };
+
+/** Create (no rule id), update or delete one of the folder's own rules; see `ruleResponse`. */
+function ruleWrite(
+  route: Route, state: MockState, folder: MockNode, ruleId: string | undefined, opsOf: (n: MockNode) => string[],
+  failure: (code: number, message: string) => ReturnType<typeof json>,
+) {
+  const request = route.request();
+  const method = request.method();
+  state.writes!.push({ method, path: new URL(request.url()).pathname, body: request.postData() });
+  if (state.refuseRuleWrites || !opsOf(folder).includes('updatePermissions')) {
+    return route.fulfill(json({ status: { code: 500, name: 'Internal Error', description: '' }, message: '00110042 Insufficient permissions to save a rule.' }, 500));
+  }
+  // Like ACS 26.1: the actionContext the repository adds to rule actions on read is refused back (by `copy` and others;
+  // stricter here: by every step), and put back by the repository itself.
+  if (method !== 'DELETE') {
+    const action = ((request.postDataJSON() ?? {}) as { action?: { conditions?: MockStep[]; actions?: MockStep[]; compensatingAction?: MockStep } }).action ?? {};
+    const refused = [...(action.conditions ?? []), ...(action.actions ?? []), ...(action.compensatingAction ? [action.compensatingAction] : [])]
+      .find((step) => step.parameterValues && 'actionContext' in step.parameterValues);
+    if (refused) {
+      const name = refused.actionDefinitionName ?? refused.conditionDefinitionName;
+      return route.fulfill(json({ status: { code: 500, name: 'Internal Error', description: '' }, message: `00110043 Invalid parameter actionContext for action/condition ${name}` }, 500));
+    }
+  }
+  const rules = ((state.rules ??= {})[folder.id] ??= []);
+  // Replaced, not changed in place: the array may be shared with the fixture.
+  const aspects = folder.aspects ?? [];
+  const url = (id: string) => `${STORE}/${folder.id}/ruleset/rules/${id}`;
+  if (method === 'POST' && !ruleId) {
+    const body = request.postDataJSON() as Record<string, unknown>;
+    const id = `rule-${rules.length + 1}-${Date.now()}`;
+    // The repository gives the composite action and each step an id.
+    const action = body.action as { conditions?: Record<string, unknown>[]; actions?: Record<string, unknown>[] };
+    const raw = {
+      ...body, id,
+      action: {
+        ...action, id: `${id}-action`,
+        conditions: (action.conditions ?? []).map((c, i) => ({ ...c, id: `${id}-c${i}` })),
+        actions: (action.actions ?? []).map((a, i) => ({ ...a, id: `${id}-a${i}` })),
+      },
+    };
+    rules.push({ id, title: String(body.title), description: String(body.description ?? ''), ruleType: body.ruleType as MockRule['ruleType'], disabled: !!body.disabled, applyToChildren: !!body.applyToChildren, raw });
+    if (!aspects.includes('rule:rules')) folder.aspects = [...aspects, 'rule:rules'];
+    return route.fulfill(json({ data: { id, title: body.title, description: body.description ?? '', ruleType: body.ruleType, disabled: !!body.disabled, url: url(id) } }));
+  }
+  const at = rules.findIndex((r) => r.id === ruleId);
+  if (at < 0) return route.fulfill(failure(404, `Unable to find rule ${ruleId}`));
+  if (method === 'PUT') {
+    const body = request.postDataJSON() as Record<string, unknown>;
+    rules[at] = {
+      ...rules[at], title: String(body.title), description: String(body.description ?? ''), ruleType: body.ruleType as MockRule['ruleType'],
+      disabled: !!body.disabled, applyToChildren: !!body.applyToChildren, executeAsynchronously: !!body.executeAsynchronously, raw: body,
+    };
+    return route.fulfill(json({ ...body, id: ruleId, url: url(ruleId!) }));
+  }
+  if (method === 'DELETE') {
+    rules.splice(at, 1);
+    if (rules.length === 0) folder.aspects = aspects.filter((a) => a !== 'rule:rules');
+    return route.fulfill(json({ success: true }));
+  }
+  return route.fulfill(failure(405, `mock: ${method} is not a rule write`));
 }
 
 // ---- Comments, as the real API (ACS 26.1) answers. ----

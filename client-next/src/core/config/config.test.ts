@@ -65,6 +65,14 @@ describe('parseConfig', () => {
     expect(warn).toHaveBeenCalledTimes(5);
   });
 
+  it('shows folder rules unless switched off, and refuses anything but { enabled: boolean }', () => {
+    expect(DEFAULT_CONFIG.rules).toEqual({ enabled: true });
+    expect(parseConfig({ rules: { enabled: false } }).rules).toEqual({ enabled: false });
+    expect(warn).not.toHaveBeenCalled();
+    for (const bad of [false, null, [], {}, { enabled: 'no' }]) expect(parseConfig({ rules: bad }).rules).toEqual({ enabled: true });
+    expect(warn).toHaveBeenCalledTimes(5);
+  });
+
   it('accepts a valid config unchanged', () => {
     const json = {
       appName: 'Archive',
@@ -74,10 +82,11 @@ describe('parseConfig', () => {
       defaultLanguage: 'sv',
       theme: { '--header-bg': '#003300', '--primary': '#005500' },
     };
-    // searchFacets, formsConfig, onlineEdit, sites, roots, auth, listings and classification were added later; leaving them out keeps the defaults.
+    // searchFacets, formsConfig, onlineEdit, sites, roots, auth, listings, classification and rules were added later; leaving them out keeps the defaults.
     expect(parseConfig(json)).toEqual({
       ...json, searchFacets: DEFAULT_CONFIG.searchFacets, formsConfig: 'forms.config.json', onlineEdit: { enabled: false }, sites: DEFAULT_CONFIG.sites,
       roots: DEFAULT_CONFIG.roots, auth: { type: 'basic' }, listings: { columns: [], indicators: [] }, classification: { tags: true, categories: true },
+      rules: { enabled: true },
     });
     expect(warn).not.toHaveBeenCalled();
   });

@@ -39,6 +39,9 @@ npm run dev
 - Every text the user sees goes through the dictionaries, in both `en.ts` and `sv.ts`.
 - The client works against a stock repository through the public REST API. A change must not
   require anything installed in Alfresco.
+- No integrations with other products in the core, except for document editing. An integration
+  belongs in a fork's `src/custom/`; if the core lacks the hook your fork needs, open an issue
+  for that extension point.
 - Actions are offered from the node's `allowableOperations`, not from guesses about roles.
 - Lists from the repository (sites, people, groups, folders) must page and filter.
 - Keep to WCAG 2.1 AA: everything works with the keyboard, has an accessible name and keeps

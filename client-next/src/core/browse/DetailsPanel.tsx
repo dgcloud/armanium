@@ -23,6 +23,8 @@ import { CheckoutLink } from '../checkout/CheckoutLink';
 import { PropertiesTab, requestPropertiesEdit } from '../forms/PropertiesTab';
 import { Markdown } from '../markdown/Markdown';
 import { PermissionsTab } from '../permissions/PermissionsTab';
+import { RulesTab } from '../rules/RulesTab';
+import { getConfig } from '../config/config';
 
 export function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -242,13 +244,29 @@ export function FolderDetails({ node, name, lead, children }: DetailsProps & { n
       </div>
       {lead}
       <Actions node={node} label="folderActions" />
-      {isBrowseRoot(node) ? (
+      {isBrowseRoot(node) && !getConfig().rules.enabled ? (
         <FolderInfo node={node}>{children}</FolderInfo>
+      ) : isBrowseRoot(node) ? (
+        // Roots have no properties form, permissions or comments here, but a document library is where rules are set most.
+        // Its own key: going to a folder must not reuse these tabs (react-aria refuses a tab whose id changes).
+        <Tabs key="root" className="tabs" {...tabs}>
+          <TabList className="tab-list" aria-label={t('folderTabs')}>
+            <Tab id="details" className="tab">{t('tabProperties')}</Tab>
+            <Tab id="rules" className="tab">{t('tabRules')}</Tab>
+          </TabList>
+          <TabPanel id="details" className="tab-panel" shouldForceMount>
+            <FolderInfo node={node}>{children}</FolderInfo>
+          </TabPanel>
+          <TabPanel id="rules" className="tab-panel">
+            <RulesTab node={node} />
+          </TabPanel>
+        </Tabs>
       ) : (
         <Tabs className="tabs" {...tabs}>
           <TabList className="tab-list" aria-label={t('folderTabs')}>
             <Tab id="details" className="tab">{t('tabProperties')}</Tab>
             <Tab id="permissions" className="tab">{t('tabPermissions')}</Tab>
+            {getConfig().rules.enabled && <Tab id="rules" className="tab">{t('tabRules')}</Tab>}
             <Tab id="comments" className="tab"><CommentsTabLabel node={node} /></Tab>
           </TabList>
           <TabPanel id="details" className="tab-panel" shouldForceMount>
@@ -258,6 +276,11 @@ export function FolderDetails({ node, name, lead, children }: DetailsProps & { n
           <TabPanel id="permissions" className="tab-panel">
             <PermissionsTab node={node} />
           </TabPanel>
+          {getConfig().rules.enabled && (
+            <TabPanel id="rules" className="tab-panel">
+              <RulesTab node={node} />
+            </TabPanel>
+          )}
           <TabPanel id="comments" className="tab-panel">
             <CommentList node={node} />
           </TabPanel>

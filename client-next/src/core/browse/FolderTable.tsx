@@ -11,6 +11,7 @@ import { DescriptionTooltip } from './DescriptionTooltip';
 import { CheckBox } from './DocumentTable';
 import { FolderIcon } from './icons';
 import { NodeIndicators } from './Indicator';
+import { ruleState } from '../rules/rules';
 import { columnsFor, formatValue, hasIndicators, localText } from './listings';
 
 interface Cell {
@@ -45,8 +46,10 @@ const COLUMNS: { id: string; header: keyof Messages; cell: (f: AppNode, c: Cell)
 ];
 
 /** The folders of the browse page as a table (the "list" folder view); looks as the document table. */
-export function FolderTable({ folders, selectedId, checked, onCheck }: {
+export function FolderTable({ folders, selectedId, checked, onCheck, inheritsRules }: {
   folders: AppNode[];
+  /** The listed folders inherit an enabled rule (see `useSiblingsInheritRules`). */
+  inheritsRules: boolean;
   /** The current item (`?sel=`). */
   selectedId: string | null;
   checked: Set<string>;
@@ -56,7 +59,7 @@ export function FolderTable({ folders, selectedId, checked, onCheck }: {
   const { language } = useLanguage();
   const { listings } = getConfig();
   const columns = columnsFor(listings.columns, 'list', folders);
-  const indicatorCol = hasIndicators(listings.indicators, 'list', folders);
+  const indicatorCol = hasIndicators(listings.indicators, 'list', folders) || folders.some((f) => ruleState(f, inheritsRules));
   const words = { yes: t('formYes'), no: t('formNo') };
   return (
     <div className="table-wrap">
@@ -80,7 +83,7 @@ export function FolderTable({ folders, selectedId, checked, onCheck }: {
                 </Checkbox>
               </td>
               <td><span className="folder-icon"><FolderIcon /></span></td>
-              {indicatorCol && <td><NodeIndicators node={f} view="list" /></td>}
+              {indicatorCol && <td><NodeIndicators node={f} view="list" rules={ruleState(f, inheritsRules)} /></td>}
               {COLUMNS.map((c) => <td key={c.id}>{c.cell(f, { language, selectedId })}</td>)}
               {columns.map((c) => <td key={c.property}>{formatValue(c, f, language, words)}</td>)}
               <td><RowActions node={f} /></td>

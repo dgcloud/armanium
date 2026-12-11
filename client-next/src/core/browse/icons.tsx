@@ -51,4 +51,11 @@ export const CrossIcon = () => <Icon><path d="M6 6l12 12M18 6L6 18" /></Icon>;
 export const ClockIcon = () => <Icon><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></Icon>;
 export const WarningIcon = () => <Icon><path d="M12 3l10 18H2z" /><path d="M12 10v4M12 17.5h.01" /></Icon>;
 export const FlagIcon = () => <Icon><path d="M5 21V4M5 4h12l-2 4 2 4H5" /></Icon>;
+/** A bolt, filled for rules of the folder's own; an arrow from above at its left for inherited ones. */
+export const RuleIcon = ({ own, inherited }: { own: boolean; inherited: boolean }) => (
+  <Icon>
+    <path d="M15 2L7 13h6l-1 9 8-12h-6z" fill={own ? 'currentColor' : 'none'} />
+    {inherited && <path d="M3 3v8M1 9l2 2 2-2" />}
+  </Icon>
+);
 export const DotIcon = () => <Icon fill="currentColor"><circle cx="12" cy="12" r="6" /></Icon>;

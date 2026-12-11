@@ -71,6 +71,8 @@ A field facet in full:
 | `classification.categories` | boolean | `true` | `true`, `false`. Another type: the default, with a warning. | Show, add (category tree) and remove the node's categories; the category tree in the Filter section and in the search's Refine panel. Off: categories are never requested, and `category` in a search URL is ignored. A repository older than ACS 7.4 shows none either way. | `"categories": false` |
 | `onlineEdit` | object | `{ "enabled": false }` | An object with a boolean `enabled`. Anything else (also `{}`) is refused with a warning. | Online editing with the repository's OnlyOffice plugin. | `"onlineEdit": { "enabled": true }` |
 | `onlineEdit.enabled` | boolean | `false` | `true`, `false` | On: Edit online, Convert format, Download as and Create > Document, Spreadsheet, Presentation, PDF form are offered when the plugin knows the format. Off: the plugin is never called. The plugin itself is installed in the repository, not by the client. | `"enabled": true` |
+| `rules` | object | `{ "enabled": true }` | An object with a boolean `enabled`. Anything else (also `{}`) is refused with a warning. | Folder rules | `"rules": { "enabled": false }` |
+| `rules.enabled` | boolean | `true` | `true`, `false` | On: the folder panel's **Rules** tab (also on a site's document library, Shared Files and My Files; with `updatePermissions` rules are created, edited, disabled and deleted there) and the rules indicator of folders in the browse listing. Off: neither (roots show no tabs), and the rule web scripts are never called. | `"enabled": false` |
 | `sites` | object | `{ "createGroup": "GROUP_ALFRESCO_ADMINISTRATORS" }` | An object. `{}` keeps the default. Anything else is refused with a warning. | Site administration settings | `"sites": { "createGroup": "GROUP_SITE_CREATORS" }` |
 | `sites.createGroup` | string or `null` | `"GROUP_ALFRESCO_ADMINISTRATORS"` | A group id; `GROUP_` is added when left out. `""`, blank or `null`: nobody gets Create site. Another type: refused with a warning. | The members of this group are offered **Create site**. A repository administrator is offered it too, unless the value is empty or `null`. The repository itself lets anyone create a site; this is the client's choice. | `"createGroup": "site_creators"` |
 | `roots` | object | `{ "sharedFiles": true, "myFiles": true }` | An object. Anything else is refused with a warning. | The **Shared Files** and **My Files** rows above the sites list | `"roots": { "myFiles": false }` |
@@ -169,7 +171,7 @@ OpenID Connect in full:
 
 ## Complete example
 
-This is the shipped `client-next/public/app.config.json` with `listings` and `classification` added at their defaults (the shipped file leaves them out).
+This is the shipped `client-next/public/app.config.json` with `listings`, `classification` and `rules` added at their defaults (the shipped file leaves them out).
 It lists the defaults, except for `auth`, which is left out (password login). A `listings` block in use is shown under "Listings".
 
 ```json
@@ -191,6 +193,7 @@ It lists the defaults, except for `auth`, which is left out (password login). A 
   "sites": { "createGroup": "GROUP_ALFRESCO_ADMINISTRATORS" },
   "roots": { "sharedFiles": true, "myFiles": true },
   "classification": { "tags": true, "categories": true },
+  "rules": { "enabled": true },
   "onlineEdit": { "enabled": false },
   "listings": { "columns": [], "indicators": [] }
 }

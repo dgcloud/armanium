@@ -12,7 +12,8 @@ import { useIsMobile } from '../hooks/useIsMobile';
 import { useOpenForDraft } from '../forms/PropertiesTab';
 import { closeAsking, Sheet } from '../shell/Sheet';
 import { BrowseDetails } from './DetailsPanel';
-import { flatItems, useChildren, useNode } from '../hooks/queries';
+import { flatItems, useChildren, useNode, useSiblingsInheritRules } from '../hooks/queries';
+import { ruleState } from '../rules/rules';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useT } from '../i18n';
 import type { Messages } from '../i18n/en';
@@ -98,6 +99,7 @@ export function FolderContents({ folderId }: { folderId: string }) {
 
   const folderItems = flatItems(folders.data);
   const docs = flatItems(files.data);
+  const inheritsRules = useSiblingsInheritRules(folderItems);
   useRevealSelected(selectedId, docs.some((d) => d.id === selectedId));
   const total = (q: typeof folders) => q.data?.pages[0]?.totalItems ?? 0;
   const more = (q: typeof folders) => (
@@ -194,7 +196,7 @@ export function FolderContents({ folderId }: { folderId: string }) {
                   {t('foldersHeading')} <span className="section-count">{total(folders)}</span>
                 </h2>
                 {folderView === 'list' ? (
-                  <FolderTable folders={folderItems} selectedId={selectedId} checked={checkedIds} onCheck={toggleFolder} />
+                  <FolderTable folders={folderItems} selectedId={selectedId} checked={checkedIds} onCheck={toggleFolder} inheritsRules={inheritsRules} />
                 ) : (
                   <ul className="folder-grid">
                     {folderItems.map((f) => (
@@ -219,7 +221,7 @@ export function FolderContents({ folderId }: { folderId: string }) {
                               <span className="doc-name-text">{f.name}</span>
                               {f.title && <span className="doc-sub">{f.title}</span>}
                               <PropertyLines node={f} view="grid" />
-                              <NodeIndicators node={f} view="grid" />
+                              <NodeIndicators node={f} view="grid" rules={ruleState(f, inheritsRules)} />
                             </span>
                           </Link>
                         </DescriptionTooltip>
