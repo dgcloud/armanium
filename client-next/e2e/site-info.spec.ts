@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { axe, login, mockBackend, signIn, type MockState } from './helpers';
+import { axe, login, mockBackend, signIn, type MockState, setLanguage } from './helpers';
 
 // Editing a site's name (title) and description from the pen next to its heading.
 const main = (page: Page) => page.getByRole('main');
@@ -124,7 +124,7 @@ for (const answer of ['drop', 504] as const) {
 
 test('Swedish: the Swedish version is read and written', async ({ page }) => {
   const s = await as(page, 'admin', '/browse/lib');
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   await pen(page, 'Redigera information om samarbetsytan').click();
   await expect(dialog(page).getByRole('textbox', { name: 'Namn (svensk version)' })).toBeFocused();
   await expect(dialog(page).getByRole('textbox', { name: 'Beskrivning (svensk version)' })).toHaveAccessibleDescription(/Markdown kan användas/);
@@ -135,14 +135,14 @@ test('Swedish: the Swedish version is read and written', async ({ page }) => {
   await expect(heading(page)).toHaveText('Demoyta');
   expect(demo(s).title).toBe('Demo Site');
   expect(demo(s).ml?.sv?.title).toBe('Demoyta');
-  await page.getByRole('radio', { name: 'English' }).click();
+  await setLanguage(page, 'English');
   await expect(heading(page)).toHaveText('Demo Site');
 });
 
 for (const language of ['en', 'sv']) {
   test(`axe: the site page and the dialog with an error (${language})`, async ({ page }) => {
     await as(page, 'admin', '/browse/lib', { expired: false, siteAnswers: [{ status: 403 }] });
-    if (language === 'sv') await page.getByRole('radio', { name: 'Svenska' }).click();
+    if (language === 'sv') await setLanguage(page, 'Svenska');
     expect((await axe(page)).violations).toEqual([]);
     await main(page).getByRole('button', { name: language === 'sv' ? 'Redigera information om samarbetsytan' : 'Edit site information' }).click();
     await dialog(page).getByRole('textbox').first().fill('X');

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { axe, dir, file, login, mockBackend, signIn, type MockState } from './helpers';
+import { axe, dir, file, login, mockBackend, signIn, type MockState, setLanguage } from './helpers';
 import { checkView } from './mobile-helpers';
 
 // The trashcan: the left panel's section, the /trashcan page, Restore, Restore to… and Delete permanently.
@@ -54,11 +54,11 @@ async function choose(page: Page, name: string, action: string) {
 async function toSwedish(page: Page) {
   if (page.viewportSize()!.width < 768) {
     await page.getByRole('banner').getByRole('button', { name: 'Menu' }).click();
-    await page.getByRole('dialog', { name: 'Menu' }).getByRole('radio', { name: 'Svenska' }).click();
+    await setLanguage(page.getByRole('dialog', { name: 'Menu' }), 'Svenska');
     await page.getByRole('dialog', { name: 'Meny' }).getByRole('button', { name: 'Stäng' }).click();
     await expect(page.getByRole('dialog', { name: 'Meny' })).toHaveCount(0);
   } else {
-    await page.getByRole('banner').getByRole('radio', { name: /^SV/ }).click();
+    await setLanguage(page.getByRole('banner'), 'Svenska');
   }
   await expect(page.locator('html')).toHaveAttribute('lang', 'sv');
 }

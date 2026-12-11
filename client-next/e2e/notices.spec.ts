@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { axe, login, type MockState } from './helpers';
+import { axe, login, type MockState, setLanguage } from './helpers';
 
 // Notices, the upload popup and the message centre: what closes when, and where it goes.
 
@@ -238,7 +238,7 @@ test('the message centre: newest first, at most ten, clear one by keyboard, clea
 
 test('Swedish: the bell and the message centre', async ({ page }) => {
   await login(page, state(), '/browse/lib');
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   await newFolderSv(page);
   await heading(page).click();
   const klocka = page.getByRole('banner').getByRole('button', { name: /^Meddelanden/ });

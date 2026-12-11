@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { axe, login, mockBackend, panelAction, panelMenuItems, panelMore, signIn, type MockNode, type MockState } from './helpers';
+import { axe, login, mockBackend, panelAction, panelMenuItems, panelMore, signIn, type MockNode, type MockState, setLanguage } from './helpers';
 
 const main = (page: Page) => page.getByRole('main');
 const table = (page: Page) => page.locator('table.doc-table');
@@ -470,7 +470,7 @@ test.describe('refusals from the repository', () => {
 
 test('Swedish: Skapa, Ny mapp, Ta bort, Ångra', async ({ page }) => {
   await login(page, state(), '/browse/lib');
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   await main(page).getByRole('button', { name: 'Skapa' }).click();
   await page.getByRole('menuitem', { name: 'Ny mapp' }).click();
   await expect(dialog(page).getByRole('heading')).toHaveText('Ny mapp');
@@ -494,7 +494,7 @@ test('Swedish: Skapa, Ny mapp, Ta bort, Ångra', async ({ page }) => {
 for (const language of ['en', 'sv'] as const) {
   test(`axe finds nothing on the menus, dialogs and a notice (${language})`, async ({ page }) => {
     await login(page, state(), '/browse/lib?sel=report');
-    if (language === 'sv') await page.getByRole('radio', { name: 'Svenska' }).click();
+    if (language === 'sv') await setLanguage(page, 'Svenska');
     const check = async () => expect((await axe(page)).violations).toEqual([]);
     const t = (en: string, sv: string) => (language === 'en' ? en : sv);
 

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { dir, login, mockBackend, signIn, type MockState } from './helpers';
+import { dir, login, mockBackend, signIn, type MockState, setLanguage } from './helpers';
 import { checkView, expectNoOverflow, expectTouchTargets } from './mobile-helpers';
 
 // The mobile layout (below 768px): drawer, bottom navigation, details and upload sheets, Favourites page.
@@ -24,7 +24,7 @@ async function open(page: Page, path = '/browse/lib', state: MockState = { expir
 
 async function toSwedish(page: Page) {
   await menuButton(page).click();
-  await drawer(page).getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(drawer(page), 'Svenska');
   await drawer(page).getByRole('button', { name: 'Stäng' }).click();
   await expect(drawer(page)).toHaveCount(0);
 }
@@ -114,7 +114,7 @@ test('header: hamburger and the place as title; search, language and Log out are
   await expect(menuButton(page)).toHaveAttribute('aria-expanded', 'false');
   await expect(banner(page)).toContainText('Demo Site');
   await expect(banner(page).getByRole('search')).toHaveCount(0);
-  await expect(banner(page).getByRole('radio')).toHaveCount(0);
+  await expect(banner(page).getByRole('combobox', { name: 'Language' })).toHaveCount(0);
   await expect(banner(page).getByRole('button', { name: 'Log out' })).toHaveCount(0);
   // The side panels are not shown beside the list.
   await expect(page.getByRole('complementary')).toHaveCount(0);
@@ -123,7 +123,7 @@ test('header: hamburger and the place as title; search, language and Log out are
   await menuButton(page).click();
   await expect(menuButton(page)).toHaveAttribute('aria-expanded', 'true');
   await expect(drawer(page).getByRole('searchbox', { name: 'Search all sites' })).toBeVisible();
-  await expect(drawer(page).getByRole('radio', { name: 'Svenska' })).toBeVisible();
+  await expect(drawer(page).getByRole('combobox', { name: 'Language' })).toBeVisible();
   await expect(drawer(page).getByRole('button', { name: 'Log out' })).toBeVisible();
   await expect(drawer(page).getByRole('region', { name: 'Sites' })).toBeVisible();
   await expect(drawer(page).getByRole('tree', { name: 'Folders' })).toBeVisible();

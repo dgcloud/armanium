@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { axe, dir, file, login, type MockNode, type MockState } from './helpers';
+import { axe, dir, file, login, type MockNode, type MockState, setLanguage } from './helpers';
 import { expectNoOverflow } from './mobile-helpers';
 
 // Property columns and status indicators from `listings` in app.config.json.
@@ -101,7 +101,7 @@ test('list: the indicator column right of Type, property columns after Size, emp
   await expect(row(page, 'a.pdf').getByRole('gridcell').nth(2)).toHaveAccessibleName('Approved Low');
   await check(page);
 
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   await expect(table(page).getByRole('columnheader')).toHaveText(['', 'Typ', 'Status', 'Namn', 'Ändrad', 'Version', 'Storlek', 'Författare', 'Förfaller', 'Skapad', 'Åtgärder']);
   await expect(row(page, 'a.pdf').locator('.indicator')).toHaveAttribute('title', 'Godkänd');
   await expect(row(page, 'b.txt').locator('.indicator-chip').first()).toHaveText('Utkast');

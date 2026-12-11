@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { axe, mockBackend, mockDocumentServer, signIn, type MockState } from './helpers';
+import { axe, mockBackend, mockDocumentServer, signIn, type MockState, setLanguage } from './helpers';
 
 // Create > Document, Spreadsheet, Presentation, PDF form with the OnlyOffice plugin: the menu, the new tab that
 // creates the document once and opens it in the editor, the page's messages. The document server is a stub.
@@ -82,7 +82,7 @@ test.describe('the Create menu', () => {
 
   test('Swedish: Dokument, Kalkylark, Presentation, PDF-formulär', async ({ page }) => {
     await open(page, { expired: false, onlyOffice: { pdf: true } }, '/browse/lib');
-    await page.getByRole('radio', { name: 'Svenska' }).click();
+    await setLanguage(page, 'Svenska');
     await openMenu(page);
     await expect(menuItems(page)).toHaveText([
       'Ny mapp', 'Dokument (öppnas i ny flik)', 'Kalkylark (öppnas i ny flik)', 'Presentation (öppnas i ny flik)', 'PDF-formulär (öppnas i ny flik)',
@@ -279,7 +279,7 @@ test.describe('the messages', () => {
   test('Swedish', async ({ page }) => {
     const s: MockState = { expired: false, onlyOffice: { failCreate: 500 } };
     await open(page, s, '/browse/lib');
-    await page.getByRole('radio', { name: 'Svenska' }).click();
+    await setLanguage(page, 'Svenska');
     await page.goto('/edit/new?parent=lib&type=docx');
     await expect(heading(page)).toHaveText('Dokumentet kunde inte skapas');
     await expect(page.getByRole('link', { name: 'Tillbaka till mappen' })).toHaveAttribute('href', '/browse/lib');

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { axe, login, mockBackend, signIn, type MockState } from './helpers';
+import { axe, login, mockBackend, signIn, type MockState, setLanguage } from './helpers';
 
 test('login page has no axe violations', async ({ page }) => {
   await mockBackend(page);
@@ -81,10 +81,10 @@ test('switching language changes html lang and a visible label', async ({ page }
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   // The h1 is now the folder name; the left panel title is the translated label.
   await expect(page.getByRole('heading', { level: 2, name: 'Browse' })).toBeVisible();
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   await expect(page.locator('html')).toHaveAttribute('lang', 'sv');
   await expect(page.getByRole('heading', { level: 2, name: 'Bläddra' })).toBeVisible();
-  await page.getByRole('radio', { name: 'Português (Brasil)' }).click();
+  await setLanguage(page, 'Português (Brasil)');
   await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR');
   await expect(page.getByRole('heading', { level: 2, name: 'Navegar' })).toBeVisible();
 });
@@ -178,6 +178,8 @@ test('hiding and showing a side panel keeps keyboard focus on the toggle button'
 });
 
 test('language buttons: accessible name starts with the visible text and axe does not flag them', async ({ page }) => {
+  // The side-by-side buttons are shown for exactly two languages.
+  await page.context().route('**/app.config.json', (route) => route.fulfill({ json: { languages: ['en', 'sv'] } }));
   await login(page);
   const sv = page.getByRole('radio', { name: 'SV' });
   await expect(sv).toHaveText(/^SV/);
@@ -188,6 +190,7 @@ test('language buttons: accessible name starts with the visible text and axe doe
 });
 
 test('the selected language button shows a focus ring that contrasts with its white background', async ({ page }) => {
+  await page.context().route('**/app.config.json', (route) => route.fulfill({ json: { languages: ['en', 'sv'] } }));
   await login(page);
   const en = page.getByRole('radio', { name: /^EN/ });
   await page.getByRole('radio', { name: /^SV/ }).focus();
@@ -201,7 +204,9 @@ test('the header search field, its scope list and the panel separators are visib
   await login(page);
   // White at 0.7 over the default accent #1565c0: 3.7:1.
   await expect(page.locator('.header-search')).toHaveCSS('border-top-color', 'rgba(255, 255, 255, 0.7)');
-  await expect(page.locator('.header-scope')).toHaveCSS('border-top-color', 'rgba(255, 255, 255, 0.7)');
+  // The scope list and the language dropdown (more than two languages, as by default).
+  await expect(page.locator('.header-scope')).toHaveCount(2);
+  for (const select of await page.locator('.header-scope').all()) await expect(select).toHaveCSS('border-top-color', 'rgba(255, 255, 255, 0.7)');
   // A grip in --border-strong (#7d8896): 3.2:1 on --bg, 3.6:1 on white.
   await expect(page.getByRole('separator', { name: 'Resize Browse' })).toHaveCSS('background-image', /rgb\(125, 136, 150\)/);
 });

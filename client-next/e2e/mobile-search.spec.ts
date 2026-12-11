@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { login, type MockState } from './helpers';
+import { login, type MockState, setLanguage } from './helpers';
 import { checkView, expectNoOverflow, expectTouchTargets } from './mobile-helpers';
 
 // The search page in the mobile layout (below 768px): its own field with scope chips, hits as cards,
@@ -21,7 +21,7 @@ const box = async (locator: Locator) => (await locator.boundingBox())!;
 
 async function toSwedish(page: Page) {
   await menuButton(page).click();
-  await drawer(page).getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(drawer(page), 'Svenska');
   await drawer(page).getByRole('button', { name: 'Stäng' }).click();
   await expect(drawer(page)).toHaveCount(0);
 }

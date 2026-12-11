@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { axe, file, mockBackend, mockDocumentServer, panelHasItem, panelMenuItems, panelMore, serveUnder, signIn, type MockState } from './helpers';
+import { axe, file, mockBackend, mockDocumentServer, panelHasItem, panelMenuItems, panelMore, serveUnder, signIn, type MockState, setLanguage } from './helpers';
 import { checkView } from './mobile-helpers';
 
 // Edit online with the OnlyOffice plugin: the switch, the action, the editor page in a new tab, the lock the
@@ -162,7 +162,7 @@ test.describe('locks', () => {
 
   test('Swedish: Redigeras online', async ({ page }) => {
     await open(page, fixtures(), '/browse/lib?sel=draft', { config: ON });
-    await page.getByRole('radio', { name: 'Svenska' }).click();
+    await setLanguage(page, 'Svenska');
     await expect(details(page).locator('.lock-badge')).toHaveText('Redigeras online av Carl Creator');
     await expect(row(page, 'draft.docx').locator('.lock-badge')).toHaveText('Redigeras onlineRedigeras online av Carl Creator');
     await expect(await editItem(page)).toHaveText('Redigera online (öppnas i ny flik)');
@@ -273,7 +273,7 @@ test.describe('opening the editor', () => {
 
   test('Swedish: the label, the new tab\'s language and Close button', async ({ page }) => {
     await open(page, fixtures(), '/browse/lib?sel=budget', { config: ON });
-    await page.getByRole('radio', { name: 'Svenska' }).click();
+    await setLanguage(page, 'Svenska');
     const edit = await editItem(page);
     await expect(edit).toHaveText('Redigera online (öppnas i ny flik)');
     const opened = page.context().waitForEvent('page');
@@ -450,7 +450,7 @@ test.describe('the editor page', () => {
   test('Swedish messages', async ({ page }) => {
     const s = fixtures();
     await open(page, s, '/browse/lib', { config: ON });
-    await page.getByRole('radio', { name: 'Svenska' }).click();
+    await setLanguage(page, 'Svenska');
     await page.goto('/edit/nope');
     await expect(heading(page)).toHaveText('Dokumentet finns inte');
     await expect(page.getByRole('link', { name: 'Tillbaka till dokumentet' })).toHaveAttribute('href', '/document/nope');

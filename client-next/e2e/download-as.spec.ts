@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { axe, file, mockBackend, mockDocumentServer, panelAction, panelMore, signIn, type MockState } from './helpers';
+import { axe, file, mockBackend, mockDocumentServer, panelAction, panelMore, signIn, type MockState, setLanguage } from './helpers';
 
 // Download as with the OnlyOffice plugin: when it is offered, what is sent, the file the browser saves, and each way it
 // can fail. `download-as` and the temporary file are mocks that answer as the plugin does (see `onlyOfficeResponse`):
@@ -102,7 +102,7 @@ test.describe('the dialog', () => {
 
   test('is in Swedish', async ({ page }) => {
     await open(page, fixtures());
-    await page.getByRole('radio', { name: 'Svenska' }).click();
+    await setLanguage(page, 'Svenska');
     await page.getByRole('main').getByRole('button', { name: 'Fler åtgärder för letter.docx', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Ladda ner som…', exact: true }).click();
     await expect(dialog(page)).toBeVisible();

@@ -6,7 +6,7 @@ import { setApiLanguage } from '../api/client';
 import { getConfig } from '../config/config';
 import { readStored, writeStored } from '../storage';
 import { en, type Messages } from './en';
-import { LANGUAGE_NAMES, type Language } from './languages';
+import { LANGUAGE_NAMES, matchLanguage, type Language } from './languages';
 import { ptBR } from './pt-BR';
 import { sv } from './sv';
 
@@ -40,7 +40,10 @@ const I18nContext = createContext<I18nState | null>(null);
 function initialLanguage(): Language {
   const { languages, defaultLanguage } = getConfig();
   const stored = readStored('language') as Language | null;
-  return stored && languages.includes(stored) ? stored : defaultLanguage;
+  if (stored && languages.includes(stored)) return stored;
+  // No (valid) choice yet: the browser's preferences decide. Not stored, so only an explicit choice sticks.
+  const preferred = navigator.languages?.length ? navigator.languages : [navigator.language];
+  return matchLanguage(preferred, languages) ?? defaultLanguage;
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { axe, login } from './helpers';
+import { axe, login, setLanguage } from './helpers';
 
 test.use({ timezoneId: 'UTC', locale: 'en-US', viewport: { width: 1280, height: 720 } });
 
@@ -90,7 +90,7 @@ test.describe('Close search', () => {
     await expect(page.getByRole('alert')).toBeVisible();
     await expect(closeSearch(page)).toBeVisible();
 
-    await page.getByRole('radio', { name: 'Svenska' }).click();
+    await setLanguage(page, 'Svenska');
     await expect(page.getByRole('main').getByRole('link', { name: 'Stäng sökning' })).toBeVisible();
   });
 });
@@ -263,7 +263,7 @@ test('a new page opens at its top, also after a long list was scrolled down', as
 for (const language of ['en', 'sv'] as const) {
   test(`axe finds nothing on a long result list and a long folder list (${language})`, async ({ page }) => {
     await login(page, undefined, '/search?q=doc');
-    if (language === 'sv') await page.getByRole('radio', { name: 'Svenska' }).click();
+    if (language === 'sv') await setLanguage(page, 'Svenska');
     await hitRows(page).last().click();
     await expect(details(page).getByRole('heading', { level: 3 })).toBeInViewport();
     await expect(page.getByRole('main').getByRole('link', { name: language === 'sv' ? 'Stäng sökning' : 'Close search' })).toBeVisible();

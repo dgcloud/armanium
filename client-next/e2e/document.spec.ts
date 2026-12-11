@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { pdf } from './fixtures/make-fixtures.mjs';
-import { axe, BIG_PDF, fulfillPdf, login } from './helpers';
+import { axe, BIG_PDF, fulfillPdf, login, setLanguage } from './helpers';
 
 test.use({ timezoneId: 'UTC', locale: 'en-US' });
 
@@ -167,7 +167,7 @@ for (const language of ['en', 'sv'] as const) {
   test.describe(`axe, ${language}`, () => {
     const prepare = async (page: Page, path: string) => {
       await login(page, undefined, path);
-      if (language === 'sv') await page.getByRole('radio', { name: 'Svenska' }).click();
+      if (language === 'sv') await setLanguage(page, 'Svenska');
       await expect(page.locator('html')).toHaveAttribute('lang', language);
     };
     const clean = async (page: Page) => expect((await axe(page)).violations).toEqual([]);
@@ -195,7 +195,7 @@ test('pdf.js page labels follow the UI language, also after a switch', async ({ 
   await login(page, undefined, '/document/report');
   await expectPdfShown(page);
   await expect(page.getByRole('region', { name: 'Page 1', exact: true })).toBeVisible();
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   await expect(page.getByRole('region', { name: 'Sida 1', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Sida 3', exact: true })).toBeAttached();
   await expect(page.getByRole('region', { name: /^Page \d/ })).toHaveCount(0);
@@ -398,9 +398,9 @@ test('leaving or replacing a large PDF at any point of loading or rendering rais
   await workerDelay(150);
   await go('report');
   await expect(pdfPage(page, 1)).toBeAttached();
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   await away();
-  await page.getByRole('radio', { name: 'English' }).click();
+  await setLanguage(page, 'English');
 
   await workerDelay(0);
   await go('report');

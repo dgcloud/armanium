@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { axe, file, login, type MockState } from './helpers';
+import { axe, file, login, type MockState, setLanguage } from './helpers';
 import { checkView } from './mobile-helpers';
 
 // The large preview view of the Documents section: one document at a time as its imgpreview rendition.
@@ -367,7 +367,7 @@ test('opening another folder starts at its first document, not at the remembered
 for (const language of ['en', 'sv'] as const) {
   test(`axe, ${language}`, async ({ page }) => {
     await open(page);
-    if (language === 'sv') await page.getByRole('radio', { name: 'Svenska' }).click();
+    if (language === 'sv') await setLanguage(page, 'Svenska');
     await expect(page.locator('html')).toHaveAttribute('lang', language);
     await expect(image(page)).toHaveJSProperty('naturalWidth', 1, SLOW);
     await expect(view(page)).toHaveAccessibleName(language === 'sv' ? 'Stor förhandsvisning' : 'Large preview');

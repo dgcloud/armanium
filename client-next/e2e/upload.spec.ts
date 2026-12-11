@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { axe, login, mockBackend, signIn, type MockState } from './helpers';
+import { axe, login, mockBackend, signIn, type MockState, setLanguage } from './helpers';
 
 const main = (page: Page) => page.getByRole('main');
 const rowNames = (page: Page) => page.locator('table.doc-table').getByRole('rowheader').locator('.doc-name-text');
@@ -171,7 +171,7 @@ test('a batch whose only file failed is summarised as failed, not as finished', 
   await expect(item(page, 'no.txt')).toContainText('Failed');
   await expect(uploads(page).locator('.uploads-summary')).toHaveText('1 failed');
   await expect(uploads(page).getByRole('alert')).toHaveText('Upload to “Alpha”: 0 of 1 uploaded, 1 failed.');
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   await expect(uploads(page).locator('.uploads-summary')).toHaveText('1 misslyckades');
   await pick(page, ['ok.txt']);
   await expect(uploads(page).locator('.uploads-summary')).toHaveText('1 uppladdad, 1 misslyckades');
@@ -201,7 +201,7 @@ test('a failure beside a name conflict is in the summary while the choice waits'
   await pick(page, ['report.pdf', 'bad.txt']);
   await expect(uploads(page).getByRole('button', { name: 'Choose what to do' })).toBeVisible();
   await expect(uploads(page).locator('.uploads-summary')).toHaveText('1 waiting for your choice, 1 failed');
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   await expect(uploads(page).locator('.uploads-summary')).toHaveText('1 väntar på ditt val, 1 misslyckades');
 });
 
@@ -470,7 +470,7 @@ test('keyboard only: upload, cancel, retry, decide, collapse; finishing uploads 
 test('Swedish: Ladda upp, the queue, the conflict dialog and the messages', async ({ page }) => {
   const s = state({ uploadFailures: { 'full.txt': 507 } });
   await login(page, s, '/browse/lib');
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   await pick(page, ['ny.txt', 'full.txt', 'report.pdf']);
   await expect(uploads(page).getByRole('heading')).toHaveText('Uppladdningar');
   await expect(item(page, 'ny.txt')).toContainText('Uppladdad');
@@ -498,7 +498,7 @@ for (const language of ['en', 'sv'] as const) {
   test(`axe finds nothing on the queue with mixed states and on the conflict dialog (${language})`, async ({ page }) => {
     const { s, release } = held({ uploadFailures: { 'full.txt': 507 } });
     await login(page, s, '/browse/lib');
-    if (language === 'sv') await page.getByRole('radio', { name: 'Svenska' }).click();
+    if (language === 'sv') await setLanguage(page, 'Svenska');
     const check = async () => expect((await axe(page)).violations).toEqual([]);
     await pick(page, ['report.pdf', 'full.txt', 'a.txt', 'b.txt', 'c.txt']);
     await item(page, 'c.txt').getByRole('button').click();

@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { axe, dir, file, login, type MockNode, type MockState } from './helpers';
+import { axe, dir, file, login, type MockNode, type MockState, setLanguage } from './helpers';
 
 // Dates are formatted in the viewer's time zone and language; pin both.
 test.use({ timezoneId: 'UTC', locale: 'en-US' });
@@ -340,7 +340,7 @@ for (const language of ['en', 'sv'] as const) {
   test(`axe finds nothing on results with facets and a selection, no results and an error (${language})`, async ({ page }) => {
     await login(page, state(), '/search?q=annual&f.fileType=application%2Fpdf&modified=custom&from=2024-01-01');
     if (language === 'sv') {
-      await page.getByRole('radio', { name: 'Svenska' }).click();
+      await setLanguage(page, 'Svenska');
       await expect(heading(page)).toHaveText('1 träff för ”annual”');
     } else {
       await expect(heading(page)).toHaveText('1 result for “annual”');

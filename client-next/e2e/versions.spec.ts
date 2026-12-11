@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { pdf } from './fixtures/make-fixtures.mjs';
 import { checkView } from './mobile-helpers';
-import { axe, file, historyOf, login, mockBackend, panelAction, panelHasItem, panelMenuItems, panelMore, signIn, type MockState } from './helpers';
+import { axe, file, historyOf, login, mockBackend, panelAction, panelHasItem, panelMenuItems, panelMore, signIn, type MockState, setLanguage } from './helpers';
 
 const main = (page: Page) => page.getByRole('main');
 const table = (page: Page) => page.locator('table.doc-table');
@@ -816,7 +816,7 @@ test.describe('delete version', () => {
   test('Swedish: Ta bort version, the question, the notice and a refusal', async ({ page }) => {
     const s = state();
     await login(page, s, '/browse/lib?sel=report');
-    await page.getByRole('radio', { name: 'Svenska' }).click();
+    await setLanguage(page, 'Svenska');
     await openVersions(page);
     await history(page).getByRole('button', { name: 'Ta bort version 1.1' }).click();
     await expect(confirm(page).getByRole('heading')).toHaveText('Ta bort version 1.1 av ”report.pdf”?');
@@ -902,7 +902,7 @@ test('the Revert confirmation says the properties, name and title too, come back
   await history(page).getByRole('button', { name: 'Revert to version 1.0' }).click();
   await expect(dialog(page)).toContainText('Version 1.0 is restored as a new version on top: its content together with its properties, the name and title included.');
   await dialog(page).getByRole('button', { name: 'Cancel' }).click();
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   await openVersions(page);
   await history(page).getByRole('button', { name: 'Återställ till version 1.0' }).click();
   await expect(dialog(page)).toContainText('Version 1.0 återställs som en ny version överst: innehållet tillsammans med egenskaperna, även namn och titel.');
@@ -962,7 +962,7 @@ test.describe('locked by another user', () => {
 test('Swedish: Versioner, Ladda upp ny version, Återställ, låst av', async ({ page }) => {
   const s = state();
   await login(page, s, '/browse/lib?sel=report');
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   await expect(details(page).getByRole('tab')).toHaveText(['Egenskaper', 'Behörigheter', 'Versioner', 'Kommentarer (2)']);
   await openVersions(page);
   await expect(versions(page).first()).toContainText('Delversion');
@@ -1108,7 +1108,7 @@ test('Revert pressed the moment the new version dialog closes: focus goes back t
 for (const language of ['en', 'sv'] as const) {
   test(`axe finds nothing on the Versions tab and its three dialogs (${language})`, async ({ page }) => {
     await login(page, state({ extraNodes: [LONG] }), '/browse/lib?sel=long');
-    if (language === 'sv') await page.getByRole('radio', { name: 'Svenska' }).click();
+    if (language === 'sv') await setLanguage(page, 'Svenska');
     const t = (en: string, sv: string) => (language === 'en' ? en : sv);
     const check = async () => expect((await axe(page)).violations).toEqual([]);
     await openVersions(page);

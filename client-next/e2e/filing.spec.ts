@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { axe, login, type MockState } from './helpers';
+import { axe, login, type MockState, setLanguage } from './helpers';
 
 const main = (page: Page) => page.getByRole('main');
 const table = (page: Page) => page.locator('table.doc-table');
@@ -196,7 +196,7 @@ test.describe('copy and move', () => {
 for (const lang of ['en', 'sv'] as const) {
   test(`axe: the destination picker (${lang})`, async ({ page }) => {
     await login(page, state({ ops: { beta: [] } }));
-    if (lang === 'sv') await page.getByRole('radio', { name: 'Svenska' }).click();
+    if (lang === 'sv') await setLanguage(page, 'Svenska');
     await page.getByRole('button', { name: lang === 'sv' ? 'Fler åtgärder för report.pdf' : 'More actions for report.pdf', exact: true }).click();
     await page.getByRole('menuitem', { name: lang === 'sv' ? 'Flytta till…' : 'Move to…' }).click();
     await expect(picker(page).getByRole('heading', { level: 2 })).toHaveText(lang === 'sv' ? 'Flytta ”report.pdf” till…' : 'Move “report.pdf” to…');

@@ -82,6 +82,8 @@ test('the login page offers only single sign-on, without axe violations (en, and
   await page.context().unrouteAll({ behavior: 'ignoreErrors' });
   await oidc(page, { language: 'sv' });
   await page.setViewportSize({ width: 375, height: 812 }); // the mobile layout
+  // The browser's English now wins over defaultLanguage on a first visit: choose Swedish as a user would have.
+  await page.evaluate(() => localStorage.setItem('armanium.language', 'sv'));
   await page.reload();
   await expect(page.getByRole('button', { name: 'Logga in med SSO' })).toBeVisible();
   await expect(page.getByRole('textbox')).toHaveCount(0);

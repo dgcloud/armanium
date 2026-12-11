@@ -46,7 +46,8 @@ invented sample data.
   the form is replaced by one button, *Logga in med SSO* / *Sign in with single sign-on*, and errors from the provider show in
   the same alert.
 - **Header** (62px, accent bg): logo, site name + id + description, global search
-  (→ search results), a small **⌘K** button (*Kommandon*, Ctrl K off macOS) opening the command palette, language SV/EN,
+  (→ search results), a small **⌘K** button (*Kommandon*, Ctrl K off macOS) opening the command palette, the language
+  (none for one configured language, SV/EN side by side for two, a dropdown of the languages' own names for more),
   user, logout. The scope list beside the search field offers *Alla samarbetsytor* and, inside
   a site or inside *Delade filer* or *Mina filer*, that one (on the search page: the one searched); the mobile chips offer the same.
   *Alla samarbetsytor* never includes the two folders. On the results page the line next to the count says *i Delade filer* /
@@ -187,7 +188,7 @@ tabs with `role="tab"`/`aria-selected`, checkboxes as `role="checkbox"`/`aria-ch
 separators keyboard-operable, text contrast ≥ 4.5:1 (the `--faint` grey is decoration only).
 The current document row, the selected search hit and the current site or root carry a 3px `--primary` bar on the
 left, the selected list/grid/preview button one at the bottom, besides the `--primary-soft` tint (not colour alone);
-in forced colours they, the selected language and the focused separator get a `Highlight` outline.
+in forced colours they, the selected language button and the focused separator get a `Highlight` outline.
 
 ## Open points
 

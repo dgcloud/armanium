@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type Request } from '@playwright/test';
-import { axe, dir, file, login, mockBackend, signIn, type MockNode, type MockState } from './helpers';
+import { axe, dir, file, login, mockBackend, signIn, type MockNode, type MockState, setLanguage } from './helpers';
 
 // The Properties tab and its form, against the loftux test model (e2e/fixtures/model.json, recorded from ACS 26.1).
 test.use({ timezoneId: 'Europe/Stockholm' });
@@ -315,7 +315,7 @@ test.describe('validation', () => {
 
   test('Swedish messages', async ({ page }) => {
     await open(page, '/browse/beta?sel=ldoc', {}, TEST_FORMS);
-    await page.getByRole('radio', { name: 'Svenska' }).click();
+    await setLanguage(page, 'Svenska');
     await startEditing(page);
     await field(page, 'Referensnummer').fill('');
     await field(page, 'E-post').fill('nope');
@@ -337,7 +337,7 @@ test.describe('d:mltext', () => {
     await form(page).getByRole('button', { name: 'Cancel' }).click();
 
     const read = page.waitForRequest((r) => r.method() === 'GET' && /\/nodes\/ldoc\?/.test(r.url()));
-    await page.getByRole('radio', { name: 'Svenska' }).click();
+    await setLanguage(page, 'Svenska');
     expect((await read).headers()['accept-language']).toBe('sv');
     expect(await pairs(group(page, 'Allmänt'))).toEqual(['Namn: case.txt', 'Titel: Hej titel', 'Beskrivning: Desc']);
     await editButton(page).click();
@@ -356,14 +356,14 @@ test.describe('d:mltext', () => {
 
   test('clearing the Swedish version leaves Swedish without a value, English as it was (as ACS 26.1)', async ({ page }) => {
     const s = await open(page, '/browse/beta?sel=ldoc');
-    await page.getByRole('radio', { name: 'Svenska' }).click();
+    await setLanguage(page, 'Svenska');
     await editButton(page).click();
     await field(page, 'Titel (svensk version)').fill('');
     await save(page).click();
     await expect(form(page)).toHaveCount(0);
     expect(puts(s)).toEqual([{ properties: { 'cm:title': null } }]);
     expect(await pairs(group(page, 'Allmänt'))).toContain('Titel: –');
-    await page.getByRole('radio', { name: 'English' }).click();
+    await setLanguage(page, 'English');
     expect(await pairs(group(page, 'General'))).toContain('Title: Hello');
   });
 });
@@ -749,13 +749,14 @@ test.describe('unsaved changes: browser and header', () => {
     await open(page, '/browse/beta?sel=ldoc');
     await startEditing(page);
     await field(page, 'Title (English version)').fill('dirty');
-    await page.getByRole('radio', { name: 'Svenska' }).click();
+    await setLanguage(page, 'Svenska');
     await dialog(page).getByRole('button', { name: 'Keep editing' }).click();
-    await expect(page.getByRole('radio', { name: 'English' })).toBeChecked();
+    // Declined: the (three-language) dropdown shows the still-current language again.
+    await expect(page.getByRole('combobox', { name: 'Language' })).toHaveValue('en');
     await expect(field(page, 'Title (English version)')).toHaveValue('dirty');
-    await page.getByRole('radio', { name: 'Svenska' }).click();
+    await setLanguage(page, 'Svenska');
     await dialog(page).getByRole('button', { name: 'Discard changes' }).click();
-    await expect(page.getByRole('radio', { name: 'Svenska' })).toBeChecked();
+    await expect(page.getByRole('combobox', { name: 'Språk' })).toHaveValue('sv');
     await expect(form(page)).toHaveCount(0);
     await expect(editButton(page)).toHaveText('Redigera egenskaper');
   });
@@ -853,7 +854,7 @@ test.describe('axe', () => {
   for (const language of ['en', 'sv']) {
     test(`view and edit, with errors, document and folder (${language})`, async ({ page }) => {
       await open(page, '/browse/beta?sel=ldoc', {}, TEST_FORMS);
-      if (language === 'sv') await page.getByRole('radio', { name: 'Svenska' }).click();
+      if (language === 'sv') await setLanguage(page, 'Svenska');
       await expect(editButton(page)).toBeVisible();
       expect((await axe(page)).violations).toEqual([]);
       await startEditing(page);

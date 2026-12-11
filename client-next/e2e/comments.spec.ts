@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { axe, login, mockBackend, signIn, type MockState } from './helpers';
+import { axe, login, mockBackend, signIn, type MockState, setLanguage } from './helpers';
 
 const details = (page: Page) => page.getByRole('complementary');
 const notices = (page: Page) => page.getByRole('region', { name: /^(Notifications|Aviseringar)$/ });
@@ -186,7 +186,7 @@ test.describe('comments', () => {
 
   test('Swedish', async ({ page }) => {
     await login(page, state(), '/browse/lib?sel=report');
-    await page.getByRole('radio', { name: 'Svenska' }).click();
+    await setLanguage(page, 'Svenska');
     await expect(commentsTab(page)).toHaveText('Kommentarer (2)');
     await openComments(page);
     await expect(comments(page).nth(0).getByRole('button')).toHaveText(['Redigera', 'Ta bort']);
@@ -202,7 +202,7 @@ test.describe('comments', () => {
 for (const lang of ['en', 'sv'] as const) {
   test(`axe: the comments tab (${lang})`, async ({ page }) => {
     await login(page, state(), '/browse/lib?sel=report');
-    if (lang === 'sv') await page.getByRole('radio', { name: 'Svenska' }).click();
+    if (lang === 'sv') await setLanguage(page, 'Svenska');
     await openComments(page);
     await expect(comments(page)).toHaveCount(2);
     await comments(page).nth(0).getByRole('button', { name: lang === 'sv' ? /^Redigera/ : /^Edit/ }).click();

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { axe, dir, file, mockBackend, signIn, type MockNode, type MockState } from './helpers';
+import { axe, dir, file, mockBackend, signIn, type MockNode, type MockState, setLanguage } from './helpers';
 
 // The Permissions tab and its editor against the mock (which answers as ACS 26.1, see the M5 API facts).
 // In the mock admin is the demo site's manager (updatePermissions), cora a collaborator and rita a consumer.
@@ -408,7 +408,7 @@ test('an unknown authority is refused with the repository message', async ({ pag
 test('switching the language with the tab open keeps it open, with its controls in the new language', async ({ page }) => {
   await open(page, '/browse/case');
   await expect(local(page).getByRole('button', { name: 'Remove Ann Author (Editor)' })).toBeVisible();
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   await expect(tab(page)).toHaveAttribute('aria-selected', 'true');
   const lokal = panel(page).getByRole('list', { name: 'Satta på det här objektet' });
   await expect(lokal.getByRole('button', { name: /^Ta bort Ann Author/ }).first()).toBeVisible();
@@ -418,7 +418,7 @@ test('switching the language with the tab open keeps it open, with its controls 
 
 test('Swedish: tab, sections and site group names', async ({ page }) => {
   await open(page, '/browse/case', { user: 'cora' });
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   await expect(tab(page)).toHaveText('Behörigheter');
   await tab(page).click();
   await expect(panel(page).getByText('Ärver behörigheter från överordnad mapp.')).toBeVisible();

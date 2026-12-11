@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { axe, dir, file, mockBackend, signIn, type MockNode, type MockState } from './helpers';
+import { axe, dir, file, mockBackend, signIn, type MockNode, type MockState, setLanguage } from './helpers';
 import { checkView } from './mobile-helpers';
 
 // Tags and categories in the Properties tab, against the mock (which answers as ACS 26.1 did with non-admin users).
@@ -223,7 +223,7 @@ test('a tag opens the search for exactly that tag in the site; its filter chip r
 
 test('Swedish texts', async ({ page }) => {
   await open(page, '/browse/lib?sel=bare');
-  await page.getByRole('radio', { name: /Svenska/ }).click();
+  await setLanguage(page, 'Svenska');
   await expect(props(page).locator('.class-group > h4')).toHaveText(['Taggar', 'Kategorier']);
   await expect(tagsPart(page).getByText('Inga taggar')).toBeVisible();
   await expect(tagsPart(page).getByRole('textbox', { name: 'Lägg till tagg' })).toBeVisible();

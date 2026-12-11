@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { login, mockBackend, panelMenuItems, signIn, type MockState } from './helpers';
+import { login, mockBackend, panelMenuItems, signIn, type MockState, setLanguage } from './helpers';
 import { checkView, expectNoOverflow, expectTouchTargets, focusRingContrast } from './mobile-helpers';
 
 // The document page in the mobile layout (below 768px): full-width preview, Back, the bar with Download,
@@ -25,7 +25,7 @@ async function open(page: Page, path = '/document/report', state?: MockState) {
 
 async function toSwedish(page: Page) {
   await menuButton(page).click();
-  await drawer(page).getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(drawer(page), 'Svenska');
   await drawer(page).getByRole('button', { name: 'Stäng' }).click();
   await expect(drawer(page)).toHaveCount(0);
 }

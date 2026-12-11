@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { axe, login, MANY_SITES, signIn, type MockState } from './helpers';
+import { axe, login, MANY_SITES, signIn, type MockState, setLanguage } from './helpers';
 
 // admin sees 26 of MANY_SITES: Site 05 and 25 (moderated) and 08 and 28 (private) are not theirs, see helpers.ts.
 const state = (extra: Partial<MockState> = {}): MockState => ({ expired: false, sites: MANY_SITES, ...extra });
@@ -245,9 +245,9 @@ test('a site the user cannot see shows the not-found state, one they can opens',
     await expect(page.getByRole('alert')).toContainText('This site does not exist, or you do not have access to it.');
     await expect(page.getByRole('alert')).not.toContainText('folder');
   }
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   await expect(page.getByRole('alert')).toContainText('Samarbetsytan finns inte, eller så saknar du behörighet till den.');
-  await page.getByRole('radio', { name: 'English' }).click();
+  await setLanguage(page, 'English');
   await page.goto('/site/s15');
   await expect(page).toHaveURL(/\/browse\/lib-s15$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Site 15');
@@ -471,7 +471,7 @@ test('after a language switch nothing fetched in the other language is shown', a
   await expect(h1).toHaveText('Site 01');
   await filter(page).fill('site 2');
   await expect(titles(others(page)).first()).toHaveText('Site 20');
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   // The search results (cached for minutes), the folder's site and the header all come again in Swedish.
   const svList = others(page, 'Samarbetsytor');
   await expect(titles(svList).first()).toHaveText('Site 20 (sv)');
@@ -482,7 +482,7 @@ test('after a language switch nothing fetched in the other language is shown', a
   await nav(page).getByRole('searchbox', { name: 'Filtrera samarbetsytor' }).fill('');
   await expect(titles(svList)).toHaveText(['Site 01 (sv)', 'Site 02 (sv)', 'Site 03 (sv)', 'Site 04 (sv)', 'Site 06 (sv)']);
   // And back: nothing Swedish is left.
-  await page.getByRole('radio', { name: 'English' }).click();
+  await setLanguage(page, 'English');
   await expect(titles(others(page))).toHaveText(['Site 01', 'Site 02', 'Site 03', 'Site 04', 'Site 06']);
   await expect(h1).toHaveText('Site 01');
 });
@@ -491,7 +491,7 @@ for (const language of ['en', 'sv'] as const) {
   test.describe(`axe, ${language}`, () => {
     const prepare = async (page: Page) => {
       await login(page, state({ pinned: { admin: ['s03', 's12'] } }));
-      if (language === 'sv') await page.getByRole('radio', { name: 'Svenska' }).click();
+      if (language === 'sv') await setLanguage(page, 'Svenska');
       await expect(page.locator('html')).toHaveAttribute('lang', language);
       await expect(titles(pinned(page, language === 'sv' ? 'Fästa' : 'Pinned'))).toHaveCount(2);
     };

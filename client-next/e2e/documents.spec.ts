@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { axe, login, type MockState } from './helpers';
+import { axe, login, type MockState, setLanguage } from './helpers';
 
 // Dates are formatted in the viewer's time zone and language; pin both.
 test.use({ timezoneId: 'UTC', locale: 'en-US' });
@@ -138,6 +138,8 @@ test('a list wider than the main area scrolls inside its frame, never the main a
 
 test('in forced colours the selection and the separator focus are still drawn, as an outline', async ({ page }) => {
   await page.emulateMedia({ forcedColors: 'active' });
+  // The side-by-side language buttons (two languages) draw their selection as an outline too.
+  await page.context().route('**/app.config.json', (route) => route.fulfill({ json: { languages: ['en', 'sv'] } }));
   await login(page, undefined, '/browse/lib?sel=report');
   for (const el of [
     page.getByRole('radio', { name: /^EN/ }),
@@ -171,7 +173,7 @@ test('the type chip of an image is in the UI language', async ({ page }) => {
   await login(page);
   const photo = page.locator('table.doc-table').getByRole('row', { name: /photo\.png/ }); // the table's name is translated
   await expect(photo.locator('.chip')).toHaveText('IMG');
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   await expect(photo.locator('.chip')).toHaveText('BILD');
 });
 
@@ -365,7 +367,7 @@ test('switching language re-renders rows and cards: dates, sizes and "Locked"', 
   await expect(minutes).toContainText('Locked');
   const deck = table(page).getByRole('row', { name: /deck\.pptx/ });
   await expect(deck).toContainText('1.5 MB');
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   await expect(deck).toContainText('1,5 MB');
   await expect(report).toContainText('5 mars 2024 14:07');
   await expect(report).not.toContainText('Mar 5');
@@ -376,7 +378,7 @@ test('switching language re-renders rows and cards: dates, sizes and "Locked"', 
   await page.getByRole('button', { name: 'Rutnät' }).click();
   const card = cards(page).getByRole('row', { name: /minutes\.docx/ });
   await expect(card).toContainText('Låst');
-  await page.getByRole('radio', { name: 'English' }).click();
+  await setLanguage(page, 'English');
   await expect(card).toContainText('Locked');
   await page.getByRole('button', { name: 'List view' }).click();
   await expect(report).toContainText('Mar 5, 2024, 2:07 PM');
@@ -386,7 +388,7 @@ for (const language of ['en', 'sv'] as const) {
   test.describe(`axe, ${language}`, () => {
     const prepare = async (page: Page, path = '/') => {
       await login(page, undefined, path);
-      if (language === 'sv') await page.getByRole('radio', { name: 'Svenska' }).click();
+      if (language === 'sv') await setLanguage(page, 'Svenska');
       await expect(page.locator('html')).toHaveAttribute('lang', language);
       await expect(page.locator('.doc-table, .doc-grid')).toBeVisible();
     };

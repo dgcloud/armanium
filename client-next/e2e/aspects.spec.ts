@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { axe, dir, file, mockBackend, panelAction, panelHasItem, panelMore, signIn, type MockNode, type MockState } from './helpers';
+import { axe, dir, file, mockBackend, panelAction, panelHasItem, panelMore, signIn, type MockNode, type MockState, setLanguage } from './helpers';
 
 // Manage aspects, with the sample forms config (public/forms.config.sample.json) and an aspect the repository does not know.
 const SAMPLE = JSON.parse(readFileSync(new URL('../public/forms.config.sample.json', import.meta.url), 'utf8'));
@@ -193,7 +193,7 @@ test('a refusal without a reason the client knows (400) keeps the dialog too', a
 
 test('Swedish: titles, warning and button in Swedish', async ({ page }) => {
   await open(page, '/browse/beta?sel=adoc');
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   await panelAction(page, 'Hantera aspekter…');
   await expect(dialog(page).getByRole('heading')).toHaveText('Hantera aspekter för ”case2.txt”');
   await expect(dialog(page).locator('label')).toHaveText(['Dublin Core', 'Identifiering', 'Mått', 'Gallring']);
@@ -207,7 +207,7 @@ test('Swedish: titles, warning and button in Swedish', async ({ page }) => {
 for (const language of ['en', 'sv']) {
   test(`axe: the dialog with the warning, and a mandatory aspect (${language})`, async ({ page }) => {
     await open(page, '/browse/beta?sel=adoc');
-    if (language === 'sv') await page.getByRole('radio', { name: 'Svenska' }).click();
+    if (language === 'sv') await setLanguage(page, 'Svenska');
     await panelAction(page, language === 'sv' ? 'Hantera aspekter…' : 'Manage aspects…');
     await boxes(page).first().uncheck();
     await dialog(page).locator('button[type="submit"]').click();

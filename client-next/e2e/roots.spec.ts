@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { axe, controlRoot, login, mockBackend, panelHasItem, panelMore, signIn, type MockState } from './helpers';
+import { axe, controlRoot, login, mockBackend, panelHasItem, panelMore, signIn, type MockState, setLanguage } from './helpers';
 import { checkView } from './mobile-helpers';
 
 // Shared Files and My Files: the repository's Shared folder and the user's home folder, browsed like a site's folders.
@@ -35,7 +35,7 @@ async function configure(page: Page, roots: Record<string, unknown>) {
 }
 
 async function toSwedish(page: Page) {
-  await page.getByRole('banner').getByRole('radio', { name: /^SV/ }).click();
+  await setLanguage(page.getByRole('banner'), 'Svenska');
   await expect(page.locator('html')).toHaveAttribute('lang', 'sv');
 }
 
@@ -610,7 +610,7 @@ test.describe('layout and accessibility', () => {
     test('a folder inside Shared Files, in Swedish', async ({ page }) => {
       await login(page, state(), '/browse/shared-policies');
       await page.getByRole('banner').getByRole('button', { name: 'Menu' }).click();
-      await drawer(page).getByRole('radio', { name: 'Svenska' }).click();
+      await setLanguage(drawer(page), 'Svenska');
       await drawer(page).getByRole('button', { name: 'Stäng' }).click();
       await expect(drawer(page)).toHaveCount(0);
       await expect(heading(page)).toHaveText('Policies');

@@ -27,8 +27,8 @@ General rules for `app.config.json`:
 
 | Key | Type | Default | Allowed values | What it does | Example |
 |-----|------|---------|----------------|--------------|---------|
-| `languages` | array of strings | `["en", "sv", "pt-BR"]` | `"en"`, `"sv"`, `"pt-BR"`. Entries that are not supported, and repeated entries, are dropped with a warning. If nothing valid is left, the default is used. | The languages users can choose, in this order | `"languages": ["sv", "en", "pt-BR"]` |
-| `defaultLanguage` | string | `"en"`; if `"en"` is not in `languages`, the first of `languages` | One of the configured `languages` | The language used until the user picks one. The user's choice is kept in the browser (`localStorage`), and wins while it is in `languages`. | `"defaultLanguage": "sv"` |
+| `languages` | array of strings | `["en", "sv", "pt-BR"]` | `"en"`, `"sv"`, `"pt-BR"`. Entries that are not supported, and repeated entries, are dropped with a warning. If nothing valid is left, the default is used. | The languages users can choose, in this order. The header shows no switcher for one, the two side by side for two, a dropdown for more. | `"languages": ["sv", "en", "pt-BR"]` |
+| `defaultLanguage` | string | `"en"`; if `"en"` is not in `languages`, the first of `languages` | One of the configured `languages` | The language used until the user picks one when none of the browser's preferred languages is configured. Otherwise a first visit takes the browser's first preference that is offered: the same tag, else the same main language (`pt-PT` gets `pt-BR`, `en-GB` gets `en`); that match is not stored. The user's own choice is kept in the browser (`localStorage`), and wins while it is in `languages`. | `"defaultLanguage": "sv"` |
 
 A new language needs a change in core: see [FORK-GUIDE.md](FORK-GUIDE.md).
 

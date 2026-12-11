@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { axe, file, mockBackend, mockDocumentServer, panelMenuItems, panelMore, signIn, type MockState } from './helpers';
+import { axe, file, mockBackend, mockDocumentServer, panelMenuItems, panelMore, signIn, type MockState, setLanguage } from './helpers';
 
 // The Create menu's order, and the details panel: View and Download as buttons, every other action in one More menu,
 // in the same order as the row menu. The OnlyOffice plugin is on so that the longest list of actions shows.
@@ -81,7 +81,7 @@ test('the Versions tab keeps its plain button; there is no More button when noth
   await details(page).getByRole('tab', { name: 'Versions' }).click();
   await expect(details(page).getByRole('tabpanel').getByRole('button', { name: 'Upload new version' })).toBeVisible();
   await page.goto('/browse/lib?sel=repo');
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   await expect(panelMore(page)).toHaveAccessibleName('Mer…', { exact: true });
   await expect(panelMore(page)).toHaveText('Mer…');
 });
@@ -110,7 +110,7 @@ test('keyboard: Tab to More, Enter opens the menu on its first item, Escape clos
 for (const language of ['en', 'sv'] as const) {
   test(`axe: the open More menu and the Download as dialog (${language})`, async ({ page }) => {
     await open(page, fixtures(), '/browse/lib?sel=repo');
-    if (language === 'sv') await page.getByRole('radio', { name: 'Svenska' }).click();
+    if (language === 'sv') await setLanguage(page, 'Svenska');
     await panelMore(page).click();
     await expect(page.getByRole('menu')).toBeVisible();
     await check(page);

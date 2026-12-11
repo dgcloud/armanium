@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { axe, file, login, type MockNode, type MockState } from './helpers';
+import { axe, file, login, type MockNode, type MockState, setLanguage } from './helpers';
 
 // The browse Filter section opens the search scoped to the site; quick filters live in the URL.
 test.use({ timezoneId: 'UTC', locale: 'en-US' });
@@ -189,7 +189,7 @@ for (const language of ['en', 'sv'] as const) {
   test(`axe finds nothing on browse with the Filter section and on filtered results (${language})`, async ({ page }) => {
     await inDemoSite(page);
     if (language === 'sv') {
-      await page.getByRole('radio', { name: 'Svenska' }).click();
+      await setLanguage(page, 'Svenska');
       await expect(browse(page)).toHaveCount(0);
       await expect(page.getByRole('navigation', { name: 'Bläddra' }).getByRole('searchbox', { name: 'Sök i samarbetsytan' })).toBeVisible();
       await expect(page.getByRole('navigation', { name: 'Bläddra' }).getByRole('link')).toContainText(['Mina dokument', 'Ändrade senaste veckan', 'Utcheckade']);

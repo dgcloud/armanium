@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { axe, login, mockBackend, signIn, type MockState } from './helpers';
+import { axe, login, mockBackend, signIn, type MockState, setLanguage } from './helpers';
 
 const main = (page: Page) => page.getByRole('main');
 const table = (page: Page) => page.locator('table.doc-table');
@@ -120,7 +120,7 @@ test.describe('download', () => {
   test('Swedish', async ({ page }) => {
     const s = state({ zipSteps: 1000 });
     await login(page, s);
-    await page.getByRole('radio', { name: 'Svenska' }).click();
+    await setLanguage(page, 'Svenska');
     await page.getByRole('button', { name: 'Fler åtgärder för Alpha', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Ladda ner som zip' }).click();
     await expect(dialog(page).getByRole('heading', { level: 2 })).toHaveText('Ladda ner ”Alpha” som zip');
@@ -134,7 +134,7 @@ test.describe('download', () => {
 for (const lang of ['en', 'sv'] as const) {
   test(`axe: zip progress (${lang})`, async ({ page }) => {
     await login(page, state({ zipSteps: 1000 }));
-    if (lang === 'sv') await page.getByRole('radio', { name: 'Svenska' }).click();
+    if (lang === 'sv') await setLanguage(page, 'Svenska');
     await check(page, 'report.pdf').click();
     await check(page, 'photo.png').click();
     await bar(page).getByRole('button', { name: lang === 'sv' ? 'Ladda ner' : 'Download' }).click();

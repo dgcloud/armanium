@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
-import { axe, dir, file, historyOf, login, mockBackend, panelAction, panelMenuItems, panelMore, signIn, type MockNode, type MockState } from './helpers';
+import { axe, dir, file, historyOf, login, mockBackend, panelAction, panelMenuItems, panelMore, signIn, type MockNode, type MockState, setLanguage } from './helpers';
 
 const main = (page: Page) => page.getByRole('main');
 const table = (page: Page) => page.locator('table.doc-table');
@@ -429,7 +429,7 @@ test.describe('gone meanwhile', () => {
     const t = state({ extraNodes: CHECKED_OUT });
     await mockBackend(page, t);
     await page.goto('/browse/lib?sel=plan');
-    await page.getByRole('radio', { name: 'Svenska' }).click();
+    await setLanguage(page, 'Svenska');
     await expect(details(page).locator('.checkout-link')).toHaveText('Arbetskopia: plan (Working Copy).docx');
     releasedElsewhere(t, 'plan-wc');
     await panelAction(page, 'Avbryt utcheckning');
@@ -1080,7 +1080,7 @@ test('keyboard only: check out with a working copy, open it, check it in', async
 test('Swedish: dialog, working copy named in Swedish, badges and links', async ({ page }) => {
   const s = state();
   await login(page, s, '/browse/lib?sel=report');
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   await panelAction(page, 'Checka ut');
   await expect(dialog(page).getByRole('heading')).toHaveText('Checka ut ”report.pdf”');
   await expect(dialog(page).getByRole('radiogroup', { name: 'Hur dokumentet checkas ut' }).getByRole('radio')).toHaveCount(2);

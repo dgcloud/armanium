@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, type Route } from '@playwright/test';
+import { expect, type Locator, type Page, type Route } from '@playwright/test';
 import { pdf } from './fixtures/make-fixtures.mjs';
 
 const API = '/alfresco/api/-default-/public';
@@ -2929,6 +2929,18 @@ export async function signIn(page: Page, user: string) {
   await page.getByLabel('Password').fill(user);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('banner')).toBeVisible();
+}
+
+/**
+ * Switches the UI language by its name (`Svenska`, `English`, …) with whichever header control `scope` shows: the
+ * dropdown (more than two languages, as by default) or the side-by-side buttons (two).
+ */
+export async function setLanguage(scope: Page | Locator, name: string) {
+  const select = scope.locator('select.lang-select');
+  const radio = scope.getByRole('radio', { name });
+  await select.or(radio).first().waitFor();
+  if (await select.count()) await select.selectOption({ label: name });
+  else await radio.click();
 }
 
 export const axe = (page: Page) =>

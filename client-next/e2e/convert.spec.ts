@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { axe, file, mockBackend, mockDocumentServer, panelAction, panelHasItem, panelMenuItems, signIn, type MockState } from './helpers';
+import { axe, file, mockBackend, mockDocumentServer, panelAction, panelHasItem, panelMenuItems, signIn, type MockState, setLanguage } from './helpers';
 
 // Convert format with the OnlyOffice plugin: when it is offered, the dialog and its two ways (a new version of the
 // document, a new document next to it), what is sent, and each way it can fail. The plugin's `download-as` and the
@@ -704,7 +704,7 @@ test.describe('by keyboard and in Swedish', () => {
   test('Swedish: the label, the dialog, the comment and the notice', async ({ page }) => {
     const s = fixtures();
     await open(page, s);
-    await page.getByRole('radio', { name: 'Svenska' }).click();
+    await setLanguage(page, 'Svenska');
     await moreActions(page, 'report.odt').or(page.getByRole('main').getByRole('button', { name: 'Fler åtgärder för report.odt', exact: true })).click();
     await page.getByRole('menuitem', { name: 'Konvertera format', exact: true }).click();
     await expect(dialog(page)).toContainText('Konvertera ”report.odt” till formatet Word-dokument (.docx).');
@@ -721,7 +721,7 @@ test.describe('by keyboard and in Swedish', () => {
     const s = fixtures();
     s.onlyOffice = { failConvert: 500 };
     await open(page, s);
-    await page.getByRole('radio', { name: 'Svenska' }).click();
+    await setLanguage(page, 'Svenska');
     await page.getByRole('main').getByRole('button', { name: 'Fler åtgärder för report.odt', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Konvertera format', exact: true }).click();
     await convertButton(page).click();

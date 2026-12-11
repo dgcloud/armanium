@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { axe, controlRoot, login, mockBackend, signIn, type MockState } from './helpers';
+import { axe, controlRoot, login, mockBackend, signIn, type MockState, setLanguage } from './helpers';
 import { checkView } from './mobile-helpers';
 
 // Shared Files and My Files as search scopes and as destinations of Copy to, Move to and Restore to.
@@ -44,7 +44,7 @@ async function configure(page: Page, roots: Record<string, unknown>) {
 }
 
 async function toSwedish(page: Page) {
-  await banner(page).getByRole('radio', { name: /^SV/ }).click();
+  await setLanguage(banner(page), 'Svenska');
   await expect(page.locator('html')).toHaveAttribute('lang', 'sv');
 }
 
@@ -342,7 +342,7 @@ test.describe('layout and accessibility of the search', () => {
         await login(page, state(), '/search?q=ideas&root=shared');
         if (language === 'sv') {
           await banner(page).getByRole('button', { name: 'Menu' }).click();
-          await page.getByRole('dialog', { name: 'Menu' }).getByRole('radio', { name: 'Svenska' }).click();
+          await setLanguage(page.getByRole('dialog', { name: 'Menu' }), 'Svenska');
           await page.getByRole('dialog', { name: 'Meny' }).getByRole('button', { name: 'Stäng' }).click();
         }
         const label = language === 'sv' ? 'Delade filer' : 'Shared Files';

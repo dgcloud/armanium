@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { axe, dir, login, type MockNode, type MockRule, type MockState } from './helpers';
+import { axe, dir, login, type MockNode, type MockRule, type MockState, setLanguage } from './helpers';
 
 // The Rules tab, the rule dialog and the rule indicator of folder listings, against the rule web-script mock.
 
@@ -157,7 +157,7 @@ test('a folder without rules says so; Swedish texts', async ({ page }) => {
   await openTab(page, '/browse/lib?sel=r-empty');
   await expect(panel(page).getByText('This folder has no rules.')).toBeVisible();
   await expect(panel(page).getByText('No rules are inherited.')).toBeVisible();
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   await expect(tab(page)).toHaveText('Regler');
   await tab(page).click();
   await expect(panel(page).getByText('Mappen har inga regler.')).toBeVisible();

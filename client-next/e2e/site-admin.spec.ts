@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { axe, mockBackend, OTHER_SITE, signIn, SITE, type MockState } from './helpers';
+import { axe, mockBackend, OTHER_SITE, signIn, SITE, type MockState, setLanguage } from './helpers';
 import { checkView, expectNoOverflow, expectTouchTargets } from './mobile-helpers';
 
 // Site administration: Create site (the plus next to the Sites heading), Manage members (next to the pen) and
@@ -63,7 +63,7 @@ const seeded = (extra: Partial<MockState> = {}): MockState => ({
 });
 
 const inLanguage = async (page: Page, language: 'en' | 'sv') => {
-  if (language === 'sv') await page.getByRole('radio', { name: 'Svenska' }).click();
+  if (language === 'sv') await setLanguage(page, 'Svenska');
 };
 
 /** A visibility choice: the radio's input sits under its label, which is what is clicked. */
@@ -940,7 +940,7 @@ test.describe('Public or Private in the site edit', () => {
 
   test('a refusal keeps the dialog and the choice; the Swedish version of the name and description stay as before', async ({ page }) => {
     const s = await as(page, 'admin', '/browse/lib', { expired: false, siteAnswers: [{ status: 403 }] });
-    await page.getByRole('radio', { name: 'Svenska' }).click();
+    await setLanguage(page, 'Svenska');
     await pen(page).click();
     await expect(editDialog(page).getByRole('radiogroup', { name: 'Synlighet' }).getByRole('radio', { name: /^Privat/ })).toBeChecked();
     await choose(editDialog(page), /^Offentlig/);
@@ -993,7 +993,7 @@ for (const language of ['en', 'sv'] as const) {
       // The plus is in the drawer, with the Sites heading; so is the language.
       await page.getByRole('banner').getByRole('button', { name: /^(Menu|Meny)$/ }).click();
       const drawer = page.getByRole('dialog', { name: /^(Menu|Meny)$/ });
-      if (language === 'sv') await drawer.getByRole('radio', { name: 'Svenska' }).click();
+      if (language === 'sv') await setLanguage(drawer, 'Svenska');
       await expect(drawer.getByRole('button', { name: /^(Create site|Skapa samarbetsyta)$/ })).toBeVisible();
       await checkView(page);
       await drawer.getByRole('button', { name: /^(Create site|Skapa samarbetsyta)$/ }).click();

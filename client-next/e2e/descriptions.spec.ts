@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { axe, dir, login, type MockState } from './helpers';
+import { axe, dir, login, type MockState, setLanguage } from './helpers';
 
 // Descriptions are markdown: the folder page heading and description, the list tooltips, the Properties tab.
 const main = (page: Page) => page.getByRole('main');
@@ -198,7 +198,7 @@ test('Properties tab: the description is rendered markdown; the form says markdo
 for (const language of ['en', 'sv']) {
   test(`axe: folder page with description, tooltip open, expanded (${language})`, async ({ page }) => {
     await login(page, state(), '/browse/plans');
-    if (language === 'sv') await page.getByRole('radio', { name: 'Svenska' }).click();
+    if (language === 'sv') await setLanguage(page, 'Svenska');
     await description(page).getByRole('button', { name: language === 'sv' ? 'Visa mer av beskrivningen' : 'Show more of the description', exact: true }).click();
     expect((await axe(page)).violations).toEqual([]);
     await page.goto('/browse/lib');

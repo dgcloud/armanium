@@ -78,6 +78,20 @@ function LanguageSwitch() {
   const t = useT();
   const { language, languages, setLanguage } = useLanguage();
   if (languages.length < 2) return null;
+  // Unsaved form values are in the old language's version (mltext): ask, rather than carry them over.
+  const choose = (next: Language) => void confirmLeave().then((ok) => ok && setLanguage(next));
+  if (languages.length > 2) {
+    // Controlled: React puts the current language back at once, so a declined switch leaves it shown.
+    return (
+      <select className="header-scope lang-select" aria-label={t('language')} value={language} onChange={(e) => choose(e.target.value as Language)}>
+        {languages.map((code) => (
+          <option key={code} value={code} lang={code}>
+            {LANGUAGE_NAMES[code]}
+          </option>
+        ))}
+      </select>
+    );
+  }
   return (
     <ToggleButtonGroup
       className="lang-switch"
@@ -87,8 +101,7 @@ function LanguageSwitch() {
       selectedKeys={[language]}
       onSelectionChange={(keys) => {
         const next = [...keys][0] as Language | undefined;
-        // Unsaved form values are in the old language's version (mltext): ask, rather than carry them over.
-        if (next) void confirmLeave().then((ok) => ok && setLanguage(next));
+        if (next) choose(next);
       }}
     >
       {languages.map((code) => (

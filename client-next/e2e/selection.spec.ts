@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { axe, login, mockBackend, signIn, type MockState } from './helpers';
+import { axe, login, mockBackend, signIn, type MockState, setLanguage } from './helpers';
 
 const main = (page: Page) => page.getByRole('main');
 const table = (page: Page) => page.locator('table.doc-table');
@@ -206,7 +206,7 @@ test.describe('delete several', () => {
 for (const lang of ['en', 'sv'] as const) {
   test(`axe: the selection bar with a note (${lang})`, async ({ page }) => {
     await login(page);
-    if (lang === 'sv') await page.getByRole('radio', { name: 'Svenska' }).click();
+    if (lang === 'sv') await setLanguage(page, 'Svenska');
     await check(page, 'report.pdf').click();
     await check(page, 'minutes.docx').click();
     await folderCheck(page, 'Alpha').click();
@@ -223,7 +223,7 @@ for (const lang of ['en', 'sv'] as const) {
 
 test('the bar and the delete confirmation in Swedish', async ({ page }) => {
   await login(page);
-  await page.getByRole('radio', { name: 'Svenska' }).click();
+  await setLanguage(page, 'Svenska');
   const svBar = page.getByRole('group', { name: 'Åtgärder för markerade objekt' });
   await check(page, 'budget.xlsx').click();
   await check(page, 'deck.pptx').click();

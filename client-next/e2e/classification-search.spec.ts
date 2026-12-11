@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
-import { axe, dir, file, login, type MockNode, type MockState } from './helpers';
+import { axe, dir, file, login, type MockNode, type MockState, setLanguage } from './helpers';
 import { checkView } from './mobile-helpers';
 
 // Categories and tags as search filters: the left panel's Filter section, the search page's chip and Refine tree.
@@ -244,7 +244,7 @@ test('a category beyond the first page of its branch is shown and marked, and li
 
 test('Swedish texts', async ({ page }) => {
   await login(page, state(), '/search?q=&site=demo&category=cat-africa');
-  await page.getByRole('banner').getByRole('radio', { name: /Svenska/ }).click();
+  await setLanguage(page, 'Svenska');
   await expect(heading(page)).toHaveText('1 träff i kategorin General / Regions / AFRICA');
   await expect(page.getByRole('main').getByText('Kategori: AFRICA', { exact: true })).toBeVisible();
   await expect(refine(page).getByRole('checkbox', { name: 'Inkludera underkategorier' })).toBeChecked();
