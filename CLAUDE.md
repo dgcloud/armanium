@@ -8,7 +8,7 @@ This file is to be updated after work started.
 - Use Alfresco JS API klient API
  - Use existing APIs im Alfresco repository to execute operations.
 - Authentication regulars forms login, later to add support for OpenID
-- Multi language support, English and Swedish to start with, support for later adding more
+- Multi language support, English, Swedish and Portuguese (Brazil), support for later adding more
 - A client with all the basic functionality for browsing, search, edit, versioning and more.
  . A design that can be extended for customer needs, design pattern that the core basic client (this one) when updated can be merged to customized versions.
  - Build with support for Web Content Accessibility Guidelines (WCAG) 2.1

@@ -27,7 +27,7 @@ General rules for `app.config.json`:
 
 | Key | Type | Default | Allowed values | What it does | Example |
 |-----|------|---------|----------------|--------------|---------|
-| `languages` | array of strings | `["en", "sv"]` | `"en"`, `"sv"`. Entries that are not supported, and repeated entries, are dropped with a warning. If nothing valid is left, the default is used. | The languages users can choose, in this order | `"languages": ["sv", "en"]` |
+| `languages` | array of strings | `["en", "sv", "pt-BR"]` | `"en"`, `"sv"`, `"pt-BR"`. Entries that are not supported, and repeated entries, are dropped with a warning. If nothing valid is left, the default is used. | The languages users can choose, in this order | `"languages": ["sv", "en", "pt-BR"]` |
 | `defaultLanguage` | string | `"en"`; if `"en"` is not in `languages`, the first of `languages` | One of the configured `languages` | The language used until the user picks one. The user's choice is kept in the browser (`localStorage`), and wins while it is in `languages`. | `"defaultLanguage": "sv"` |
 
 A new language needs a change in core: see [FORK-GUIDE.md](FORK-GUIDE.md).
@@ -48,7 +48,7 @@ The value of a token is not checked. An invalid colour is ignored by the browser
 | `searchFacets[].type` | string | none (required) | `"site"`, `"fileType"`, `"modified"`, `"creator"`, `"tags"` (built in), or `"field"` | Which facet. Each built-in type may be listed once. | `{ "type": "tags" }` |
 | `searchFacets[].size` | integer | `5` | A whole number from 1 to 25 | How many values show before "Show more". At most 25 values are fetched. Another value is ignored with a warning. | `{ "type": "site", "size": 10 }` |
 | `searchFacets[].field` | string | none | Only for `type: "field"`, where it is required. A property name as the search writes it: letters, digits, `_`, `.`, `-`, with at most one `prefix:` | The indexed property the facet counts and filters on. Also the facet's id (it must be unique). Ignored for built-in types. | `"field": "cm:author"` |
-| `searchFacets[].label` | object, language to string | none | Only for `type: "field"`, where it is required: at least one of `en`, `sv` with a non-empty text. Other languages and empty texts are dropped. | The facet's heading per language. Ignored for built-in types. | `"label": { "en": "Author", "sv": "Författare" }` |
+| `searchFacets[].label` | object, language to string | none | Only for `type: "field"`, where it is required: at least one of `en`, `sv`, `pt-BR` with a non-empty text. Other languages and empty texts are dropped. | The facet's heading per language. Ignored for built-in types. | `"label": { "en": "Author", "sv": "Författare", "pt-BR": "Autor" }` |
 
 A field facet in full:
 
@@ -89,7 +89,7 @@ Favourites, the trashcan or the details panel. Left out, nothing changes.
 | `listings` | object | `{ "columns": [], "indicators": [] }` | An object. Anything else is refused with a warning. | Property columns and status indicators | `"listings": { "columns": [ ... ] }` |
 | `listings.columns` | array of objects | `[]` | An array. Not an array: `[]`, with a warning. An invalid entry, or a second entry for the same `property`, is dropped with a warning. | Properties shown in the listings, in this order | see below |
 | `listings.columns[].property` | string | none (required) | A prefixed property name (`prefix:name`) | The property shown | `"property": "cm:author"` |
-| `listings.columns[].label` | object, language to string | none: the property name | At least one of `en`, `sv` with a non-empty text. Other languages and empty texts are dropped with a warning. | The column heading, or the label before the value on a card. A language without a text uses another language's. | `"label": { "en": "Author", "sv": "Författare" }` |
+| `listings.columns[].label` | object, language to string | none: the property name | At least one of `en`, `sv`, `pt-BR` with a non-empty text. Other languages and empty texts are dropped with a warning. | The column heading, or the label before the value on a card. A language without a text uses another language's. | `"label": { "en": "Author", "sv": "Författare", "pt-BR": "Autor" }` |
 | `listings.columns[].appliesTo` | array of strings | none: every node | Prefixed type or aspect names. Invalid names are dropped with a warning; if none is left, the whole entry is dropped. | The column applies to a node whose type is in the list or that has one of the aspects. Exact names: there is no model lookup, so a subtype does not match its parent type. A node it does not apply to gets an empty cell, even when it has the property. | `"appliesTo": ["cm:content", "my:reviewable"]` |
 | `listings.columns[].views` | array of strings | `["list"]` | `"list"`, `"grid"`, `"preview"`. Unknown names are dropped with a warning; nothing left: the default. | Where it shows (see below) | `"views": ["list", "grid"]` |
 | `listings.columns[].format` | string | none | `"date"`. Another value is ignored with a warning. | `date`: a date-time value shows as the day only, as the repository stores it (no time zone shift). Without it: a date-time shows as date and time in the viewer's time zone, `true`/`false` as Yes/No, a number in the language's format, a list as its values joined with ", ", anything else as text. An unset property is empty. | `"format": "date"` |
@@ -179,7 +179,7 @@ It lists the defaults, except for `auth`, which is left out (password login). A 
   "appName": "Armanium",
   "logoText": "A",
   "logoUrl": null,
-  "languages": ["en", "sv"],
+  "languages": ["en", "sv", "pt-BR"],
   "defaultLanguage": "en",
   "theme": {},
   "searchFacets": [

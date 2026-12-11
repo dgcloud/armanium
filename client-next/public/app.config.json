@@ -2,7 +2,7 @@
   "appName": "Armanium",
   "logoText": "A",
   "logoUrl": null,
-  "languages": ["en", "sv"],
+  "languages": ["en", "sv", "pt-BR"],
   "defaultLanguage": "en",
   "theme": {},
   "searchFacets": [

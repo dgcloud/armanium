@@ -216,7 +216,7 @@ The logo is `logoText` (default) or an image at `logoUrl`. Both are in `app.conf
 
 ## Add a language and override texts
 
-Override texts: see "Text overrides" above. That works for `en` and `sv`.
+Override texts: see "Text overrides" above. That works for `en`, `sv` and `pt-BR`.
 
 Offer fewer languages, or change the default: `languages` and `defaultLanguage` in `app.config.json`.
 
@@ -224,7 +224,7 @@ Add a new language: **not possible from `src/custom/` today.** The language list
 
 - `SUPPORTED_LANGUAGES` and `LANGUAGE_NAMES` in `src/core/i18n/languages.ts`
 - the `dictionaries` object in `src/core/i18n/index.tsx`
-- a new dictionary file next to `en.ts` and `sv.ts`
+- a new dictionary file next to `en.ts`, `sv.ts` and `pt-BR.ts`
 
 The config validation, the `messages` type and the forms config labels all take their languages from
 `SUPPORTED_LANGUAGES`. This is a core change: propose it upstream (next section). When upstream has

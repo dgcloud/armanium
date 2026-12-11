@@ -84,6 +84,9 @@ test('switching language changes html lang and a visible label', async ({ page }
   await page.getByRole('radio', { name: 'Svenska' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'sv');
   await expect(page.getByRole('heading', { level: 2, name: 'Bläddra' })).toBeVisible();
+  await page.getByRole('radio', { name: 'Português (Brasil)' }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR');
+  await expect(page.getByRole('heading', { level: 2, name: 'Navegar' })).toBeVisible();
 });
 
 test('search navigates and logout returns to the login page', async ({ page }) => {

@@ -7,6 +7,7 @@ import { getConfig } from '../config/config';
 import { readStored, writeStored } from '../storage';
 import { en, type Messages } from './en';
 import { LANGUAGE_NAMES, type Language } from './languages';
+import { ptBR } from './pt-BR';
 import { sv } from './sv';
 
 export { LANGUAGE_NAMES, type Language };
@@ -14,6 +15,7 @@ export { LANGUAGE_NAMES, type Language };
 const dictionaries: Record<Language, Messages> = {
   en: { ...en, ...custom.messages.en },
   sv: { ...sv, ...custom.messages.sv },
+  'pt-BR': { ...ptBR, ...custom.messages['pt-BR'] },
 };
 
 export type Translate = (key: keyof Messages, vars?: Record<string, string>) => string;

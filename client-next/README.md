@@ -1,7 +1,7 @@
 # Armanium web client (`client-next/`)
 
 Web client for the Alfresco repository (React, Vite, TypeScript). Milestone M0: config,
-English/Swedish UI, login and the app shell. See `../docs/PLAN.md` and `../design/README.md`.
+English/Swedish/Portuguese (Brazil) UI, login and the app shell. See `../docs/PLAN.md` and `../design/README.md`.
 
 ## Commands
 
@@ -23,7 +23,7 @@ and are reported with `console.warn`.
 |-------|---------|
 | `appName` | Name in the header, login page and browser title |
 | `logoText`, `logoUrl` | Header logo: image if `logoUrl` is set, else the text |
-| `languages` | Languages offered (`en`, `sv`) |
+| `languages` | Languages offered (`en`, `sv`, `pt-BR`) |
 | `defaultLanguage` | Used until the user picks one (stored in localStorage) |
 | `theme` | CSS custom properties (`--name`: value) applied to `<html>` |
 | `searchFacets` | Facets in the Refine panel of the search page, see below |

@@ -27,12 +27,29 @@ subprojects {
 // Optional OnlyOffice integration (gradle.properties: onlyOfficeEnabled).
 ext.onlyOfficeEnabled = project.property('onlyOfficeEnabled').toString().toBoolean()
 
-// --- docker-compose command (legacy v1 binary is what is installed) ----------
-ext.dockerComposeCmd = 'docker-compose'
+// --- docker compose command (v2 plugin preferred; legacy v1 binary as fallback) ----------
+// Returns a command token list: ['docker', 'compose'] or ['docker-compose'].
+// Override with -PdockerComposeCmd=docker-compose (or a space-separated command).
+def resolveDockerComposeCmd = {
+    if (project.hasProperty('dockerComposeCmd')) {
+        return project.property('dockerComposeCmd').toString().trim().tokenize()
+    }
+    try {
+        def proc = new ProcessBuilder('docker', 'compose', 'version')
+                .redirectErrorStream(true)
+                .start()
+        proc.waitFor()
+        if (proc.exitValue() == 0) {
+            return ['docker', 'compose']
+        }
+    } catch (ignored) { /* docker missing or no compose plugin — fall through */ }
+    return ['docker-compose']
+}
+ext.dockerComposeCmd = resolveDockerComposeCmd()
 ext.composeFile = file('docker/docker-compose.yml')
 ext.composeEnvFile = file('docker/.env')
-// docker-compose is invoked from the project root, so point it explicitly at the
-// compose file and the generated env file (otherwise v1 looks for .env in CWD).
+// Compose is invoked from the project root, so point it explicitly at the
+// compose file and the generated env file (otherwise it looks for .env in CWD).
 ext.composeBaseArgs = ['--env-file', composeEnvFile.absolutePath, '-f', composeFile.absolutePath]
 
 // Optional single sign-on (OpenID Connect): -Psso adds the override file to every compose call, so the
@@ -182,7 +199,7 @@ tasks.register('reloadRepository', Exec) {
     group = 'docker'
     description = 'Rebuild the repository image and recreate ONLY the alfresco container.'
     dependsOn 'generateComposeEnv', ':repository-docker:buildDockerImage'
-    commandLine([dockerComposeCmd] + composeBaseArgs +
+    commandLine(dockerComposeCmd + composeBaseArgs +
             ['up', '-d', '--no-deps', '--force-recreate', 'alfresco'])
 }
 
@@ -190,7 +207,7 @@ tasks.register('reloadShare', Exec) {
     group = 'docker'
     description = 'Rebuild the share image and recreate ONLY the share container.'
     dependsOn 'generateComposeEnv', ':share-docker:buildDockerImage'
-    commandLine([dockerComposeCmd] + composeBaseArgs +
+    commandLine(dockerComposeCmd + composeBaseArgs +
             ['up', '-d', '--no-deps', '--force-recreate', 'share'])
 }
 
@@ -198,7 +215,7 @@ tasks.register('reloadClient', Exec) {
     group = 'docker'
     description = 'Rebuild the client image and recreate ONLY the client container.'
     dependsOn 'generateComposeEnv', 'buildClientImage'
-    commandLine([dockerComposeCmd] + composeBaseArgs +
+    commandLine(dockerComposeCmd + composeBaseArgs +
             ['up', '-d', '--no-deps', '--force-recreate', 'client'])
 }
 
@@ -207,15 +224,15 @@ tasks.register('reloadClient', Exec) {
 // -----------------------------------------------------------------------------
 tasks.register('composeUp', Exec) {
     group = 'docker'
-    description = 'Start the full Alfresco stack (docker-compose up -d).'
+    description = 'Start the full Alfresco stack (docker compose up -d).'
     // Build the custom images first — they are local-only (pull_policy: never),
     // so the stack cannot start without them present.
     dependsOn 'generateComposeEnv', 'buildImages'
-    commandLine([dockerComposeCmd] + composeBaseArgs + ['up', '-d'])
+    commandLine(dockerComposeCmd + composeBaseArgs + ['up', '-d'])
 }
 
 tasks.register('composeDown', Exec) {
     group = 'docker'
-    description = 'Stop the full Alfresco stack (docker-compose down).'
-    commandLine([dockerComposeCmd] + composeBaseArgs + ['down'])
+    description = 'Stop the full Alfresco stack (docker compose down).'
+    commandLine(dockerComposeCmd + composeBaseArgs + ['down'])
 }
